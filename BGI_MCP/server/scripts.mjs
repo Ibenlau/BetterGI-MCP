@@ -1,0 +1,343 @@
+// 已安装的路线和 JS 脚本：查目录、运行、按材料和数量采集。
+// 路线由 BetterGI 执行；这里只决定跑哪些、什么时候停。采到多少以背包实数为准，文件名里的数量只用来挑路线。
+// 刷新时间表、角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
+
+const POLL_MS = 500;
+/** 一批最多连跑几条。太多的话，采够了也停不下来，中途取消时没数的也多 */
+const MAX_BATCH = 5;
+const DEFAULT_REFRESH = "46小时";
+const REFRESH = Object.fromEntries(Object.entries({
+  "12小时": "「冷鲜肉」 发光髓 蝴蝶翅膀 晶蝶 晶核 鳗肉 螃蟹 禽肉 青蛙 鳅鳅宝玉 神秘的肉 兽肉 蜥蜴尾巴 鱼肉",
+  "24小时": "沉玉仙茗 风息花",
+  "每2天0点": "白铁块 电气水晶 星银矿石",
+  "每3天0点": "萃凝晶 虹滴晶 水晶块 紫晶块 毗波耶",
+  "每1天6点": "魔晶矿",
+  "每1天0点": "白灵果 白萝卜 薄荷 澄晶实 墩墩桃 海草 寒涌石 红果果菇 胡萝卜 金鱼草 堇瓜 烬芯花 久雨莲 颗粒果 苦种 莲蓬 马尾 蘑菇 茉洁草 鸟蛋 树莓 松果 松茸 宿影花 甜甜花 铁块 汐藻 夏槲果 香辛果 须弥蔷薇 枣椰 竹笋 红甜菜 冰星果 雪球花 冰醋栗 笼酸浆 幽光萤石 泡泡桔 苹果 日落果 星蕈 烛伞蘑菇",
+}).flatMap(([rule, names]) => names.split(" ").map((name) => [name, rule])));
+/** 路线文件夹用的名称与背包里不同的材料 */
+const BAG_NAMES = { 晶蝶: "晶核" };
+const NEEDS = {
+  nahida_collect: "纳西妲", hydro_collect: "水元素角色", electro_collect: "雷元素角色", anemo_collect: "风元素角色", pyro_collect: "火元素角色",
+  mining: "能挖矿的角色", linnea_mining: "莉奈娅", fight: "能战斗的队伍",
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
+const groupBy = (list, key) => list.reduce((m, x) => m.set(key(x), [...(m.get(key(x)) ?? []), x]), new Map());
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+/** 上次采集之后的刷新时刻。offset 是服务器时区相对 UTC 的分钟数。 */
+export function refreshAt(rule, last, offset) {
+  const hours = rule.match(/^(\d+)小时$/);
+  if (hours) return last + hours[1] * 3600e3;
+  const [, days, hour] = rule.match(/^每(\d+)天(\d+)点$/);
+  const shift = offset * 60e3;
+  let next = Math.floor((last + shift) / 86400e3) * 86400e3 + hour * 3600e3 - shift;
+  while (next <= last) next += days * 86400e3;
+  return next;
+}
+
+/** 文件名里标的数量，例如“01-绝云椒椒-石门-21个”。没标为 null。 */
+export function labelledCount(name, material) {
+  const at = material ? name.indexOf(material) : -1;
+  // 一条路线有两种材料时，各自的数量写在各自的名称后面
+  const m = name.slice(Math.max(at, 0)).match(/(?:(\d+)[x×])?(\d+)\s*[个只朵株颗块]/);
+  return m ? Number(m[1] ?? 1) * Number(m[2]) : null;
+}
+
+/** 挑下一条：先选标注数量够缺口里最小的；都不够就选最多的；都没标就按文件顺序。 */
+export function pickRoute(routes, gap) {
+  const labelled = routes.filter((r) => r.count !== null);
+  const enough = labelled.filter((r) => r.count >= gap);
+  const best = (list, better) => list.reduce((a, b) => (better(b.count, a.count) ? b : a));
+  if (enough.length) return best(enough, (a, b) => a < b);
+  return labelled.length ? best(labelled, (a, b) => a > b) : routes[0];
+}
+
+/**
+ * 挑一批连着跑的路线，预计正好补上缺口：数一次背包要十几秒，缺得多时不必每条都数。
+ * 估不出产量的路线单独跑，数过之后才知道平均能采多少。
+ * @param {number|null} average 没标数量的路线按这个估，是这次采集里平均每条的实际产出
+ */
+export function pickBatch(routes, gap, average) {
+  const rest = [...routes], batch = [];
+  while (rest.length && gap > 0 && batch.length < MAX_BATCH) {
+    const route = pickRoute(rest, gap), expected = route.count ?? average;
+    if (!(expected > 0)) return batch.length ? batch : [route];
+    batch.push(...rest.splice(rest.indexOf(route), 1));
+    gap -= expected;
+  }
+  return batch;
+}
+
+/**
+ * @param {string} root BetterGI 目录
+ * @param {{ask: Function, gameProcess: Function}} bgi 向 BetterGI 发请求；查游戏进程名（区分国服和国际服）
+ */
+export function createScripts(root, { ask, gameProcess }) {
+  const routeDir = join(root, "User", "AutoPathing");
+  const scriptDir = join(root, "User", "JsScript");
+  const recordFile = join(root, "User", "McpRoutes.json"); // { last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
+  let job = null; // 同一时间只有一个，结束后保留到下一个开始
+  let lastId = 0;
+
+  // ---------- 目录 ----------
+  const files = () => (existsSync(routeDir) ? readdirSync(routeDir, { recursive: true }).filter((f) => f.toLowerCase().endsWith(".json")).sort((a, b) => a.localeCompare(b, "zh", { numeric: true })) : []);
+  const routeInfo = (path) => {
+    try {
+      const { info = {}, positions = [] } = readJson(join(routeDir, path));
+      return { needs: [...new Set(positions.map((p) => NEEDS[p.action]).filter(Boolean))], description: info.description || undefined };
+    } catch { return { needs: [], description: "路线文件读取失败" }; }
+  };
+  const scripts = () => (existsSync(scriptDir) ? readdirSync(scriptDir) : []).flatMap((folder) => {
+    try {
+      const m = readJson(join(scriptDir, folder, "manifest.json"));
+      return [{ folder, name: m.name ?? folder, description: m.description ?? "", settingsUi: m.settings_ui }];
+    } catch { return []; } // 不是脚本，或清单坏了
+  });
+
+  // ---------- 刷新记录 ----------
+  let memory = null;
+  const records = () => {
+    if (memory) return memory;
+    try { memory = readJson(recordFile); } catch { /* 还没有记录，或坏了：按没跑过处理 */ }
+    return (memory = { last: memory?.last ?? "unknown", accounts: memory?.accounts ?? {} });
+  };
+  const ranAt = (account, path) => records().accounts[account]?.[path];
+  function remember(account, path) {
+    (records().accounts[account] ??= {})[path] = new Date().toISOString();
+    records().last = account;
+    try { writeFileSync(recordFile, JSON.stringify(memory, null, 1)); } catch (e) { return `刷新记录没能保存：${e.message}`; }
+  }
+  // 国服是 UTC+8；国际服分三个区，区分不了，用本机时区
+  const offset = async () => ((await gameProcess()) === "GenshinImpact" ? -new Date().getTimezoneOffset() : 480);
+  const materialOf = (path) => path.split(sep).slice(0, -1).find((x) => REFRESH[x]) ?? null;
+  function refreshTime(path, account, zone, material = materialOf(path)) {
+    const last = ranAt(account, path);
+    // 打怪之类的路线没有刷新表，不判断
+    const rule = REFRESH[material] ?? (material || path.startsWith("地方特产") ? DEFAULT_REFRESH : null);
+    return last && rule ? refreshAt(rule, Date.parse(last), zone) : 0;
+  }
+
+  // ---------- 查找 ----------
+  async function find({ query }) {
+    const words = query.split(/\s+/).filter(Boolean);
+    const hit = (text) => words.every((w) => text.toLowerCase().includes(w.toLowerCase()));
+    const all = files(), js = scripts(), zone = await offset(), account = records().last;
+    const groups = groupBy(all.filter(hit), (p) => dirname(p));
+    const found = js.filter((s) => hit(`${s.folder} ${s.name} ${s.description}`));
+    if (!groups.size && !found.length)
+      return { found: 0, message: all.length || js.length
+        ? `已安装的 ${all.length} 条路线、${js.length} 个脚本里没有匹配的。可以换个说法再查；确实没有，再考虑自己看画面动手，或请用户在 BetterGI 的脚本仓库里订阅`
+        : "这份 BetterGI 还没有安装任何路线或脚本。请用户打开 BetterGI 的脚本仓库，订阅“地图追踪”里的“地方特产”“矿物”“食材与炼金”，以及需要的 JS 脚本" };
+    const shown = [...groups].slice(0, 12), perGroup = shown.length > 3 ? 3 : 15;
+    return {
+      ...(groups.size && { routeGroups: groups.size, routes: shown.map(([folder, paths]) => {
+        const waiting = paths.map((p) => refreshTime(p, account, zone)).filter((t) => t > Date.now());
+        return {
+          folder, total: paths.length, notRefreshed: waiting.length,
+          files: paths.slice(0, perGroup).map((p) => {
+            const { needs, description } = routeInfo(p);
+            return { name: basename(p), ...(needs.length && { needs }), ...(description && { description: description.slice(0, 80) }) };
+          }),
+        };
+      }) }),
+      ...(found.length && { scripts: found.slice(0, 10).map((s) => ({
+        folder: s.folder, name: s.name, description: s.description.slice(0, 200),
+        ...(found.length <= 2 && s.settingsUi && { settings: settingsOf(s) }),
+      })) }),
+      ...((shown.length < groups.size || found.length > 10) && { note: "结果太多，只列了一部分，请加上地区或作者再查" }),
+    };
+  }
+  function settingsOf({ folder, settingsUi }) {
+    try {
+      return readJson(join(scriptDir, folder, settingsUi)).filter((x) => x.name).map(({ name, type, label, options, cascadeOptions, default: value }) =>
+        ({ name, type, label: String(label ?? "").trim().slice(0, 100), ...(options && { options: options.slice(0, 30) }), ...(cascadeOptions && { cascadeOptions }), ...(value !== undefined && { default: value }) }));
+    } catch { return undefined; }
+  }
+
+  // ---------- 运行 ----------
+  /** 启动一次运行并等它结束。 */
+  async function run(current, operation, data) {
+    if (current.cancelled) return { cancelled: true };
+    const { id } = await ask(operation, data, 15000);
+    current.launched(true);
+    let stopSent = false;
+    for (let failures = 0; ;) {
+      await sleep(POLL_MS);
+      if (current.abandoned) throw new Error("MCP 服务端正在退出");
+      let state;
+      try { state = await ask("status"); failures = 0; }
+      catch (e) { if (++failures >= 5) throw e; continue; } // 一条路线要跑几分钟，偶尔一次没答复不算失败
+      if (state.run?.id !== id) throw new Error("BetterGI 中途重启，或开始了别的运行，结果不明");
+      if (!state.run.running) return state.run;
+      // 取消时这一次可能刚发出去、还没开始，要再停一次
+      if (current.cancelled && !stopSent) { stopSent = true; ask("task.cancel", undefined, 15000).catch(() => { stopSent = false; }); }
+    }
+  }
+
+  /** 后台执行，立即返回。work 里改 job 的字段，随时可查。 */
+  async function start(fields, work) {
+    if (job?.state === "running") throw new Error(`上一个任务还没结束（${job.kind} ${job.target}）。用 script_status 查看，或先用 bgi_cancel_task 取消`);
+    const current = job = { id: ++lastId, ...fields, state: "running" };
+    let launched;
+    const started = new Promise((ok) => { launched = ok; });
+    current.launched = launched;
+    current.finished = work(current).catch((e) => Object.assign(current, current.cancelled ? { state: "cancelled", reason: "已取消" } : { state: "failed", reason: e.message })).finally(() => { delete current.current; });
+    // 等第一次运行启动，急停、正忙、连不上这类情况能当场说清
+    if (!(await Promise.race([started, current.finished.then(() => false)])) && current.state === "failed") throw new Error(current.reason);
+    return current;
+  }
+
+  async function count(current, material) {
+    const name = BAG_NAMES[material] ?? material;
+    for (let attempt = 0; ; attempt++) {
+      const r = await run(current, "inventory.count", { names: [name] });
+      if (r.cancelled || r.problem) return r;
+      const [item] = r.items;
+      if (item.count !== null || item.status === "unknown_item" || attempt) return { count: item.count, status: item.status, account: r.account ?? "unknown" };
+    }
+  }
+
+  async function gather(current, { material, amount, party, variant, groups }) {
+    const end = (state, reason) => Object.assign(current, { state, reason });
+    const stopped = (r) => (r.cancelled || current.cancelled ? end("cancelled", "已取消") : r.problem ? end("failed", r.problem) : null);
+    const note = (text) => { if (text && !current.notes?.includes(text)) (current.notes ??= []).push(text); };
+
+    current.current = "数背包";
+    const before = await count(current, material);
+    if (stopped(before)) return;
+    if (before.account === "unknown") note("没认出当前账号，刷新记录可能和别的账号混在一起");
+    // 没看到多半是一个都没有，也可能是图标没认出来。base 是采集前的数量，数不出时先不管，等数清了再倒推
+    let base = before.count ?? (before.status === "not_found" ? 0 : null), assumed = before.status === "not_found";
+    if (assumed) note("开始时背包里没看到这种材料，按 0 个算");
+    if (base === null) note(before.status === "unknown_item" ? "BetterGI 不认识这种物品，数不了背包，采到的数量按路线文件名估算" : "开始时背包里的数量认不出来，采到的数量可能不精确");
+    Object.assign(current, { before: before.count, gained: 0 });
+
+    const zone = await offset();
+    const ranRoutes = () => current.ran.flatMap((x) => x.routes);
+    let empty = 0;
+    for (const [folder, routes] of groups) {
+      let left = routes.filter((r) => refreshTime(r.path, before.account, zone, material) <= Date.now());
+      while (left.length) {
+        const succeeded = ranRoutes().filter((x) => x.status === "succeeded").length;
+        const average = succeeded ? current.gained / succeeded : null;
+        const batch = pickBatch(left, amount - current.gained, average);
+        current.current = (batch.length > 1 ? `连跑 ${batch.length} 条：` : "") + batch.map((x) => basename(x.path)).join("、");
+        const r = await run(current, "project.run", { routes: batch.map((x) => x.path), ...(party && { party }) });
+        const done = batch.map((route, i) => ({ route, status: r.results?.[i]?.status ?? "not_run" })).filter((x) => x.status !== "not_run");
+        // 取消时，最后轮到的那条是被打断的，不是自己失败的
+        if (r.cancelled && done.at(-1)?.status === "failed") done.at(-1).status = "cancelled";
+        left = left.filter((x) => !done.some((d) => d.route === x)); // 没轮到的留给下一批
+        const entry = { routes: done.map(({ route, status }) => ({ route: route.path, status })) };
+        if (done.length) current.ran.push(entry);
+        const finished = done.filter((x) => x.status === "succeeded").map((x) => x.route);
+        for (const route of finished) note(remember(before.account, route.path));
+        if (stopped(r)) {
+          if (done.length) note("最后这一批路线采到的还没数，不在 gained 里，要知道实际数量请用 count_items");
+          return;
+        }
+
+        current.current = "数背包";
+        const after = before.status === "unknown_item" ? { count: null } : await count(current, material);
+        if (stopped(after)) return;
+        const expected = Math.round(sum(finished.map((x) => x.count ?? average ?? 0))), last = current.gained;
+        if (after.count !== null) {
+          // 这一批路线采不到这么多，说明开始时只是没认出来
+          const wrong = assumed && after.count > sum(done.map((x) => x.route.count ?? 20)) * 2 + 10;
+          if (base === null || wrong) {
+            base = after.count - last - expected;
+            if (wrong) note(`开始时其实没认出背包里的数量，已按现在的 ${after.count} 个重新推算，采到的数量不精确`);
+          }
+          Object.assign(current, { gained: after.count - base, after: after.count });
+          assumed = false;
+          delete current.estimated;
+        } else if (!(assumed && after.status === "not_found")) {
+          // 数不清就先按文件名估算，下次数清了会自动改正
+          current.gained += expected;
+          current.estimated = true;
+          note("有时数不清背包，缺的部分按路线文件名估算");
+        }
+        entry.gained = current.gained - last;
+        if (current.gained >= amount) return end("done", current.estimated ? "按文件名估算已采够，背包没数清，请核对" : "已采够");
+        empty = entry.gained > 0 ? 0 : empty + done.length;
+        if (empty >= 3 && ranRoutes().slice(-empty).every((x) => x.status === "failed")) return end("failed", `连续 ${empty} 条路线都中途失败，可能队伍不合适，原因用 bgi_log 查看`);
+        if (empty >= 3) return end("incomplete", `连续 ${empty} 条路线都没看到数量增加，可能还没刷新、刚被采过，或数不清背包，已停下`);
+      }
+      if (current.gained < amount && groups.length > 1) note(`“${folder}”这组路线跑完还不够`);
+    }
+    const waiting = groups.flatMap(([, routes]) => routes).map((r) => refreshTime(r.path, before.account, zone, material)).filter((t) => t > Date.now());
+    if (waiting.length) current.nextRefresh = new Date(Math.min(...waiting)).toLocaleString("zh-CN", { hour12: false });
+    end("incomplete", current.ran.length ? "能跑的路线都跑完了，还不够" : "所有路线按记录都还没刷新，没有跑");
+    if (variant) note(`只用了名称里带“${variant}”的路线`);
+  }
+
+  function startGather({ material, amount, party, variant }) {
+    const all = files();
+    const folderName = Object.keys(BAG_NAMES).find((x) => BAG_NAMES[x] === material) ?? material;
+    const named = all.filter((p) => dirname(p).split(sep).includes(folderName) && (!variant || p.includes(variant)));
+    if (!named.length) {
+      const near = [...new Set(all.flatMap((p) => dirname(p).split(sep)).filter((x) => x.includes(material) || material.includes(x)))].slice(0, 5);
+      throw new Error(!all.length ? "这份 BetterGI 还没有安装任何路线。请用户打开 BetterGI 的脚本仓库，订阅“地图追踪”里的“地方特产”“矿物”“食材与炼金”"
+        : `没有安装“${material}”${variant ? `里带“${variant}”` : ""}的路线。${near.length ? `名称相近的：${near.join("、")}。` : ""}可以用 find_scripts 再查，或请用户在脚本仓库里订阅`);
+    }
+    // 同一材料常有几位作者各做一套，采的是同一批东西，所以一套一套地用：先用对角色要求少的，再用标了数量的、数量多的
+    const groups = [...groupBy(named, (p) => dirname(p))].map(([folder, paths]) => [folder, paths.map((path) => ({ path, count: labelledCount(basename(path), folderName), needs: routeInfo(path).needs }))]);
+    const score = ([, routes]) => [new Set(routes.flatMap((r) => r.needs)).size, -sum(routes.map((r) => r.count ?? 0))];
+    groups.sort((a, b) => { const [x, y] = [score(a), score(b)]; return x[0] - y[0] || x[1] - y[1]; });
+    return start({ kind: "gather", target: material, amount, ran: [] }, (current) => gather(current, { material, amount, party, variant, groups }));
+  }
+
+  function startScript({ name, settings, party }) {
+    const path = name.replaceAll("/", sep);
+    const routes = files().filter((p) => p === path || p === `${path}.json`);
+    if (!routes.length) routes.push(...files().filter((p) => [path, `${path}.json`].includes(basename(p))));
+    const found = scripts().filter((s) => s.folder === name || s.name === name);
+    if (routes.length + found.length !== 1) throw new Error(routes.length + found.length
+      ? `有 ${routes.length + found.length} 个同名的，请写完整路径：${[...routes, ...found.map((s) => s.folder)].slice(0, 5).join("、")}` : `没有“${name}”。请用 find_scripts 查到的文件夹加文件名，或脚本的 folder`);
+    if (routes.length ? settings : party) throw new Error(routes.length ? "路线没有设置，不要给 settings" : "JS 脚本不支持 party，请看它自己的设置里有没有队伍");
+    const request = routes.length ? { routes, ...(party && { party }) } : { script: found[0].folder, ...(settings && { settings }) };
+    return start({ kind: "run", target: routes[0] ?? found[0].folder }, async (current) => {
+      const r = await run(current, "project.run", request);
+      const status = r.results?.[0]?.status;
+      if (routes.length && status === "succeeded") {
+        const { last } = records(); // 没有数背包，不知道是哪个账号，按最近一次的算
+        remember(last, routes[0]);
+      }
+      Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消" } : r.problem ? { state: "failed", reason: r.problem }
+        : status === "succeeded" ? { state: "done", reason: routes.length ? "路线走完了，采到多少请用 count_items 核对" : "脚本运行完，没有报错。有没有达到目的要看日志或画面" }
+          : { state: "failed", reason: "中途失败，原因用 bgi_log 查看" });
+    });
+  }
+
+  async function countItems({ names }) {
+    const current = await start({ kind: "count", target: names.join("、") }, async (current) => {
+      const r = await run(current, "inventory.count", { names: names.map((n) => BAG_NAMES[n] ?? n) });
+      Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消" } : r.problem ? { state: "failed", reason: r.problem } : { state: "done", items: r.items });
+    });
+    return status({ waitSeconds: 50 }, current);
+  }
+
+  /** 最近一个任务的情况。waitSeconds 内结束就提前返回。 */
+  async function status({ waitSeconds = 0 } = {}, current = job) {
+    if (!current) return { state: "none", message: "还没有运行过路线或脚本" };
+    if (current.state === "running" && waitSeconds) {
+      let timer;
+      await Promise.race([current.finished, new Promise((r) => { timer = setTimeout(r, waitSeconds * 1000); })]);
+      clearTimeout(timer);
+    }
+    const { finished, launched, cancelled, abandoned, ...view } = current;
+    return view;
+  }
+
+  return {
+    find, startGather, startScript, countItems, status,
+    isRunning: () => job?.state === "running",
+    /** 取消任务时调用：正在跑的由 BetterGI 停下，这里保证不再启动下一条。 */
+    cancel: () => { if (job?.state === "running") job.cancelled = true; },
+    /** 服务端退出时调用：不再启动下一批，正在跑的这一批由 BetterGI 跑完。 */
+    abandon: () => { if (job) job.abandoned = true; },
+  };
+}

@@ -1,0 +1,2 @@
+# cmd 在只有 LF 换行时，goto 和标签可能出错，所以固定用 CRLF
+*.cmd text eol=crlf

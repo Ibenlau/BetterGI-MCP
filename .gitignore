@@ -1,0 +1,9 @@
+# 本机配置和备份。MCP 配置的写法见 .mcp.example.json
+/.mcp.json
+
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.env
+.claude/settings.local.json

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# 归档的补丁和脚本保持原始字节（PowerShell 脚本带 BOM）
+*.patch -text
+*.ps1 -text

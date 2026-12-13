@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "bettergi": {
+      "command": "node",
+      "args": [
+        "C:\\path\\to\\BetterGI-MCP\\BGI_MCP\\server\\server.mjs",
+        "--bgi-root",
+        "C:\\path\\to\\BetterGI-MCP"
+      ]
+    }
+  }
+}

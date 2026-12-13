@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>BetterGI 增强版 使用说明</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2328;
+    --muted: #57606a;
+    --line: #d0d7de;
+    --panel: #f6f8fa;
+    --accent: #0969da;
+    --warn-bg: #fff8c5;
+    --warn-line: #d4a72c;
+    --danger-bg: #ffebe9;
+    --danger-line: #cf222e;
+    --kbd-bg: #eaeef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --text: #e6edf3;
+      --muted: #9ea7b3;
+      --line: #3d444d;
+      --panel: #161b22;
+      --accent: #58a6ff;
+      --warn-bg: #2e2510;
+      --warn-line: #bb8009;
+      --danger-bg: #2d1214;
+      --danger-line: #f85149;
+      --kbd-bg: #2d333b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0 auto;
+    max-width: 820px;
+    padding: 24px 20px 64px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+    font-size: 17px;
+    line-height: 1.75;
+  }
+  h1 { font-size: 30px; line-height: 1.3; margin: 8px 0 4px; }
+  h2 {
+    font-size: 23px;
+    margin: 44px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--line);
+  }
+  h3 { font-size: 19px; margin: 26px 0 8px; }
+  p, li { margin: 6px 0; }
+  ul, ol { padding-left: 1.6em; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  nav {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 20px;
+  }
+  nav ol { margin: 4px 0; }
+  .box {
+    border: 1px solid var(--line);
+    border-left-width: 6px;
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin: 16px 0;
+    background: var(--panel);
+  }
+  .box > :first-child { margin-top: 0; }
+  .box > :last-child { margin-bottom: 0; }
+  .box .title { font-weight: bold; display: block; margin-bottom: 4px; }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .danger { background: var(--danger-bg); border-color: var(--danger-line); }
+  .step {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 16px 10px 64px;
+    margin: 14px 0;
+    position: relative;
+    background: var(--panel);
+  }
+  .step .num {
+    position: absolute;
+    left: 14px;
+    top: 12px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-weight: bold;
+    font-size: 19px;
+    text-align: center;
+    line-height: 32px;
+  }
+  .step h3 { margin-top: 4px; }
+  kbd {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--kbd-bg);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 0.92em;
+    line-height: 1.5;
+  }
+  .say {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 14px;
+    margin: 10px 0;
+  }
+  .say q { font-weight: bold; quotes: "“" "”"; }
+  .say .note { color: var(--muted); display: block; font-size: 15px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); }
+  .faq h3 { margin-top: 22px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 15px; }
+
+  @media print {
+    :root {
+      --bg: #ffffff;
+      --text: #000000;
+      --muted: #444444;
+      --line: #999999;
+      --panel: #ffffff;
+      --accent: #000000;
+      --warn-bg: #ffffff;
+      --warn-line: #000000;
+      --danger-bg: #ffffff;
+      --danger-line: #000000;
+      --kbd-bg: #ffffff;
+    }
+    body { max-width: none; padding: 0; font-size: 11.5pt; line-height: 1.6; }
+    h1 { font-size: 20pt; }
+    h2 { font-size: 15pt; break-after: avoid; page-break-after: avoid; }
+    h3 { font-size: 12.5pt; break-after: avoid; page-break-after: avoid; }
+    .box, .step, .say, tr { break-inside: avoid; page-break-inside: avoid; }
+    a { text-decoration: none; }
+    nav { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<h1>BetterGI 增强版 使用说明</h1>
+<p class="sub">照着从上往下做就行。看不懂的地方，先跳到“常见问题”。</p>
+
+<nav>
+  <strong>目录</strong>
+  <ol>
+    <li><a href="#what">这是什么</a></li>
+    <li><a href="#prepare">开始前要准备</a></li>
+    <li><a href="#start">三步用起来</a></li>
+    <li><a href="#try">第一次可以对 AI 说什么</a></li>
+    <li><a href="#stop">怎么停下来</a></li>
+    <li><a href="#faq">常见问题</a></li>
+    <li><a href="#honest">必须告诉你的事</a></li>
+    <li><a href="#license">许可证</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="what">1. 这是什么</h2>
+
+<p>这是 BetterGI 的一个增强版。</p>
+<ul>
+  <li><strong>官方 BetterGI 有的功能，这里全都有</strong>，用法也一样。不用 AI 时，就当官方版用。</li>
+  <li>另外加了一样东西：让你的 AI 助手（比如 Claude Desktop、Cursor、Antigravity）能用上 BetterGI。</li>
+</ul>
+
+<p>接好以后，AI 可以：</p>
+<ul>
+  <li><strong>看画面</strong>：截一张游戏画面，看你在哪、周围有什么。</li>
+  <li><strong>调脚本</strong>：有现成的脚本就直接用。比如你要材料，它会挑你在 BetterGI 里订阅过的采集路线去跑，采够了就停。</li>
+  <li><strong>动手操作</strong>：没有现成脚本时，它自己转镜头、走路、跳、按交互键、点游戏里的按钮。</li>
+</ul>
+<p>你用平常说话的方式告诉 AI 要做什么就行，不用学命令。</p>
+
+<!-- ============================================================ -->
+<h2 id="prepare">2. 开始前要准备</h2>
+
+<table>
+  <tr><th>要什么</th><th>说明</th></tr>
+  <tr><td>电脑</td><td>Windows，64 位（x64）。</td></tr>
+  <tr><td>原神的画面</td><td><strong>1920×1080，窗口化</strong>。在游戏的“设置 → 图像”里改。不是这个设置，AI 可能看不准，或者拒绝操作。</td></tr>
+  <tr><td>原神的语言</td><td><strong>简体中文</strong>。</td></tr>
+  <tr><td>AI 客户端</td><td>一个支持 MCP 的 AI 客户端。一键接入目前支持 <strong>Claude Desktop</strong>、<strong>Cursor</strong> 和 <strong>Antigravity</strong>。用的模型要能看图片。</td></tr>
+  <tr><td>采集路线（想让 AI 采材料才需要）</td><td>打开 BetterGI 的“脚本仓库”，在“地图追踪”里订阅“地方特产”“矿物”“食材与炼金”。不订阅也能用别的功能，只是不能自动采材料。</td></tr>
+</table>
+
+<p><strong>不用另外装 .NET 和 Node.js</strong>，包里都带了。解压后大约占 920 MB。</p>
+
+<div class="box warn">
+  <span class="title">电脑上还装着官方 BetterGI？</span>
+  <p>可以留着，但<strong>同一时间只开一个</strong>。用这个增强版之前，先把官方版完全退出。两个都开着，AI 会连不上。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="start">3. 三步用起来</h2>
+
+<div class="step">
+  <span class="num">1</span>
+  <h3>解压</h3>
+  <p>把下载的压缩包解压到一个文件夹，比如 <code>D:\BetterGI-MCP</code>。</p>
+  <p><strong>文件夹的完整路径只用英文和数字。</strong>路径里有中文时，有的电脑上会弹出“PaddleOcr 预热失败”，认不出游戏里的文字。</p>
+  <p>不要直接在压缩包里双击运行。解压以后也别单独挪动里面的文件夹。</p>
+</div>
+
+<div class="step">
+  <span class="num">2</span>
+  <h3>启动 BetterGI</h3>
+  <p>双击文件夹里的 <strong>BetterGI.exe</strong>。弹出“是否允许更改”时点“是”，官方版也是这样。</p>
+  <div class="box warn">
+    <span class="title">第一次打开，弹出蓝色的“Windows 已保护你的电脑”？</span>
+    <p>因为这个程序没有购买数字签名，Windows 不认识它。确认压缩包是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
+    <p>别处转发来的压缩包不要这样放行。</p>
+  </div>
+  <p>打开原神后，在 BetterGI 首页点<strong>“启动”</strong>，让它连上游戏。没连上的话，AI 看不到画面。</p>
+</div>
+
+<div class="step">
+  <span class="num">3</span>
+  <h3>接入 AI 客户端</h3>
+  <p>双击文件夹里的 <strong>“接入AI客户端.cmd”</strong>。如果弹出“打开文件 - 安全警告”，点<strong>“运行”</strong>（原因和上一步一样）。接着会出现一个黑色窗口和下面的菜单：</p>
+  <table>
+    <tr><th>输入</th><th>做什么</th></tr>
+    <tr><td><kbd>1</kbd></td><td><strong>接入</strong>：把 BetterGI 加进 AI 客户端。第一次用选这个。</td></tr>
+    <tr><td><kbd>2</kbd></td><td><strong>体检</strong>：一项项检查哪里没配好，并告诉你下一步怎么做。</td></tr>
+    <tr><td><kbd>3</kbd></td><td><strong>撤销接入</strong>：从 AI 客户端里删掉 BetterGI 这一项，别的设置不动。</td></tr>
+    <tr><td><kbd>4</kbd></td><td><strong>还原备份</strong>：把 AI 客户端的设置换回接入之前的样子。</td></tr>
+    <tr><td><kbd>5</kbd></td><td>退出。</td></tr>
+  </table>
+  <p>输入 <kbd>1</kbd>，按回车。</p>
+  <p>然后<strong>把 AI 客户端完全退出，再重新打开</strong>。只关窗口不算：Claude Desktop 在屏幕右下角的托盘里还有图标，右键它选“退出”。</p>
+</div>
+
+<p>重新打开 AI 客户端后，就可以对它说话了。</p>
+
+<!-- ============================================================ -->
+<h2 id="try">4. 第一次可以对 AI 说什么</h2>
+
+<p>开始前确认：BetterGI 开着并已连上游戏，原神窗口在最前面。</p>
+
+<div class="say"><q>BetterGI 现在在运行吗？在做什么？</q>
+  <span class="note">先试这句，确认 AI 连上了。</span></div>
+
+<div class="say"><q>看看我的游戏画面，我现在在哪？</q>
+  <span class="note">AI 会截一张图来看。</span></div>
+
+<div class="say"><q>背包里有多少个薄荷？</q>
+  <span class="note">AI 会打开背包去数。数不清的时候它会说不知道。</span></div>
+
+<div class="say"><q>帮我采 20 个风车菊。</q>
+  <span class="note">要先订阅采集路线（见第 2 节）。AI 会先数背包，挑材料已经刷新的路线去跑，采够就停。材料都还没刷新、或者缺路线要的角色时，它会告诉你，不会硬采。</span></div>
+
+<div class="say"><q>运行我的“每日”配置组。</q>
+  <span class="note">把“每日”换成你在 BetterGI 里建的配置组名字。</span></div>
+
+<div class="say"><q>传送到最近的七天神像。</q></div>
+
+<div class="say"><q>把游戏时间调到晚上 8 点。</q></div>
+
+<div class="say"><q>打一下附近的敌人。</q>
+  <span class="note">用 BetterGI 的自动战斗，每次最多打 30 秒。</span></div>
+
+<div class="say"><q>停下。</q>
+  <span class="note">AI 会取消正在跑的任务，松开所有按键。着急的话直接按 <kbd>F12</kbd>，见下一节。</span></div>
+
+<p>AI 卡在同一个地方几次过不去时，会停下来请你接手，这是正常的。</p>
+
+<!-- ============================================================ -->
+<h2 id="stop">5. 怎么停下来</h2>
+
+<div class="box danger">
+  <span class="title">急停：按 <kbd>F12</kbd></span>
+  <p>AI 在操作角色时，或刚操作完的 2 分钟内，按 <kbd>F12</kbd> 就会马上停下，所有按键松开。</p>
+  <p>如果你在 BetterGI 里设置过“取消”快捷键，按它也一样。</p>
+</div>
+
+<h3>急停以后怎么恢复</h3>
+<p>急停后，AI 不能自己恢复操作，这是故意的。</p>
+<p>要让它继续，打开 BetterGI <strong>首页</strong>，把<strong>“允许 MCP 操控角色”</strong>重新打开。</p>
+<p>这个开关只有在 AI 操作过角色以后才会出现。重启 BetterGI 后也会恢复成允许。</p>
+
+<h3>AI 操作时要注意</h3>
+<ul>
+  <li><strong>别碰键盘和鼠标。</strong>你和 AI 同时按，角色会乱走。</li>
+  <li><strong>原神窗口要留在最前面。</strong>给 AI 发完消息后，点一下游戏窗口。</li>
+  <li>想切到别的窗口，按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 或 <kbd>Win</kbd> 键。游戏会锁住鼠标，直接点别的窗口点不到。一切走，AI 正在做的动作就会停下。</li>
+  <li>抽卡、充值、强化、分解这类会花资源的按钮，AI 会被拦下，要你自己点。拦截靠识别文字，<strong>不保证每次都拦住</strong>，所以请在旁边看着。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="faq">6. 常见问题</h2>
+<div class="faq">
+
+<h3>AI 说连不上 BetterGI</h3>
+<ol>
+  <li>接入以后，AI 客户端有没有<strong>完全退出再打开</strong>？托盘里的图标也要退出。</li>
+  <li>开着的是不是这个增强版？如果开的是官方 BetterGI，请退出它，再打开这个文件夹里的 BetterGI.exe。</li>
+  <li>双击“接入AI客户端.cmd”，输入 <kbd>2</kbd> 做体检。哪一项“有问题”，就照它写的“下一步”去做，做完再体检一次。</li>
+  <li>体检说服务端没有回应，可能是杀毒软件拦住了。把整个 BetterGI 文件夹加进杀毒软件的信任列表再试。</li>
+</ol>
+
+<h3>AI 能说话，但角色没反应</h3>
+<ul>
+  <li>原神窗口是不是在最前面？点一下游戏窗口再试。</li>
+  <li>是不是按过 <kbd>F12</kbd>？去 BetterGI 首页打开“允许 MCP 操控角色”。</li>
+  <li>BetterGI 首页有没有点“启动”连上游戏？</li>
+  <li>游戏是不是 1920×1080 窗口化、简体中文？</li>
+  <li>BetterGI 是不是正在跑别的任务（比如配置组）？跑任务时 AI 不能同时动手，先停掉它。</li>
+</ul>
+
+<h3>让 AI 采材料，采不到</h3>
+<ul>
+  <li>有没有在 BetterGI 的“脚本仓库 → 地图追踪”里订阅“地方特产”“矿物”“食材与炼金”？</li>
+  <li>路线是不是都刚跑过、还没刷新？材料刷新要时间，AI 会告诉你。过一阵再来。</li>
+  <li>有的路线要队伍里有特定角色（比如纳西妲）。队伍里没有，那条路线就跑不了。</li>
+  <li>采到多少以背包里的数量为准。差几个没采够，AI 会照实说。</li>
+</ul>
+
+<h3>怎么更新</h3>
+<ol>
+  <li>BetterGI 提示有新版时，会打开下载页面，不会自己替换文件。</li>
+  <li>下载新版，解压到一个<strong>新文件夹</strong>。</li>
+  <li>把旧文件夹里的 <strong>User</strong> 文件夹复制到新文件夹里，你的设置和订阅的脚本都在里面。</li>
+  <li>在新文件夹里双击“接入AI客户端.cmd”，输入 <kbd>1</kbd>。文件夹换了位置，要重新接一次。</li>
+  <li>完全退出 AI 客户端，再打开。</li>
+</ol>
+
+<h3>怎么卸载</h3>
+<ol>
+  <li>双击“接入AI客户端.cmd”，输入 <kbd>3</kbd> 撤销接入。</li>
+  <li>完全退出 AI 客户端，再打开。</li>
+  <li>退出 BetterGI，删掉整个文件夹。想留着设置，先把 User 文件夹另存一份。</li>
+</ol>
+
+<h3>接入把我 AI 客户端的设置弄乱了</h3>
+<p>接入前会自动备份。双击“接入AI客户端.cmd”，输入 <kbd>4</kbd> 还原备份，然后完全退出 AI 客户端再打开。</p>
+
+</div>
+
+<!-- ============================================================ -->
+<h2 id="honest">7. 必须告诉你的事</h2>
+
+<div class="box warn">
+  <span class="title">只在国服测过</span>
+  <p>目前<strong>只有国服实测通过</strong>。国际服还没验证，可能有问题。</p>
+</div>
+
+<div class="box warn">
+  <span class="title">解谜和剧情可能要你自己来</span>
+  <p>我们<strong>没有 AI 独立解开谜题的成绩</strong>。遇到解谜、剧情，AI 可能做不完，需要你自己动手。</p>
+</div>
+
+<div class="box danger">
+  <span class="title">有账号风险，由你自己承担</span>
+  <p>使用自动化工具违反原神的用户协议，<strong>可能导致封号</strong>。用不用由你决定，后果由你自己承担。</p>
+  <p>本工具不读写游戏内存，不注入游戏，不绕过反作弊，但这不代表没有风险。</p>
+</div>
+
+<div class="box warn">
+  <span class="title">游戏截图会发给你选的 AI 服务商</span>
+  <p>AI 要“看”画面，截图就会发给你在 AI 客户端里用的那家服务商（比如 Anthropic、Google）。</p>
+  <p>画面里可能有你的 UID、昵称和聊天内容。介意的话，就不要让 AI 看画面。</p>
+</div>
+
+<p>另外，AI 会看错、会做错。它说“做完了”时，请自己看一眼游戏确认。</p>
+
+<!-- ============================================================ -->
+<h2 id="license">8. 许可证</h2>
+
+<ul>
+  <li>BetterGI 使用 <strong>GPL-3.0</strong> 许可证。</li>
+  <li>随包附带的 Node.js 使用 <strong>MIT</strong> 许可证。</li>
+  <li>两份许可证的原文在发布包的 <strong>LICENSES</strong> 文件夹里。用到的其他组件和它们的许可证也列在里面。</li>
+  <li>本软件的界面使用了 MiSans 字体。</li>
+</ul>
+
+<p>完整源码：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 服务端和工具</a>。反馈问题也请到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>，不要打扰官方 BetterGI。</p>
+
+<footer>
+  本说明随发布包分发，不联网，可以直接打印。
+</footer>
+
+</body>
+</html>

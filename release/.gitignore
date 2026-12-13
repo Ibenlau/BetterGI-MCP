@@ -1,0 +1,4 @@
+# 打包输出，建议 --out 放在 release/out/ 下
+/out/
+*.zip
+*.partial
