@@ -48,7 +48,7 @@ BetterGI の「設定 → 原神のゲーム言語」は、ゲーム内で選ん
 
 | パス | 内容 |
 |---|---|
-| `BGI_MCP/server/` | MCP サーバー（Node、依存パッケージなし）。ツール一覧は[その README](BGI_MCP/server/README.md)（中国語）を参照 |
+| `BGI_MCP/server/` | MCP サーバー（Node、依存パッケージなし）。ツール一覧は[その README](BGI_MCP/server/README.ja.md)を参照 |
 | `BGI_MCP/setup/` | AI クライアントへのワンクリック接続と、設定チェックのツール |
 | `release/` | リリースパッケージを作るスクリプト |
 | `docs/` | 利用者向けの説明書と、開発者向けの[要件と設計](docs/需求与架构.md)（中国語） |

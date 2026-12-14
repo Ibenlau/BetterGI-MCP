@@ -48,7 +48,7 @@ BetterGI 的「設定 → 原神遊戲語言」要和遊戲裡選的語言一致
 
 | 路徑 | 內容 |
 |---|---|
-| `BGI_MCP/server/` | MCP 伺服端（Node，不需相依套件），工具清單見[它的說明](BGI_MCP/server/README.md)（簡體中文） |
+| `BGI_MCP/server/` | MCP 伺服端（Node，不需相依套件），工具清單見[它的說明](BGI_MCP/server/README.zh-Hant.md) |
 | `BGI_MCP/setup/` | 一鍵連接 AI 用戶端、檢查設定的工具 |
 | `release/` | 打包發布檔的腳本 |
 | `docs/` | 給使用者的使用說明、給開發者的[需求與架構](docs/需求与架构.md)（簡體中文） |
