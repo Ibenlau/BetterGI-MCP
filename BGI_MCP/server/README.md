@@ -1,8 +1,12 @@
 # BetterGI MCP 服务端 0.9.0（BetterGI 0.68.0）
 
+**简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
+
 > 能调用现成脚本采集材料、管理配置组、看游戏画面、操控角色。操控角色、采集和脚本交接已在国服实测。整体方案见 [需求与架构](../../docs/需求与架构.md)。
 
 stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`。
+
+本文是正本。改了这里，记得同步三份译本（README.zh-Hant.md、README.en.md、README.ja.md）。
 
 ## 工具
 
