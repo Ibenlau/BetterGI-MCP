@@ -48,7 +48,7 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 
 | Path | Contents |
 |---|---|
-| `BGI_MCP/server/` | MCP server (Node, no dependencies). See [its README](BGI_MCP/server/README.md) (Chinese) for the tool list |
+| `BGI_MCP/server/` | MCP server (Node, no dependencies). See [its README](BGI_MCP/server/README.en.md) for the tool list |
 | `BGI_MCP/setup/` | One-click tool to connect AI clients and check the setup |
 | `release/` | Scripts that build the release package |
 | `docs/` | The user guide, and the [requirements and architecture](docs/需求与架构.md) doc for developers (Chinese) |
