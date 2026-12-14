@@ -54,7 +54,11 @@ export function parseLog(text) {
   return entries;
 }
 
-/** 由指定进程的日志条目推断任务状态。被取消的配置组没有“执行结束”，所以只认 任务启动/任务结束。 */
+/**
+ * 由指定进程的日志条目推断任务状态。被取消的配置组没有“执行结束”，所以只认 任务启动/任务结束。
+ * 官方版没有控制口，只能靠日志；有控制口时也用它补开始时间和中断原因，status 不报告这两项。
+ * BetterGI 的日志不随界面语言翻译，一直是中文，所以按中文匹配。
+ */
 export function taskState(entries, pid) {
   const state = { running: false, group: null, since: null, lastEvent: null };
   let loaded = null;
@@ -75,6 +79,7 @@ export function taskState(entries, pid) {
 /**
  * 从脚本自己写的日志看它是不是停下来等人。认的是说法，不是某一个脚本，所以可能漏认或认错，只当提示。
  * 说明文字原样带回，由模型判断该做什么。
+ * 这些话是脚本作者写进日志的，不经过 BetterGI，控制口无从得知，只能读日志。
  */
 export function waitingForUser(entries, pid) {
   const own = entries.filter((e) => e.pid === pid);
@@ -87,6 +92,23 @@ export function waitingForUser(entries, pid) {
   const messages = said.slice(Math.max(0, at - 4)).map((e) => e.message);
   const key = messages.join("\n").match(/按\s*(?:下|一下)?\s*["“【]?(F\d{1,2}|Home|End|Insert|Pause)["”】]?\s*键?/i)?.[1];
   return { messages, ...(key && { key }) };
+}
+
+/**
+ * 判断配置组是否已经启动。entries 是发出启动请求之后的新日志；state 是控制口的 status，连不上时为 null。
+ * 有控制口时以它报告的“这个组正在跑某个脚本”为准。只有组名不算：BetterGI 一接受请求就报告在运行，那时可能还在启动游戏、等进入主界面。
+ * 很短的组可能在两次查询之间就跑完了，所以日志里的“加载完成”留作后备。
+ * 返回 null 表示还看不出来，要接着等；failed 表示 BetterGI 拒绝启动。
+ */
+export function startEvidence(name, entries, state) {
+  if (state?.taskRunning && state.group === name && state.project)
+    return { evidence: "控制口状态", message: `BetterGI 报告配置组“${name}”正在运行，当前任务“${state.project}”` };
+  // 启动失败的原因只写在日志里，控制口的 status 不报告。日志不随界面语言翻译，一直是中文
+  const failed = entries.find((e) => e.message.startsWith("任务启动失败"));
+  if (failed) return { failed: failed.message };
+  // 官方版没有控制口，只能看日志；很短的组跑完后，这一行也是唯一的证据
+  const loaded = entries.find((e) => e.message.startsWith(`配置组 "${name}" 加载完成`));
+  return loaded ? { evidence: "日志", time: loaded.time, message: loaded.message } : null;
 }
 
 /** 动作提前停止时告诉模型发生了什么。所有按键此时都已抬起。 */
@@ -250,17 +272,18 @@ export function createBgi(root, { lab = false } = {}) {
     }
 
     const mode = seen.c.request ? "控制口" : "冷启动";
+    // 冷启动增强版时，控制口要过一会儿才连得上；官方版一直连不上。这两种都不算失败，接着看日志
+    const controlState = () => ask("status", undefined, 3000).catch(() => null);
     const deadline = Date.now() + waitSeconds * 1000;
     do {
       await sleep(500);
-      for (const e of newEntries()) {
-        if (e.message.startsWith(`配置组 "${name}" 加载完成`)) return { confirmed: true, mode, time: e.time, message: e.message };
-        if (e.message.startsWith("任务启动失败")) throw new Error(e.message);
-      }
+      const r = startEvidence(name, newEntries(), await controlState());
+      if (r?.failed) throw new Error(r.failed);
+      if (r) return { confirmed: true, mode, ...r };
     } while (Date.now() < deadline);
     return {
       confirmed: false, mode,
-      message: `启动命令已发出，但 ${waitSeconds} 秒内日志里没有出现该调度组的加载记录。${seen.c.request ? "BetterGI 已接受请求，可能正在启动游戏或等待进入主界面" : "可能在等 UAC 确认，或 BetterGI 正在启动游戏"}。请稍后用 bgi_status 核实，不要直接重试。`,
+      message: `启动命令已发出，但 ${waitSeconds} 秒内控制口没有报告该调度组在运行，日志里也没有它的加载记录。${seen.c.request ? "BetterGI 已接受请求，可能正在启动游戏或等待进入主界面" : "可能在等 UAC 确认，或 BetterGI 正在启动游戏"}。请稍后用 bgi_status 核实，不要直接重试。`,
     };
   }
 
@@ -372,12 +395,12 @@ export function createBgi(root, { lab = false } = {}) {
   }
 
   /** 让 BetterGI 用自己的截图器取画面，附带从画面读出的状态。 */
-  async function observe({ grid = true, region, maxWidth = 1536, frames = 1, seconds = 0 } = {}) {
-    const r = await ask("frame", { grid, maxWidth, frames, seconds, ...(region && { region }) }, 15000 + seconds * 1000);
+  async function observe({ grid = true, region, maxWidth = 1536, frames = 1, seconds = 0 } = {}, signal) {
+    const r = await ask("frame", { grid, maxWidth, frames, seconds, ...(region && { region }) }, 15000 + seconds * 1000, signal);
     return describe(r, { region, frames });
   }
 
-  /** 做一个动作。附上模型最后看到的帧号，界面已经变了时 BetterGI 会拒绝。 */
+  /** 做一个动作。附上模型最后看到的帧号，界面已经变了时 BetterGI 会提醒。 */
   async function act(action, signal) {
     const r = await ask("act", { ...action, ...(lastFrameId !== undefined && { frameId: lastFrameId }) }, 55000, signal); // 要长于 BetterGI 里最长的动作（40 秒加截图）
     const result = { completed: r.completed, ...(r.stopReason && { stopReason: r.stopReason, note: STOP_NOTES[r.stopReason] }), ...r.details };

@@ -72,6 +72,9 @@ export function pickBatch(routes, gap, average) {
   return batch;
 }
 
+// 采材料用到的分类，是脚本仓库“地图追踪”下的文件夹名，与控制口的 ControlRouteSubscriber 一致
+const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
+
 /**
  * @param {string} root BetterGI 目录
  * @param {{ask: Function, gameProcess: Function}} bgi 向 BetterGI 发请求；查游戏进程名（区分国服和国际服）
@@ -90,6 +93,11 @@ export function createScripts(root, { ask, gameProcess }) {
       const { info = {}, positions = [] } = readJson(join(routeDir, path));
       return { needs: [...new Set(positions.map((p) => NEEDS[p.action]).filter(Boolean))], description: info.description || undefined };
     } catch { return { needs: [], description: "路线文件读取失败" }; }
+  };
+  /** 缺路线时怎么办：整类都没有就提议一键订阅，否则只能请用户自己订阅。 */
+  const howToSubscribe = (all) => {
+    const missing = CATEGORIES.filter((c) => !all.some((p) => p.startsWith(c + sep)));
+    return missing.length ? `还没有订阅“${missing.join("”“")}”的采集路线：先问用户要不要现在下载，同意后调用 subscribe_routes。其他路线和 JS 脚本请用户在 BetterGI 的脚本仓库里订阅` : "请用户在 BetterGI 的脚本仓库里订阅";
   };
   const scripts = () => (existsSync(scriptDir) ? readdirSync(scriptDir) : []).flatMap((folder) => {
     try {
@@ -130,8 +138,8 @@ export function createScripts(root, { ask, gameProcess }) {
     const found = js.filter((s) => hit(`${s.folder} ${s.name} ${s.description}`));
     if (!groups.size && !found.length)
       return { found: 0, message: all.length || js.length
-        ? `已安装的 ${all.length} 条路线、${js.length} 个脚本里没有匹配的。可以换个说法再查；确实没有，再考虑自己看画面动手，或请用户在 BetterGI 的脚本仓库里订阅`
-        : "这份 BetterGI 还没有安装任何路线或脚本。请用户打开 BetterGI 的脚本仓库，订阅“地图追踪”里的“地方特产”“矿物”“食材与炼金”，以及需要的 JS 脚本" };
+        ? `已安装的 ${all.length} 条路线、${js.length} 个脚本里没有匹配的。可以换个说法再查；确实没有，再考虑自己看画面动手，或补上路线：${howToSubscribe(all)}`
+        : `这份 BetterGI 还没有安装任何路线或脚本。${howToSubscribe(all)}` };
     const shown = [...groups].slice(0, 12), perGroup = shown.length > 3 ? 3 : 15;
     return {
       ...(groups.size && { routeGroups: groups.size, routes: shown.map(([folder, paths]) => {
@@ -159,8 +167,8 @@ export function createScripts(root, { ask, gameProcess }) {
   }
 
   // ---------- 运行 ----------
-  /** 启动一次运行并等它结束。 */
-  async function run(current, operation, data) {
+  /** 启动一次运行并等它结束。field 是它在状态里的位置。 */
+  async function run(current, operation, data, field = "run") {
     if (current.cancelled) return { cancelled: true };
     const { id } = await ask(operation, data, 15000);
     current.launched(true);
@@ -171,8 +179,10 @@ export function createScripts(root, { ask, gameProcess }) {
       let state;
       try { state = await ask("status"); failures = 0; }
       catch (e) { if (++failures >= 5) throw e; continue; } // 一条路线要跑几分钟，偶尔一次没答复不算失败
-      if (state.run?.id !== id) throw new Error("BetterGI 中途重启，或开始了别的运行，结果不明");
-      if (!state.run.running) return state.run;
+      const now = state[field];
+      if (now?.id !== id) throw new Error("BetterGI 中途重启，或开始了别的运行，结果不明");
+      if (!now.running) return now;
+      if (now.progress) current.current = now.progress;
       // 取消时这一次可能刚发出去、还没开始，要再停一次
       if (current.cancelled && !stopSent) { stopSent = true; ask("task.cancel", undefined, 15000).catch(() => { stopSent = false; }); }
     }
@@ -280,8 +290,8 @@ export function createScripts(root, { ask, gameProcess }) {
     const named = all.filter((p) => dirname(p).split(sep).includes(folderName) && (!variant || p.includes(variant)));
     if (!named.length) {
       const near = [...new Set(all.flatMap((p) => dirname(p).split(sep)).filter((x) => x.includes(material) || material.includes(x)))].slice(0, 5);
-      throw new Error(!all.length ? "这份 BetterGI 还没有安装任何路线。请用户打开 BetterGI 的脚本仓库，订阅“地图追踪”里的“地方特产”“矿物”“食材与炼金”"
-        : `没有安装“${material}”${variant ? `里带“${variant}”` : ""}的路线。${near.length ? `名称相近的：${near.join("、")}。` : ""}可以用 find_scripts 再查，或请用户在脚本仓库里订阅`);
+      throw new Error(!all.length ? `这份 BetterGI 还没有安装任何路线。${howToSubscribe(all)}`
+        : `没有安装“${material}”${variant ? `里带“${variant}”` : ""}的路线。${near.length ? `名称相近的：${near.join("、")}。` : ""}可以用 find_scripts 再查，或补上路线：${howToSubscribe(all)}`);
     }
     // 同一材料常有几位作者各做一套，采的是同一批东西，所以一套一套地用：先用对角色要求少的，再用标了数量的、数量多的
     const groups = [...groupBy(named, (p) => dirname(p))].map(([folder, paths]) => [folder, paths.map((path) => ({ path, count: labelledCount(basename(path), folderName), needs: routeInfo(path).needs }))]);
@@ -312,6 +322,14 @@ export function createScripts(root, { ask, gameProcess }) {
     });
   }
 
+  function startSubscribe() {
+    return start({ kind: "subscribe", target: CATEGORIES.join("、"), current: "准备下载" }, async (current) => {
+      const r = await run(current, "routes.subscribe", undefined, "subscription");
+      Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消，没有订阅" } : { added: r.added, total: files().length }, r.problem ? { state: "failed", reason: r.problem }
+        : !r.cancelled && { state: "done", reason: r.added.length ? "已订阅，可以用 find_scripts 和 gather 了" : "这几类本来就有路线，没有改动。要补全或更新，请用户在 BetterGI 的脚本仓库里操作" });
+    });
+  }
+
   async function countItems({ names }) {
     const current = await start({ kind: "count", target: names.join("、") }, async (current) => {
       const r = await run(current, "inventory.count", { names: names.map((n) => BAG_NAMES[n] ?? n) });
@@ -333,7 +351,7 @@ export function createScripts(root, { ask, gameProcess }) {
   }
 
   return {
-    find, startGather, startScript, countItems, status,
+    find, startGather, startScript, startSubscribe, countItems, status,
     isRunning: () => job?.state === "running",
     /** 取消任务时调用：正在跑的由 BetterGI 停下，这里保证不再启动下一条。 */
     cancel: () => { if (job?.state === "running") job.cancelled = true; },

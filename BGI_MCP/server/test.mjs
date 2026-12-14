@@ -98,7 +98,7 @@ try {
 
   assert.equal((await rpc("initialize", { protocolVersion: "2024-11-05" })).result.protocolVersion, "2024-11-05");
   const { tools } = (await rpc("tools/list")).result;
-  assert.equal(tools.length, 39);
+  assert.equal(tools.length, 40);
   assert.match(tools.find((t) => t.name === "act_sequence").inputSchema.properties.steps.items.properties.pitchDeg.description, /不是绝对角度/, "连着做时也要看得到这条提醒");
   assert.equal((await rpc("no/such")).error.code, -32601);
   assert.equal((await rpc("tools/call", { name: "bgi_start_group", arguments: {} })).error.code, -32602);
@@ -158,7 +158,7 @@ try {
 
   assert.match((await call("bgi_start_group", { name: "失败组", waitSeconds: 5 })).content[0].text, /失败：任务启动失败/);
   const hot = data(await call("bgi_start_group", { name: "测试组", waitSeconds: 10 }));
-  assert.deepEqual([hot.confirmed, hot.mode], [true, "控制口"]);
+  assert.deepEqual([hot.confirmed, hot.mode, hot.evidence], [true, "控制口", "控制口状态"], "有控制口时以它的状态为准");
   const running = data(await call("bgi_status"));
   assert.deepEqual([running.task.running, running.task.group, running.task.project], [true, "测试组", "t"]);
   assert.match((await call("bgi_start_group", { name: "测试组" })).content[0].text, /正在执行任务/);
@@ -275,6 +275,28 @@ try {
   finish({});
   await call("release_all");
   assert.equal(replied, false, "已取消的请求不应再回复");
+
+  // 截图中途取消也要断开；客户端没收到的画面不算看过，下个动作仍带原来的帧号
+  const takeFrame = control.handlers.frame;
+  for (const tool of ["observe", "observe_sequence"]) {
+    state.frame.frameId = 20;
+    control.handlers.frame = takeFrame;
+    await call(tool);
+    let deliver;
+    state.frameRequest = null;
+    control.handlers.frame = async (request) => { state.frameRequest = request; await new Promise((r) => { deliver = r; }); return { ...state.frame, frameId: 21 }; };
+    call(tool);
+    const viewId = id;
+    await until(() => state.frameRequest);
+    const before = control.closed;
+    server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: viewId } }) + "\n");
+    await until(() => control.closed > before);
+    deliver();
+    state.act = { completed: true, details: {}, frames: [] };
+    await call("look", { turnDeg: 10 });
+    assert.equal(state.action.frameId, 20, tool);
+  }
+  control.handlers.frame = takeFrame;
 
   state.processId = pid + 1;
   assert.match((await call("observe")).content[0].text, /另一份 BetterGI/, "不能看别的 BetterGI 的画面");

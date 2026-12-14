@@ -1,10 +1,12 @@
 // AI 客户端：配置文件可能在哪、写进去的那一项长什么样、改完要用户做什么。
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { t } from "./i18n.mjs";
 
 /**
  * 每个客户端的 targets(ctx) 列出它的配置文件可能在的位置，第一个是官方文档写的位置。
  * verified 为 false 的是没在官方文档里查到、也没在 Windows 上验证过的位置，输出时会注明“未核实”。
+ * label 是文案的键（label.*），空串表示不用标注；after 也是文案的键。
  *
  * 来源：
  * - Claude Desktop：https://modelcontextprotocol.io/docs/develop/connect-local-servers
@@ -34,9 +36,9 @@ function claudeOnWindows({ APPDATA, LOCALAPPDATA }) {
     .map((n) => ({ label, verified, file: join(LOCALAPPDATA, parent, n, ...sub, CLAUDE_FILE) }))
     .filter((t) => existsSync(dirname(t.file)));
   return [
-    ...(APPDATA ? [{ label: "普通版", verified: true, file: join(APPDATA, "Claude", CLAUDE_FILE) }] : []),
-    ...store("Claude-Data", "商店版", true),
-    ...store("Packages", "较早的商店版", false, "LocalCache", "Roaming", "Claude"),
+    ...(APPDATA ? [{ label: "plain", verified: true, file: join(APPDATA, "Claude", CLAUDE_FILE) }] : []),
+    ...store("Claude-Data", "store", true),
+    ...store("Packages", "oldStore", false, "LocalCache", "Roaming", "Claude"),
   ].filter((t) => !list(dirname(t.file)).some((n) => n.startsWith(".user-data-left")));
 }
 
@@ -50,29 +52,31 @@ export const CLIENTS = {
           ? [{ label: "", verified: true, file: join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json") }]
           : [],
     entry: (command, args) => ({ command, args }),
-    after: "请完全退出 Claude Desktop（右下角托盘图标也要退出）再打开。",
+    after: "after.claude",
   },
   cursor: {
     name: "Cursor",
     targets: ({ home }) => [{ label: "", verified: true, file: join(home, ".cursor", "mcp.json") }],
     entry: (command, args) => ({ type: "stdio", command, args }),
-    after: "请重启 Cursor，或在 Cursor 的 MCP 设置里刷新。",
+    after: "after.cursor",
   },
   antigravity: {
     name: "Antigravity",
     targets: ({ home }) => [
       { label: "", verified: true, file: join(home, ".gemini", "config", "mcp_config.json") },
-      { label: "旧位置", verified: false, fileMustExist: true, file: join(home, ".gemini", "antigravity", "mcp_config.json") },
+      { label: "oldPlace", verified: false, fileMustExist: true, file: join(home, ".gemini", "antigravity", "mcp_config.json") },
     ],
     entry: (command, args) => ({ command, args }),
-    after: "请在 Antigravity 的“设置 → Customizations”里点 Refresh 刷新 MCP 服务，或者重启 Antigravity。",
+    after: "after.antigravity",
   },
 };
 
 export const CLIENT_IDS = Object.keys(CLIENTS);
 
-export const targetName = (c, t) => `${c.name}${t.label ? `（${t.label}）` : ""}`;
-export const where = (t) => `配置文件：${t.file}${t.verified ? "" : "（这个位置未核实）"}`;
+export const targetName = (c, tg) => (tg.label ? t("target.labeled", { name: c.name, label: t(`label.${tg.label}`) }) : c.name);
+export const where = (tg) => t("where", { file: tg.file, unverified: tg.verified ? "" : t("unverified") });
+/** 改完配置后请用户做的事，用当前语言。 */
+export const afterText = (c) => t(c.after);
 
 /**
  * 这次要处理哪些配置文件。

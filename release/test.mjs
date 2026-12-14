@@ -15,6 +15,12 @@ const PACK = fileURLToPath(new URL('./pack.mjs', import.meta.url));
 const VERSION = '0.68.0+mcp.20261213';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-pack-test-'));
 let passed = 0;
+// 四份说明顶部互相跳转的语言链接，和真文件一样只写文件名，中文名做 URL 编码
+const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
+const LANG_NAV = '<nav><a href="%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.html">简体中文</a>'
+  + ' <a href="guide.zh-Hant.html#faq">繁體中文</a> <a href=guide.en.html>English</a>'
+  + " <a href='./guide.ja.html'>日本語</a> <a href=\"#faq\">FAQ</a>"
+  + ' <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">反馈</a></nav>';
 
 function put(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -43,8 +49,11 @@ function fixture(name) {
   put(path.join(repo, 'BGI_MCP', 'server', 'test-logic.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'setup', 'setup.mjs'), '// setup');
   put(path.join(repo, 'BGI_MCP', 'setup', '.gitattributes'), '*.cmd text eol=crlf\n');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'lang-en.mjs'), 'export default {};');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'lang-zh-Hant.mjs'), 'export default {};');
   put(path.join(repo, 'BGI_MCP', 'setup', '接入AI客户端.cmd'), '@echo off\r\nchcp 65001 >nul\r\n');
-  put(path.join(repo, 'docs', '使用说明.html'), '<html>说明</html>');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'Connect-AI-Client.cmd'), '@echo off\r\nchcp 65001 >nul\r\n');
+  for (const g of GUIDES) put(path.join(repo, 'docs', g), `<html>${LANG_NAV}<h2 id="faq">${g}</h2></html>`);
   put(path.join(base, 'node.exe'), 'fake node');
   put(path.join(base, 'NODE_LICENSE'), 'Node.js license');
   put(path.join(base, 'COPYING'), 'GPL-3.0');
@@ -124,14 +133,15 @@ try {
     const out = f.opts.out;
     const has = (rel) => fs.existsSync(path.join(out, ...rel.split('/')));
     for (const rel of ['BetterGI.exe', 'wpfgfx_cor3.dll', 'Assets/Config/示例.json', 'User/AutoFight/战斗.txt',
-      'Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html', '接入AI客户端.cmd', '使用说明.html',
-      'BGI_MCP/node/node.exe', 'BGI_MCP/server/server.mjs', 'BGI_MCP/server/win.ps1', 'BGI_MCP/setup/setup.mjs',
+      'Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html', '接入AI客户端.cmd', 'Connect-AI-Client.cmd',
+      ...GUIDES, 'BGI_MCP/node/node.exe', 'BGI_MCP/server/server.mjs', 'BGI_MCP/server/win.ps1', 'BGI_MCP/setup/setup.mjs',
+      'BGI_MCP/setup/lang-en.mjs', 'BGI_MCP/setup/lang-zh-Hant.mjs',
       'LICENSES/BetterGI-GPL-3.0.txt', 'LICENSES/Node.js-LICENSE.txt', 'LICENSES/源码地址.txt', 'SHA256SUMS.txt']) {
       assert.ok(has(rel), `缺 ${rel}`);
     }
     for (const rel of ['BetterGI.update.exe', 'BetterGI.pdb', 'avcodec-ffmpeg-61.dll', 'x.lib', 'User/config.json',
       'BGI_MCP/server/test.mjs', 'BGI_MCP/server/test-logic.mjs', 'BGI_MCP/setup/.gitattributes',
-      'BGI_MCP/setup/接入AI客户端.cmd']) {
+      'BGI_MCP/setup/接入AI客户端.cmd', 'BGI_MCP/setup/Connect-AI-Client.cmd']) {
       assert.ok(!has(rel), `不该有 ${rel}`);
     }
     assert.ok(!res.warnings.length, res.warnings.join('\n'));
@@ -159,6 +169,7 @@ try {
     assert.equal(zip.get('BetterGI-MCP/LICENSES/源码地址.txt').data.toString('utf8'),
       fs.readFileSync(path.join(out, 'LICENSES', '源码地址.txt'), 'utf8'));
     assert.ok(zip.has('BetterGI-MCP/BGI_MCP/node/node.exe'));
+    assert.ok(zip.has('BetterGI-MCP/Connect-AI-Client.cmd') && zip.has('BetterGI-MCP/guide.ja.html'));
     assert.equal(zip.size, sums.length + 1 + [...zip.keys()].filter((k) => k.endsWith('/')).length);
   });
 
@@ -187,11 +198,14 @@ try {
     put(path.join(f.pub, 'Assets', 'Config', '别人.json'), '{"p":"D:\\\\Users\\\\zhangsan\\\\Desktop\\\\a.png"}');
     put(path.join(f.pub, 'Assets', 'Config', 'key.txt'), 'key = sk-ant-abcdefghijklmnopqrstuvwxyz0123');
     put(path.join(f.repo, 'BGI_MCP', 'server', 'id_rsa'), 'x');
+    put(path.join(f.repo, 'docs', 'guide.en.html'), `<html>${LANG_NAV}<p>C:\\Users\\lisi\\Desktop\\</p></html>`);
+    put(path.join(f.pub, 'Connect-AI-Client.cmd'), 'echo old');
     const { res } = quiet(f.opts, f.nodeSha256);
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
     for (const re of [/User\/config\.json/, /日志：log\//, /本机\.json[\s\S]*本机用户目录/,
-      /别人\.json[\s\S]*zhangsan/, /key\.txt[\s\S]*API 密钥/, /BGI_MCP\/server 里有疑似 SSH 私钥/]) {
+      /别人\.json[\s\S]*zhangsan/, /key\.txt[\s\S]*API 密钥/, /BGI_MCP\/server 里有疑似 SSH 私钥/,
+      /guide\.en\.html（来自仓库）[\s\S]*lisi/, /重名：Connect-AI-Client\.cmd/]) {
       assert.match(all, re);
     }
     assert.ok(!fs.existsSync(f.opts.out) && !fs.existsSync(f.opts.out + '.partial'));
@@ -202,16 +216,35 @@ try {
     const f = fixture('missing');
     fs.rmSync(path.join(f.repo, 'BGI_MCP', 'setup', '接入AI客户端.cmd'));
     fs.rmSync(path.join(f.repo, 'docs', '使用说明.html'));
+    fs.rmSync(path.join(f.repo, 'docs', 'guide.ja.html'));
+    put(path.join(f.repo, 'BGI_MCP', 'setup', 'Connect-AI-Client.cmd'), '@echo off\nchcp 65001 >nul\n');
     fs.rmSync(path.join(f.pub, 'PenImc_cor3.dll'));
     fs.rmSync(path.join(f.base, 'nuget', 'has.license', '1.0.0', 'LICENSE.txt'));
     fs.rmSync(path.join(f.base, 'official', 'Assets', 'Web'), { recursive: true });
     const { res } = quiet(f.opts, f.nodeSha256);
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
-    for (const re of [/接入AI客户端\.cmd/, /使用说明\.html/, /PenImc_cor3\.dll[\s\S]*SelfContained/,
+    for (const re of [/缺双击入口 BGI_MCP\/setup\/接入AI客户端\.cmd/, /缺使用说明 docs\/使用说明\.html/,
+      /缺使用说明 docs\/guide\.ja\.html/, /Connect-AI-Client\.cmd 的换行不是 CRLF/, /PenImc_cor3\.dll[\s\S]*SelfContained/,
       /Has\.License 1\.0\.0 没有许可证原文/, /官方 0\.68\.0 目录里缺 Assets\/Web\/ScriptRepo\/index\.html/]) {
       assert.match(all, re);
     }
+  });
+
+  test('说明里的相对链接失效：指出哪份说明、哪个链接，一个文件都不写', () => {
+    const f = fixture('links');
+    const en = path.join(f.repo, 'docs', 'guide.en.html');
+    put(en, fs.readFileSync(en, 'utf8').replace('guide.zh-Hant.html#faq', 'guide.zh-TW.html#faq')
+      .replace(encodeURIComponent('使用说明.html'), encodeURIComponent('使用說明.html')) + '<a href="../outside.html">x</a>');
+    const { res } = quiet(f.opts, f.nodeSha256);
+    assert.equal(res.ok, false);
+    const all = res.problems.join('\n');
+    for (const re of [/guide\.en\.html .*guide\.zh-TW\.html#faq.*不在发布包里/, /guide\.en\.html .*使用說明\.html 不在发布包里/,
+      /guide\.en\.html .*\.\.\/outside\.html.*发布包外面/]) {
+      assert.match(all, re);
+    }
+    assert.equal(res.problems.length, 3, all);
+    assert.ok(!fs.existsSync(f.opts.out) && !fs.existsSync(f.opts.out + '.partial'));
   });
 
   test('参数不对：版本号格式、少参数', () => {

@@ -22,7 +22,14 @@
 
 node.exe 的 SHA-256 写在 `pack.mjs` 开头的 `NODE` 常量里，取自 <https://nodejs.org/dist/v26.15.0/SHASUMS256.txt> 中 `win-x64/node.exe` 那一行。换 Node 版本时，版本、网址、哈希三项一起改。
 
-接入工具、MCP 服务端、双击入口 `接入AI客户端.cmd`、`使用说明.html` 直接从本仓库取（`BGI_MCP/server/`、`BGI_MCP/setup/`、`docs/使用说明.html`），不用另给参数。
+这些直接从本仓库取，不用另给参数：
+
+| 包里的位置 | 仓库里的来源 |
+|---|---|
+| `BGI_MCP/server/` | `BGI_MCP/server/` |
+| `BGI_MCP/setup/`（含 `lang-*.mjs` 语言文件） | `BGI_MCP/setup/` |
+| 最外层的双击入口 `接入AI客户端.cmd`、`Connect-AI-Client.cmd`（英文名，给非中文系统用） | `BGI_MCP/setup/` |
+| 最外层的使用说明 `使用说明.html`（简中）、`guide.zh-Hant.html`、`guide.en.html`、`guide.ja.html` | `docs/`，文件名不变 |
 
 ## 用法
 
@@ -48,7 +55,7 @@ node release/pack.mjs `
 
 - **原样带上** Release 产物，但按上游发布流程去掉 `BetterGI.update.exe`、`*.pdb`、`*.lib`、`*ffmpeg*.dll`。
 - **从官方包补** 两个内置网页。
-- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`（不带测试、假程序、隐藏文件），`接入AI客户端.cmd` 放最外层。
+- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`（不带测试、假程序、隐藏文件、子文件夹），两个双击入口和四份使用说明放最外层，`BGI_MCP/setup/` 里不重复放入口。
 - **写** `LICENSES/`：BetterGI 和 Node.js 的许可证原文，`源码地址.txt` 写版本号和源码网址；`第三方组件清单.txt` 和 `第三方许可证原文.txt` 按 `BetterGI.deps.json` 自动生成。
 - **写** `SHA256SUMS.txt`：每个文件一行“哈希 两个空格 相对路径”。在 Windows 上可以用 `Get-FileHash -Algorithm SHA256 文件` 对照。
 
@@ -60,7 +67,7 @@ node release/pack.mjs `
 
 ## 它会拦下什么
 
-缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`Assets/`、5 个 `*_cor3.dll`（说明没带 `SelfContained`）、官方包里的两个网页、`server.mjs`、`setup.mjs`、`接入AI客户端.cmd`、`使用说明.html`、两份许可证、任何一个第三方组件的许可证原文。
+缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`Assets/`、5 个 `*_cor3.dll`（说明没带 `SelfContained`）、官方包里的两个网页、`server.mjs`、`setup.mjs`、两个双击入口、四份使用说明、两份许可证、任何一个第三方组件的许可证原文。
 
 发现下面这些也会停，**不会悄悄删掉**，要你自己去处理：
 
@@ -68,7 +75,9 @@ node release/pack.mjs `
 - 密钥：`.env`、`*.pem`、`*.key`、`*.pfx`、SSH 私钥这类文件；文本文件里像 `sk-…`、`AIza…`、`ghp_…`、私钥头这样的内容
 - 个人路径：任何文件（包括 exe、dll）里出现本机的用户目录，多半是编译时漏了 `PathMap`；文本文件里出现别人的 `C:\Users\某人\`、`/home/某人/`
 - 第三方脚本和参考代码：`BGI_MCP/`、`story-ref/`、`Repos/`，以及 `User/` 下的 `JsScript`、`AutoPathing`、`KeyMouseScript`、`ScriptGroup`
-- `接入AI客户端.cmd` 不是 CRLF 换行
+- 两个双击入口不是 CRLF 换行
+- 使用说明里的相对链接（含 URL 编码的中文文件名）指向的文件不在包里、指到包外，或写成了绝对路径。网址和页内锚点不查
+- Release 产物最外层有和双击入口、使用说明、`SHA256SUMS.txt` 同名的文件
 - 输出目录、`输出目录.partial`、`输出目录.zip` 已经存在：不覆盖，请换个名字
 
 只给警告、照样打包的：`BetterGI.exe` 里找不到 `--version` 给的版本号（提醒检查编译时是否带了 `-p:Version`）。
@@ -85,4 +94,4 @@ node release/pack.mjs `
 node release/test.mjs
 ```
 
-在临时目录里造假的 Release 产物、官方包和仓库，测主路径（目录结构、排除、校验和、zip 里的中文名）和几条拦截（输出已存在、node.exe 不对、混入配置/日志/本机路径/密钥、缺必需文件、参数不对）。Linux、Windows 都能跑，跑完删掉临时目录。
+在临时目录里造假的 Release 产物、官方包和仓库，测主路径（目录结构、排除、校验和、zip 里的中文名，以及四份说明、两个入口、语言文件都在该在的位置）和几条拦截（输出已存在、node.exe 不对、混入配置/日志/本机路径/密钥、和包里文件重名、缺必需文件、入口不是 CRLF、说明里的链接失效、参数不对）。Linux、Windows 都能跑，跑完删掉临时目录。

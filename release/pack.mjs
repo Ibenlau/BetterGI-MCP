@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brokenGuideLinks } from './guide-links.mjs';
 import { collectLicenses } from './licenses.mjs';
 import { zipDirectory } from './zip.mjs';
 
@@ -24,8 +25,10 @@ const FROM_OFFICIAL = ['Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/in
 // SelfContained 编译才有的 5 个 WPF 原生库
 const COR3_DLLS = ['D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll',
   'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll'];
-const SETUP_CMD = '接入AI客户端.cmd';
-const GUIDE = '使用说明.html';
+// 双击入口：源文件在 BGI_MCP/setup/，放到最外层。英文名的给非中文系统用，两个行为一样
+const SETUP_CMDS = ['接入AI客户端.cmd', 'Connect-AI-Client.cmd'];
+// 使用说明：源文件在 docs/，放到最外层，文件名不变。简中是正本，另三份是译本
+const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
 const TEXT_EXTS = new Set(['.json', '.js', '.mjs', '.cjs', '.html', '.htm', '.txt', '.md', '.ini', '.xml',
   '.config', '.yaml', '.yml', '.cmd', '.bat', '.ps1', '.csv', '.xshd', '.css', '.lua', '.py']);
 const MAX_TEXT = 64 * 1024 * 1024;
@@ -130,7 +133,7 @@ function forbiddenReason(rel) {
   if (segs[0] === 'user' && ['jsscript', 'autopathing', 'keymousescript', 'scriptgroup'].includes(segs[1]) && segs.length > 2) {
     return '用户下载或录制的脚本';
   }
-  if (segs.length === 1 && [lower(SETUP_CMD), lower(GUIDE), 'sha256sums.txt'].includes(r)) return '和发布包自己的文件重名';
+  if (segs.length === 1 && [...SETUP_CMDS, ...GUIDES, 'SHA256SUMS.txt'].map(lower).includes(r)) return '和发布包自己的文件重名';
   if (segs[0] === 'licenses' && segs.length > 1) return '和发布包自己的 LICENSES 文件夹重名';
   return null;
 }
@@ -218,7 +221,7 @@ function sha256File(file) {
 function mcpFileReason(name) {
   if (name.startsWith('.')) return '隐藏文件';
   if (/^test([-.].*)?\.[cm]?js$/i.test(name) || /^fake-/i.test(name)) return '测试';
-  if (name === SETUP_CMD) return null;
+  if (SETUP_CMDS.includes(name)) return null;
   if (!['.mjs', '.js', '.cjs', '.ps1', '.md', '.json'].includes(lower(path.extname(name)))) return '不是代码或说明';
   return null;
 }
@@ -328,22 +331,28 @@ export function pack(opts, log = console.log, testing = {}) {
       if (secret) { problems.push(`BGI_MCP/${sub} 里有${secret}：${rel}`); continue; }
       const why = rel.includes('/') ? '子文件夹' : mcpFileReason(name);
       if (why) { skipped.push(`BGI_MCP/${sub}/${rel}（${why}）`); continue; }
-      if (name === SETUP_CMD) continue;
+      if (SETUP_CMDS.includes(name)) continue;
       plan.push({ rel: `BGI_MCP/${sub}/${rel}`, src: path.join(dir, rel), from: '仓库' });
     }
   }
   need(plan.some((p) => p.rel === 'BGI_MCP/server/server.mjs'), '仓库里缺 BGI_MCP/server/server.mjs');
   need(plan.some((p) => p.rel === 'BGI_MCP/setup/setup.mjs'), '仓库里缺 BGI_MCP/setup/setup.mjs');
-  const cmdSrc = path.join(repo, 'BGI_MCP', 'setup', SETUP_CMD);
-  if (need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/setup/${SETUP_CMD}`)) {
+  for (const cmd of SETUP_CMDS) {
+    const cmdSrc = path.join(repo, 'BGI_MCP', 'setup', cmd);
+    if (!need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/setup/${cmd}`)) continue;
     const text = fs.readFileSync(cmdSrc, 'latin1');
-    need(!/(^|[^\r])\n/.test(text), `${SETUP_CMD} 的换行不是 CRLF，cmd 的 goto 和标签会出错。` +
+    need(!/(^|[^\r])\n/.test(text), `${cmd} 的换行不是 CRLF，cmd 的 goto 和标签会出错。` +
       '检查 git 的换行设置（BGI_MCP/setup/.gitattributes）后重新检出');
-    plan.push({ rel: SETUP_CMD, src: cmdSrc, from: '仓库' });
+    plan.push({ rel: cmd, src: cmdSrc, from: '仓库' });
   }
-  const guideSrc = path.join(repo, 'docs', GUIDE);
-  if (need(fs.existsSync(guideSrc), `仓库里缺使用说明 docs/${GUIDE}`)) {
-    plan.push({ rel: GUIDE, src: guideSrc, from: '仓库' });
+  for (const guide of GUIDES) {
+    const guideSrc = path.join(repo, 'docs', guide);
+    if (need(fs.existsSync(guideSrc), `仓库里缺使用说明 docs/${guide}`)) plan.push({ rel: guide, src: guideSrc, from: '仓库' });
+  }
+  // 说明之间互相跳转的相对链接，都要在包里有对应文件
+  const packageRels = [...plan.map((p) => p.rel), 'SHA256SUMS.txt'];
+  for (const p of plan.filter((q) => GUIDES.includes(q.rel))) {
+    for (const msg of brokenGuideLinks(fs.readFileSync(p.src, 'utf8'), p.rel, packageRels)) problems.push(`${p.rel} ${msg}`);
   }
 
   // 包内路径在 Windows 上不分大小写，不能撞名
@@ -385,7 +394,13 @@ export function pack(opts, log = console.log, testing = {}) {
     const sums = [...plan].sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
       .map((p) => `${p.sha256}  ${p.rel}\n`).join('');
     fs.writeFileSync(path.join(partial, 'SHA256SUMS.txt'), sums, 'utf8');
-    fs.renameSync(partial, out);
+    // 杀毒软件常在扫描刚写出的文件，这时改不了名，等一等再试
+    for (let left = 30; ; left--) {
+      try { fs.renameSync(partial, out); break; } catch (err) {
+        if (!left || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+      }
+    }
   } catch (err) {
     fs.rmSync(partial, { recursive: true, force: true });
     throw err;

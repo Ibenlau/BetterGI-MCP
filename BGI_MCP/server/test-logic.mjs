@@ -1,12 +1,12 @@
 // 不依赖 Windows 的逻辑测试：node test-logic.mjs
 // 只用 Node 自带模块，Linux、Windows 都能跑；test.mjs 开头会顺带跑一遍。
-// 日志解析、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
+// 日志解析、启动确认、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
 // 真实协议（MCP 工具、命名管道、假 BetterGI.exe）仍由 test.mjs 测。
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseLog, taskState, waitingForUser } from "./bgi.mjs";
+import { parseLog, startEvidence, taskState, waitingForUser } from "./bgi.mjs";
 import { createScripts, labelledCount, pickBatch, pickRoute, refreshAt } from "./scripts.mjs";
 
 // --- 日志解析 ---
@@ -17,6 +17,22 @@ assert.deepEqual([st(start).running, st(start).group], [true, "甲"]);
 assert.equal(st(start + L(1, '任务中断:"取消自动任务"') + L(1, '→ "任务结束"')).running, false);
 assert.equal(st(start + L(2, '→ "任务结束"')).running, true, "别的进程的日志不能影响状态");
 assert.equal(st(start + L(1, '→ "任务结束"') + L(1, '→ "任务启动！"')).group, null, "一条龙任务不能沿用旧组名");
+
+// 启动确认：控制口优先，日志兜底
+const since = (...lines) => parseLog(lines.map((m) => L(1, m)).join(""));
+const loadedLog = since('配置组 "甲" 加载完成，共1个脚本，开始执行', '→ "任务启动！"');
+const byControl = startEvidence("甲", [], { taskRunning: true, group: "甲", project: "p" });
+assert.equal(byControl.evidence, "控制口状态", "控制口说在跑，不必等日志");
+assert.match(byControl.message, /“p”/);
+assert.equal(startEvidence("甲", loadedLog, { taskRunning: true, group: "甲", project: "p" }).evidence, "控制口状态", "两边都有时以控制口为准");
+assert.equal(startEvidence("甲", [], { taskRunning: true, group: "甲" }), null, "还在启动游戏、没跑到脚本时，不能说已经启动");
+const shortGroup = startEvidence("甲", loadedLog, { taskRunning: false });
+assert.deepEqual([shortGroup.evidence, shortGroup.time], ["日志", "10:00:00.000"], "很短的组查询前已跑完，靠日志确认");
+assert.equal(startEvidence("甲", loadedLog, null).evidence, "日志", "官方版没有控制口，照旧看日志");
+assert.equal(startEvidence("甲", [], null), null, "冷启动时控制口还连不上，不算失败，接着等");
+assert.equal(startEvidence("甲", [], { taskRunning: false }), null, "两边都没有就接着等");
+assert.equal(startEvidence("甲", since('配置组 "乙" 加载完成，共1个脚本'), { taskRunning: true, group: "乙", project: "p" }), null, "别的组不算");
+assert.match(startEvidence("甲", since("任务启动失败：当前存在正在运行中的独立任务"), { taskRunning: false }).failed, /^任务启动失败/, "失败原因仍从日志取");
 
 // 脚本在等人
 const said = (...lines) => lines.map((m) => `[10:00:00.000] [WRN] [Primary:S1:P7:T1] A.B.Log\r\n${m}\r\n\r\n`).join("");
@@ -55,7 +71,9 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null }
     switch (operation) {
       case "status":
         if (game.run?.running && !(game.hold && game.run.kind === "pathing")) finish();
-        return { taskRunning: !!game.run?.running, run: game.run && (({ result, ...run }) => run)(game.run) };
+        if (game.subscription?.running && ++game.subscription.polls > 1) { game.subscribed(); game.subscription = { id: game.subscription.id, running: false, added: ["矿物"] }; }
+        return { taskRunning: !!game.run?.running, run: game.run && (({ result, ...run }) => run)(game.run), subscription: game.subscription };
+      case "routes.subscribe": return (game.subscription = { id: 1, running: true, progress: "拉取对象 5/10", polls: 0 });
       case "inventory.count":
         return begin("inventory", () => { game.counts++; return { account: "AAA", items: data.names.map((name) => name in game.bag ? { name, count: game.bag[name], status: "counted" } : { name, count: null, status: "not_found" }) }; });
       case "project.run":
@@ -84,15 +102,16 @@ let n = 0;
 /** 新建一份只有这些路线的 BetterGI 目录，避免几个用例的刷新记录互相影响 */
 function setup(routes, options) {
   const root = join(tmp, `bgi${++n}`);
-  for (const path of routes) {
+  const install = (path) => {
     const f = join(root, "User", "AutoPathing", path);
     mkdirSync(dirname(f), { recursive: true });
     writeFileSync(f, JSON.stringify({ info: {}, positions: [] }));
-  }
+  };
+  routes.forEach(install);
   const game = fakeBgi(options);
   const scripts = createScripts(root, { ask: game.ask, gameProcess: async () => "YuanShen" });
   const recorded = () => { try { return Object.keys(JSON.parse(readFileSync(join(root, "User", "McpRoutes.json"), "utf8")).accounts.AAA); } catch { return []; } };
-  return { game, scripts, recorded };
+  return { game, scripts, recorded, install };
 }
 const settle = async (scripts) => { let r; do r = await scripts.status({ waitSeconds: 30 }); while (r.state === "running"); return r; };
 const gather = async (scripts, args) => { assert.equal((await scripts.startGather(args)).state, "running", "要立即返回"); return settle(scripts); };
@@ -136,6 +155,15 @@ try {
   assert.deepEqual([got.state, got.ran.at(-1).routes], ["cancelled", [{ route: K[0], status: "succeeded" }, { route: K[1], status: "cancelled" }]]);
   assert.deepEqual(t.recorded(), [K[0]]);
   assert.match(got.notes.join(), /还没数/, "中断的那批可能已经采到一些，不能让人以为是 0");
+
+  // 一键订阅：整类没有时才提议，订阅完马上能查到
+  t = setup([A3], { bag: {} });
+  assert.match((await t.scripts.find({ query: "水晶块" })).message, /“矿物”“食材与炼金”.*先问用户.*subscribe_routes/);
+  t.game.subscribed = () => t.install(join("矿物", "水晶块", "甲", "1.json"));
+  assert.equal((await t.scripts.startSubscribe()).state, "running", "要立即返回");
+  got = await settle(t.scripts);
+  assert.deepEqual([got.state, got.added, got.total], ["done", ["矿物"], 2]);
+  assert.equal((await t.scripts.find({ query: "水晶块" })).routeGroups, 1);
 
   console.log("逻辑测试全部通过");
 } finally {

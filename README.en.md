@@ -1,0 +1,73 @@
+# BetterGI-MCP
+
+[简体中文](README.md) | [繁體中文](README.zh-Hant.md) | **English** | [日本語](README.ja.md)
+
+Let your AI assistant use [BetterGI](https://github.com/babalae/better-genshin-impact).
+
+This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every official feature and adds MCP. With it, MCP clients such as Claude Desktop, Cursor and Antigravity can:
+
+- **Run scripts**: Tell it which material you want and how many. It picks gathering routes you have subscribed to, runs them, and stops when you have enough.
+- **See the screen**: It takes a screenshot of the game to see where you are and what is around you.
+- **Play by hand**: When no script fits, it turns the camera, walks, jumps, interacts and clicks menus on its own.
+
+> Automation breaks the Genshin Impact Terms of Service and may get your account banned. Use it at your own risk. This project does not read or write game memory, does not inject into the game process, and does not bypass anti-cheat.
+
+## How to use
+
+Download the zip from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest). Unzip it, open `guide.en.html` inside, and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the package. You don't need to install .NET or Node.js. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
+
+Requirements: 64-bit Windows; Genshin Impact at 1920×1080, windowed; game language set to one of 简体中文, 繁體中文, English, 日本語, Français or Italiano; a model that can read images.
+
+In BetterGI, "Settings → Genshin Impact Language" must match the language you chose in the game. Otherwise the AI will misread the screen.
+
+## Supported languages
+
+| Language | Game screen recognition | BetterGI interface | Setup tool and guide |
+|---|---|---|---|
+| 简体中文 | Tested on the China server | Yes | Yes |
+| 繁體中文 | Adapted, not yet verified | Yes | Yes |
+| English | Adapted, not yet verified | Yes | Yes |
+| 日本語 | For testing only (not supported by official BetterGI; added by this project) | Yes | Yes |
+| Français | Adapted, not yet verified | No | Use English |
+| Italiano | Adapted, not yet verified | Yes | Use English |
+| Русский | No | Yes | Use English |
+
+"Adapted, not yet verified" means support has been added, but it still needs real testing on global servers or by the community. Please report what you find in [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues). "For testing only" means the official BetterGI doesn't support this language, and there's no promise that it works.
+
+**These official features only support Simplified Chinese.** With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of auto domains, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.
+
+Community gathering routes and scripts have Chinese names and descriptions. When you tell the AI a material name, just use your own language. The AI will switch to the Chinese name to search.
+
+## Current status
+
+- **So far only the China server in Simplified Chinese has been fully tested.** On the global servers we did a first check with the game in Traditional Chinese, English, Japanese, French, and Italian: seeing the screen and changing the time worked. Teleporting was only tried in Japanese. The rest is not verified yet.
+- Finding scripts, gathering a set amount, seeing the screen, controlling your character, and taking over mid-script then handing back have all been tested on the China server.
+- The model solving puzzles on its own has not passed verification. Puzzles with no script will most likely need your help.
+
+## What's in this repository
+
+| Path | Contents |
+|---|---|
+| `BGI_MCP/server/` | MCP server (Node, no dependencies). See [its README](BGI_MCP/server/README.md) (Chinese) for the tool list |
+| `BGI_MCP/setup/` | One-click tool to connect AI clients and check the setup |
+| `release/` | Scripts that build the release package |
+| `docs/` | The user guide, and the [requirements and architecture](docs/需求与架构.md) doc for developers (Chinese) |
+
+The C# source of the modified BetterGI is in [BetterGI-MCP-source](https://github.com/Ibenlau/BetterGI-MCP-source). Its tags match this repository's releases one to one.
+
+## Tests
+
+```powershell
+node BGI_MCP/server/test.mjs   # Windows only; on Linux run test-logic.mjs
+node BGI_MCP/setup/test.mjs
+node release/test.mjs
+```
+
+They all use temporary folders and fake programs. They never touch the real BetterGI or the game.
+
+## License and credits
+
+This repository is licensed under [GPL-3.0](LICENSE). Licenses for other components in the release package are in its `LICENSES` folder.
+
+- [BetterGI](https://github.com/babalae/better-genshin-impact) (GPL-3.0): the base of this project. This project is not the official version. Please report problems to this repository, not to the official team.
+- Community script "带CD管理和目标设定的自动采集" (Auto Gathering with CD Management and Targets, by Ayaka-Main): the respawn timetable and character table used for gathering come from it.

@@ -31,12 +31,13 @@ try {
   const userEnv = (h) => ({ ...process.env, HOME: h, USERPROFILE: h, APPDATA: join(h, "AppData", "Roaming"), LOCALAPPDATA: join(h, "AppData", "Local") });
   const env = userEnv(home);
   const run = (...args) => {
-    const r = spawnSync(process.execPath, [tool, ...args], { env, encoding: "utf8", timeout: 60000 });
+    const r = spawnSync(process.execPath, [tool, "--lang", "zh-Hans", ...args], { env, encoding: "utf8", timeout: 60000 });
     return { code: r.status, out: r.stdout + r.stderr };
   };
 
   // 先确认默认位置全都落在临时目录里，再往下跑
   const setup = await import(pathToFileURL(tool).href);
+  setup.setLang("zh-Hans"); // 系统语言不一定是简中，检查中文文字的地方都明确指定
   for (const platform of ["linux", "win32", "darwin"]) {
     const ctx = setup.context(env, platform);
     for (const c of Object.values(setup.CLIENTS)) for (const t of c.targets(ctx)) assert.ok(inTmp(t.file), `${platform} ${c.name} 的默认位置不在临时目录：${t.file}`);
@@ -186,7 +187,7 @@ try {
   // --- 找不到 BetterGI 时不写配置 ---
   const lonely = join(tmp, "单独的 setup");
   cpSync(join(pkg, "BGI_MCP"), join(lonely, "BGI_MCP"), { recursive: true });
-  const r2 = spawnSync(process.execPath, [join(lonely, "BGI_MCP", "setup", "setup.mjs"), "install", "--client", "cursor"], { env, encoding: "utf8" });
+  const r2 = spawnSync(process.execPath, [join(lonely, "BGI_MCP", "setup", "setup.mjs"), "--lang", "zh-Hans", "install", "--client", "cursor"], { env, encoding: "utf8" });
   assert.equal(r2.status, 1);
   assert.match(r2.stdout, /--bgi-root/);
   assert.equal(readFileSync(cursorCfg, "utf8"), original);
@@ -264,7 +265,7 @@ try {
   res = claude();
   assert.equal(res.touched, 1, res.lines.join("\n"));
   assert.ok(existsSync(join(newStore, "claude_desktop_config.json")), "新的商店版：数据搬到了 Claude-Data");
-  assert.deepEqual(setup.checkClient("claude", { root: pkg, ctx: winCtx }).map((c) => [c.item, c.status]), [["Claude Desktop（商店版） 配置", "正常"]]);
+  assert.deepEqual(setup.checkClient("claude", { root: pkg, ctx: winCtx }).map((c) => [c.item, c.status]), [["Claude Desktop（商店版） 配置", setup.OK]]);
   ok("Claude Desktop 的位置：新旧商店版和普通版都能找到，跳过数据已搬走的目录");
 
   // --- 双击后的菜单：Antigravity（0 字节配置、旧位置），接入、撤销、还原 ---
@@ -276,7 +277,7 @@ try {
   const agCtx = setup.context(userEnv(mh));
   assert.deepEqual(setup.pickTargets("antigravity", { ctx: agCtx }).targets.map((t) => t.file), [agCfg], "旧位置只有文件夹、没有文件时不碰");
   writeFileSync(agOld, '{\n  "mcpServers": {}\n}\n');
-  const menu = (input) => spawnSync(process.execPath, [tool], { env: userEnv(mh), input, encoding: "utf8", timeout: 60000 });
+  const menu = (input) => spawnSync(process.execPath, [tool, "--lang", "zh-Hans"], { env: userEnv(mh), input, encoding: "utf8", timeout: 60000 });
   let m = menu("9\n1\n");
   assert.equal(m.status, 0, m.stdout + m.stderr);
   assert.match(m.stdout, /1 {2}接入/);
@@ -295,8 +296,9 @@ try {
   assert.equal(JSON.parse(readFileSync(agOld, "utf8")).mcpServers.bettergi, undefined, "只还原选中的那一个");
   ok("菜单：Antigravity 接入（0 字节配置、旧位置），撤销要确认，还原能选");
 
-  // --- 双击入口：只用 ASCII、CRLF 换行、不用括号块、结束时停住 ---
+  // --- 双击入口：只用 ASCII、CRLF 换行、不用括号块、结束时停住；英文名入口和中文名入口一字不差 ---
   const cmd = readFileSync(join(HERE, "接入AI客户端.cmd"));
+  assert.ok(readFileSync(join(HERE, "Connect-AI-Client.cmd")).equals(cmd), "Connect-AI-Client.cmd 和 接入AI客户端.cmd 要完全一样");
   assert.ok(cmd.every((b) => b < 0x80), "cmd 里只用 ASCII");
   const cmdText = cmd.toString("latin1"), code = cmdText.replace(/^rem .*$/gim, "");
   assert.ok(cmdText.endsWith("\r\n") && !/[^\r]\n/.test(cmdText), "CRLF 换行");
@@ -304,7 +306,69 @@ try {
   assert.match(code, /^"%NODE%" "%SETUP%" %\*\r$/m);
   assert.match(code, /^set "NODE=%ROOT%BGI_MCP\\node\\node\.exe"\r$/m);
   assert.match(code, /^pause\r$/m);
-  ok("双击入口：ASCII、CRLF、路径都带引号、结束时停住");
+  ok("双击入口：两个文件一样，ASCII、CRLF、路径都带引号、结束时停住");
+
+  // --- 四种语言：条目和占位符一致；语言文件平铺在本目录，打包脚本不会跳过 ---
+  const keys = Object.keys(setup.MESSAGES["zh-Hans"]).sort();
+  for (const lang of setup.LANGS) {
+    const msgs = setup.MESSAGES[lang];
+    assert.deepEqual(Object.keys(msgs).sort(), keys, `${lang} 的条目和简中不一致`);
+    for (const k of keys) {
+      assert.equal(typeof msgs[k], "string", `${lang}.${k}`);
+      assert.deepEqual(setup.placeholders(msgs[k]), setup.placeholders(setup.MESSAGES["zh-Hans"][k]), `${lang}.${k} 的占位符和简中不一致`);
+    }
+    assert.ok(existsSync(join(HERE, `lang-${lang}.mjs`)) && !/^(test|fake-)/i.test(`lang-${lang}.mjs`));
+  }
+  assert.deepEqual(setup.LANGS, ["zh-Hans", "zh-Hant", "en", "ja"]);
+  ok("四种语言的文案：条目和占位符完全一致");
+
+  // --- 选语言：--lang 和系统语言用同一条规则 ---
+  const rules = {
+    "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-MO": "zh-Hant", "zh-Hant": "zh-Hant", "zh-Hant-CN": "zh-Hant", zh_TW: "zh-Hant",
+    "zh-CN": "zh-Hans", "zh-SG": "zh-Hans", zh: "zh-Hans", "zh-Hans": "zh-Hans", "zh-Hans-HK": "zh-Hans",
+    ja: "ja", "ja-JP": "ja", "en-US": "en", "fr-FR": "en", ko: "en", "": "en", "不是语言": "en", [undefined]: "en",
+  };
+  for (const [tag, want] of Object.entries(rules)) assert.equal(setup.pickLang(tag === "undefined" ? undefined : tag), want, tag);
+  assert.deepEqual(setup.takeLang(["--lang", "ja", "check"]), { lang: "ja", rest: ["check"] });
+  assert.deepEqual(setup.takeLang(["check", "--lang=en"]), { lang: "en", rest: ["check"] });
+  assert.equal(setup.takeLang(["--lang"]).lang, null);
+  assert.equal(run("--lang").code, 2, "--lang 后面没写语言要报参数不对");
+  for (const lang of setup.LANGS) for (const a of ["y", "YES", " Yes "]) assert.ok(setup.isYes(a, lang), `${lang} ${a}`);
+  assert.ok(setup.isYes("是", "zh-Hans") && setup.isYes("是", "zh-Hant") && setup.isYes("はい", "ja"));
+  assert.ok(!setup.isYes("是", "en") && !setup.isYes("はい", "zh-Hans") && !setup.isYes("", "en") && !setup.isYes(null, "ja") && !setup.isYes("n", "ja"));
+  ok("选语言：繁中、简中、日文、其余英文；确认词每种语言都认 y、yes，中文认“是”，日文认“はい”");
+
+  // --- 英文：接入、体检、撤销走一遍，写进配置的内容和简中一样 ---
+  const eh = join(tmp, "english user");
+  const enCfg = join(eh, ".cursor", "mcp.json");
+  mkdirSync(dirname(enCfg), { recursive: true });
+  const enEnv = userEnv(eh);
+  const runEn = (...args) => { const x = spawnSync(process.execPath, [tool, "--lang", "en", ...args], { env: enEnv, encoding: "utf8", timeout: 60000 }); return { code: x.status, out: x.stdout + x.stderr }; };
+  r = runEn("install");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Cursor: created the config file and connected\. Checked after writing, all good\./);
+  assert.deepEqual(JSON.parse(readFileSync(enCfg, "utf8")).mcpServers.bettergi, { type: "stdio", command: process.execPath, args: [server, "--bgi-root", pkg] });
+  r = runEn("check", "--client", "cursor");
+  assert.equal(r.code, 0, r.out);
+  for (const item of ["Node version", "BetterGI.exe", "MCP server", "Cursor config", "Gathering routes"]) assert.match(r.out, new RegExp(`✔ ${item}: OK\\.`), r.out);
+  assert.match(r.out, /No problems found\./);
+  r = runEn("uninstall");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /Cursor: removed bettergi from the config\./);
+  assert.deepEqual(JSON.parse(readFileSync(enCfg, "utf8")), { mcpServers: {} });
+  for (const out of [r.out, runEn("--help").out]) assert.ok(!/正常|有问题|接入|撤销/.test(out), out);
+  ok("英文：接入、体检、撤销都能走通，没有混进中文");
+
+  // --- 菜单里切换语言立即生效：英文菜单换成日文，日文用“はい”确认撤销 ---
+  runEn("install");
+  m = spawnSync(process.execPath, [tool, "--lang", "en"], { env: enEnv, input: "6\n4\n3\nはい\n", encoding: "utf8", timeout: 60000 });
+  assert.equal(m.status, 0, m.stdout + m.stderr);
+  assert.match(m.stdout, /2 {2}繁體中文\n {2}3 {2}English\n {2}4 {2}日本語/);
+  assert.match(m.stdout, /日本語に切り替えました。[\s\S]*何をしますか？/);
+  assert.match(m.stdout, /Cursor：設定から bettergi を消しました。/);
+  assert.match(m.stdout, /終了しました。/);
+  assert.deepEqual(JSON.parse(readFileSync(enCfg, "utf8")), { mcpServers: {} });
+  ok("菜单：切换语言立即生效，日文认“はい”");
 
   console.log(`\n全部通过，共 ${passed} 组`);
 } finally {

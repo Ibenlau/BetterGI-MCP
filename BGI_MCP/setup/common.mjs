@@ -9,7 +9,8 @@ export const SERVER = resolve(HERE, "..", "server", "server.mjs");
 export const KEY = "bettergi";
 export const MIN_NODE = [18, 17]; // 与 server/README.md 一致
 
-export const OK = "正常", BAD = "有问题", UNKNOWN = "没法确认";
+/** 体检结果的状态码。只拿来判断；显示的文字由 i18n 的 status.* 给出。 */
+export const OK = "ok", BAD = "bad", UNKNOWN = "unknown";
 
 export const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 

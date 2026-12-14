@@ -1,5 +1,7 @@
 # BetterGI-MCP
 
+**简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
+
 让你的 AI 助手用上 [BetterGI](https://github.com/babalae/better-genshin-impact)。
 
 这是 BetterGI 0.68.0 的非官方增强版：官方的功能全部保留，另外加了 MCP，Claude Desktop、Cursor、Antigravity 这类支持 MCP 的客户端可以：
@@ -12,13 +14,33 @@
 
 ## 怎么用
 
-到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下载压缩包，解压后打开里面的 `使用说明.html`，照着三步做就行。不用装 .NET 和 Node.js。
+到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下载压缩包，解压后打开里面的 `使用说明.html`，照着三步做就行。接入 AI 客户端时，双击包里的 `接入AI客户端.cmd`。不用装 .NET 和 Node.js。不下载也可以先看[使用说明](docs/使用说明.html)。每个版本改了什么，见[更新日志](CHANGELOG.md)。
 
-要求：64 位 Windows；原神 1920×1080 窗口化、简体中文；用的模型要能看图片。
+要求：64 位 Windows；原神 1920×1080 窗口化；游戏语言是简体中文、繁體中文、English、日本語、Français、Italiano 之一；用的模型要能看图片。
+
+BetterGI 的“设置 → 原神游戏语言”要和游戏里选的语言一致，否则 AI 会认错画面。
+
+## 支持的语言
+
+| 语言 | 游戏画面识别 | BetterGI 界面 | 接入工具和说明 |
+|---|---|---|---|
+| 简体中文 | 国服实测通过 | 支持 | 支持 |
+| 繁體中文 | 已适配，待验证 | 支持 | 支持 |
+| English | 已适配，待验证 | 支持 | 支持 |
+| 日本語 | 仅供测试（官方不支持，本项目新增） | 支持 | 支持 |
+| Français | 已适配，待验证 | 不支持 | 用英文 |
+| Italiano | 已适配，待验证 | 支持 | 用英文 |
+| Русский | 不支持 | 支持 | 用英文 |
+
+“已适配，待验证”是指已适配，待国际服/社区实机验证，欢迎到 [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues) 反馈。“仅供测试”是指官方 BetterGI 不支持这种语言，能不能用没有保证。
+
+**下面这些官方功能只支持简体中文**，游戏用其他语言时多半会卡住或失败：自动地脉花、幽境危战、讨伐世界 Boss、合成材料、切换队伍和角色、探索派遣、兑换码、自动秘境的培养指南模式、启动后自动点进登录页（要自己点一下“开始游戏”）。这是官方 BetterGI 原有的限制。
+
+社区的采集路线和脚本的名称、说明都是中文。对 AI 说材料名时用自己的语言就行，AI 会换成中文去查。
 
 ## 现在做到什么程度
 
-- **目前只有国服实测通过，国际服待验证。**
+- **目前只有国服简体中文完整实测过。** 国际服初步试过繁中、英、日、法、意五种界面：看画面、调时间正常；传送只试过日语界面；其余待验证。
 - 查脚本、按数量采集、看画面、操控角色、脚本中途接手再交回，都在国服实测过。
 - 模型独立解谜没有验证通过，没有脚本的机关多半要人帮忙。
 

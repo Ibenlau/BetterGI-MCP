@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>BetterGI Enhanced Edition: User Guide</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2328;
+    --muted: #57606a;
+    --line: #d0d7de;
+    --panel: #f6f8fa;
+    --accent: #0969da;
+    --warn-bg: #fff8c5;
+    --warn-line: #d4a72c;
+    --danger-bg: #ffebe9;
+    --danger-line: #cf222e;
+    --kbd-bg: #eaeef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --text: #e6edf3;
+      --muted: #9ea7b3;
+      --line: #3d444d;
+      --panel: #161b22;
+      --accent: #58a6ff;
+      --warn-bg: #2e2510;
+      --warn-line: #bb8009;
+      --danger-bg: #2d1214;
+      --danger-line: #f85149;
+      --kbd-bg: #2d333b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0 auto;
+    max-width: 820px;
+    padding: 24px 20px 64px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    font-size: 17px;
+    line-height: 1.75;
+  }
+  h1 { font-size: 30px; line-height: 1.3; margin: 8px 0 4px; }
+  h2 {
+    font-size: 23px;
+    margin: 44px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--line);
+  }
+  h3 { font-size: 19px; margin: 26px 0 8px; }
+  p, li { margin: 6px 0; }
+  ul, ol { padding-left: 1.6em; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  nav {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 20px;
+  }
+  nav ol { margin: 4px 0; }
+  .box {
+    border: 1px solid var(--line);
+    border-left-width: 6px;
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin: 16px 0;
+    background: var(--panel);
+  }
+  .box > :first-child { margin-top: 0; }
+  .box > :last-child { margin-bottom: 0; }
+  .box .title { font-weight: bold; display: block; margin-bottom: 4px; }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .danger { background: var(--danger-bg); border-color: var(--danger-line); }
+  .step {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 16px 10px 64px;
+    margin: 14px 0;
+    position: relative;
+    background: var(--panel);
+  }
+  .step .num {
+    position: absolute;
+    left: 14px;
+    top: 12px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-weight: bold;
+    font-size: 19px;
+    text-align: center;
+    line-height: 32px;
+  }
+  .step h3 { margin-top: 4px; }
+  kbd {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--kbd-bg);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 0.92em;
+    line-height: 1.5;
+  }
+  .say {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 14px;
+    margin: 10px 0;
+  }
+  .say q { font-weight: bold; quotes: "“" "”"; }
+  .say .note { color: var(--muted); display: block; font-size: 15px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); }
+  .faq h3 { margin-top: 22px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 15px; }
+  .langs { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+  .langs a, .langs span { white-space: nowrap; }
+  .langs span[aria-current] { color: var(--text); font-weight: bold; }
+
+  @media print {
+    :root {
+      --bg: #ffffff;
+      --text: #000000;
+      --muted: #444444;
+      --line: #999999;
+      --panel: #ffffff;
+      --accent: #000000;
+      --warn-bg: #ffffff;
+      --warn-line: #000000;
+      --danger-bg: #ffffff;
+      --danger-line: #000000;
+      --kbd-bg: #ffffff;
+    }
+    body { max-width: none; padding: 0; font-size: 11.5pt; line-height: 1.6; }
+    h1 { font-size: 20pt; }
+    h2 { font-size: 15pt; break-after: avoid; page-break-after: avoid; }
+    h3 { font-size: 12.5pt; break-after: avoid; page-break-after: avoid; }
+    .box, .step, .say, tr { break-inside: avoid; page-break-inside: avoid; }
+    a { text-decoration: none; }
+    nav, .langs { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="langs">
+  <a href="%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.html" hreflang="zh-CN" lang="zh-CN">简体中文</a> ·
+  <a href="guide.zh-Hant.html" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a> ·
+  <span lang="en" aria-current="page">English</span> ·
+  <a href="guide.ja.html" hreflang="ja" lang="ja">日本語</a>
+</div>
+
+<h1>BetterGI Enhanced Edition: User Guide</h1>
+<p class="sub">Just follow it from top to bottom. If something is unclear, jump to the FAQ first.</p>
+
+<nav>
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#what">What this is</a></li>
+    <li><a href="#prepare">What you need first</a></li>
+    <li><a href="#start">Get started in 3 steps</a></li>
+    <li><a href="#try">What to say to the AI first</a></li>
+    <li><a href="#stop">How to stop it</a></li>
+    <li><a href="#faq">FAQ</a></li>
+    <li><a href="#honest">Things you must know</a></li>
+    <li><a href="#license">License</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="what">1. What this is</h2>
+
+<p>This is an enhanced edition of BetterGI.</p>
+<ul>
+  <li><strong>It has every feature of the official BetterGI</strong>, and they work the same way. When you don't use AI, just use it like the official version.</li>
+  <li>It adds one thing: your AI assistant (such as Claude Desktop, Cursor or Antigravity) can use BetterGI.</li>
+</ul>
+
+<p>Once connected, the AI can:</p>
+<ul>
+  <li><strong>See the screen</strong>: take a screenshot of the game to see where you are and what's around you.</li>
+  <li><strong>Run scripts</strong>: if a script already exists, it just uses it. For example, if you want materials, it picks the gathering routes you subscribed to in BetterGI, runs them, and stops when it has enough.</li>
+  <li><strong>Play by itself</strong>: when there's no script, it turns the camera, walks, jumps, presses the interact key and clicks buttons in the game on its own.</li>
+</ul>
+<p>Just tell the AI what you want in your own words. No commands to learn.</p>
+
+<!-- ============================================================ -->
+<h2 id="prepare">2. What you need first</h2>
+
+<table>
+  <tr><th>What</th><th>Details</th></tr>
+  <tr><td>Computer</td><td>Windows, 64-bit (x64).</td></tr>
+  <tr><td>Genshin Impact display</td><td><strong>1920×1080, windowed</strong>. Change it in the game under “Settings → Graphics”. With other settings, the AI may not see things right, or may refuse to act.</td></tr>
+  <tr><td>Genshin Impact language</td><td>6 are supported: <strong>Simplified Chinese, Traditional Chinese, English, French, Italian and Japanese</strong>. Japanese is for testing only.<br>In BetterGI, set “Settings → Genshin Impact Language” to <strong>the same language</strong> as the game. If they differ, the AI will misread the screen.</td></tr>
+  <tr><td>AI app</td><td>An AI app that supports MCP. One-click setup currently supports <strong>Claude Desktop</strong>, <strong>Cursor</strong> and <strong>Antigravity</strong>. The model you use must be able to read images.</td></tr>
+  <tr><td>Gathering routes (only if you want the AI to gather materials)</td><td>With BetterGI running, tell the AI “subscribe to the gathering routes for me”, and it will download them (about 70 MB, a few minutes). You can also do it yourself: open BetterGI's “Script Repo”. In the “地图追踪” (Map Tracking) section, subscribe to “地方特产” (Local Specialties), “矿物” (Ores) and “食材与炼金” (Ingredients &amp; Alchemy). These names are shown in Chinese on that page. Without them, other features still work. The AI just can't gather materials for you.</td></tr>
+</table>
+
+<p><strong>You don't need to install .NET or Node.js separately.</strong> They come in the package. It takes about 920 MB after unzipping.</p>
+
+<div class="box warn">
+  <span class="title">Still have the official BetterGI installed?</span>
+  <p>You can keep it, but <strong>only run one at a time</strong>. Before using this enhanced edition, fully quit the official one. If both are open, the AI can't connect.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="start">3. Get started in 3 steps</h2>
+
+<div class="step">
+  <span class="num">1</span>
+  <h3>Unzip</h3>
+  <p>Unzip the package into a folder, for example <code>D:\BetterGI-MCP</code>.</p>
+  <p><strong>Use only English letters and numbers in the full folder path.</strong> If the path has Chinese, Japanese or other characters, some PCs show a “PaddleOcr 预热失败” (PaddleOCR warm-up failed) message, and text in the game can't be read. This happens most on PCs whose Windows isn't in Simplified Chinese.</p>
+  <p>The paths of your Desktop and Downloads folders include your Windows user name. If your user name isn't in English letters, don't unzip there either.</p>
+  <p>Don't run it by double-clicking inside the zip file. After unzipping, don't move any folder inside it on its own.</p>
+</div>
+
+<div class="step">
+  <span class="num">2</span>
+  <h3>Start BetterGI</h3>
+  <p>Double-click <strong>BetterGI.exe</strong> in the folder. When Windows asks “Do you want to allow this app to make changes to your device?”, click “Yes”. The official version does this too.</p>
+  <div class="box warn">
+    <span class="title">On first launch, a blue “Windows protected your PC” screen appears?</span>
+    <p>That's because this program has no paid digital signature, so Windows doesn't know it. Make sure the zip came from <a href="https://github.com/Ibenlau/BetterGI-MCP/releases">our releases page</a>. Then click <strong>“More info”</strong>, and then <strong>“Run anyway”</strong>.</p>
+    <p>Don't do this for a zip someone passed to you from somewhere else.</p>
+  </div>
+  <p>After opening Genshin Impact, click <strong>“Start”</strong> on the BetterGI home page so it connects to the game. If it isn't connected, the AI can't see the screen.</p>
+</div>
+
+<div class="step">
+  <span class="num">3</span>
+  <h3>Connect your AI app</h3>
+  <p>Double-click <strong>Connect-AI-Client.cmd</strong> in the folder. If “Open File - Security Warning” appears, click <strong>“Run”</strong> (same reason as the last step). A black window then opens with this menu:</p>
+  <table>
+    <tr><th>Type</th><th>What it does</th></tr>
+    <tr><td><kbd>1</kbd></td><td><strong>Connect</strong>: add BetterGI to your AI app. Pick this the first time.</td></tr>
+    <tr><td><kbd>2</kbd></td><td><strong>Check-up</strong>: check each item to find what isn't set up, and tell you what to do next.</td></tr>
+    <tr><td><kbd>3</kbd></td><td><strong>Disconnect</strong>: remove BetterGI from your AI app. Other settings stay as they are.</td></tr>
+    <tr><td><kbd>4</kbd></td><td><strong>Restore a backup</strong>: put your AI app's settings back the way they were before you connected.</td></tr>
+    <tr><td><kbd>5</kbd></td><td>Exit.</td></tr>
+    <tr><td><kbd>6</kbd></td><td>Language: Simplified Chinese, Traditional Chinese, English or Japanese.</td></tr>
+  </table>
+  <p>Type <kbd>1</kbd> and press Enter.</p>
+  <p>Then <strong>fully quit your AI app and open it again</strong>. Closing the window isn't enough: Claude Desktop still has an icon in the tray at the bottom right of the screen. Right-click it and choose “Quit”.</p>
+</div>
+
+<p>After you reopen your AI app, you can start talking to it.</p>
+
+<!-- ============================================================ -->
+<h2 id="try">4. What to say to the AI first</h2>
+
+<p>Before you start, check that BetterGI is open and connected to the game, and that the Genshin Impact window is in front.</p>
+
+<div class="say"><q>Is BetterGI running right now? What's it doing?</q>
+  <span class="note">Try this first to check the AI is connected.</span></div>
+
+<div class="say"><q>Look at my game screen. Where am I right now?</q>
+  <span class="note">The AI takes a screenshot and looks at it.</span></div>
+
+<div class="say"><q>How many Mint do I have in my inventory?</q>
+  <span class="note">The AI opens your Inventory and counts. If it can't count clearly, it says it doesn't know.</span></div>
+
+<div class="say"><q>Get me 20 Windwheel Asters.</q>
+  <span class="note">You need to subscribe to gathering routes first (see section 2). The AI counts your Inventory first, picks routes where the material has respawned, runs them, and stops when it has enough. If nothing has respawned yet, or a route needs a character you don't have, it tells you instead of forcing it.</span></div>
+
+<div class="say"><q>Run my “Daily” config group.</q>
+  <span class="note">Replace “Daily” with the name of a Config Group you made in BetterGI.</span></div>
+
+<div class="say"><q>Teleport to the nearest Statue of The Seven.</q></div>
+
+<div class="say"><q>Set the game time to 8 PM.</q></div>
+
+<div class="say"><q>Fight the enemies nearby.</q>
+  <span class="note">Uses BetterGI's Auto Combat, for up to 30 seconds each time.</span></div>
+
+<div class="say"><q>Stop.</q>
+  <span class="note">The AI cancels the running task and releases all keys. In a hurry? Just press <kbd>F12</kbd>, see the next section.</span></div>
+
+<p>If the AI gets stuck at the same spot a few times, it stops and asks you to take over. That's normal.</p>
+
+<!-- ============================================================ -->
+<h2 id="stop">5. How to stop it</h2>
+
+<div class="box danger">
+  <span class="title">Emergency stop: press <kbd>F12</kbd></span>
+  <p>While the AI is controlling your character, or within 2 minutes after, press <kbd>F12</kbd> and it stops right away. All keys are released.</p>
+  <p>If you set a “Stop Current Script/Standalone Task” hotkey in BetterGI, that works too.</p>
+</div>
+
+<h3>How to resume after an emergency stop</h3>
+<p>After an emergency stop, the AI can't resume control by itself. This is on purpose.</p>
+<p>To let it continue, open the BetterGI <strong>home page</strong> and turn <strong>“Allow MCP to control your character”</strong> back on.</p>
+<p>This switch only appears after the AI has controlled your character. It also goes back to allowed when you restart BetterGI.</p>
+
+<h3>While the AI is playing</h3>
+<ul>
+  <li><strong>Don't touch the keyboard or mouse.</strong> If you and the AI press keys at the same time, your character will wander off.</li>
+  <li><strong>Keep the Genshin Impact window in front.</strong> After sending a message to the AI, click the game window once.</li>
+  <li>To switch to another window, press <kbd>Alt</kbd>+<kbd>Tab</kbd> or the <kbd>Win</kbd> key. The game locks the mouse, so clicking another window won't work. As soon as you switch away, what the AI is doing stops.</li>
+  <li>Buttons that spend resources, like Wish, top-up, Enhance and Salvage, are blocked for the AI. You have to click them yourself. Blocking relies on reading text, so <strong>it's not guaranteed to catch every time</strong>. Please stay and watch.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="faq">6. FAQ</h2>
+<div class="faq">
+
+<h3>The AI says it can't connect to BetterGI</h3>
+<ol>
+  <li>After connecting, did you <strong>fully quit your AI app and open it again</strong>? Quit the tray icon too.</li>
+  <li>Is it this enhanced edition that's open? If the official BetterGI is open, quit it, then open BetterGI.exe in this folder.</li>
+  <li>Double-click Connect-AI-Client.cmd and type <kbd>2</kbd> for a check-up. For any item marked as a problem, follow its “next step”, then run the check-up again.</li>
+  <li>If the check-up says the server didn't respond, your antivirus may be blocking it. Add the whole BetterGI folder to your antivirus's trusted list and try again.</li>
+</ol>
+
+<h3>The AI talks, but my character doesn't move</h3>
+<ul>
+  <li>Is the Genshin Impact window in front? Click the game window once and try again.</li>
+  <li>Did you press <kbd>F12</kbd>? Go to the BetterGI home page and turn on “Allow MCP to control your character”.</li>
+  <li>Did you click “Start” on the BetterGI home page to connect to the game?</li>
+  <li>Is the game 1920×1080 windowed? Is BetterGI's “Settings → Genshin Impact Language” the same as the language you chose in the game?</li>
+  <li>Is BetterGI running another task (such as a Config Group)? The AI can't act while a task runs. Stop that task first.</li>
+</ul>
+
+<h3>I asked the AI to gather materials, but it gets none</h3>
+<ul>
+  <li>Did you subscribe to “地方特产”, “矿物” and “食材与炼金” under “地图追踪” in BetterGI's “Script Repo”? If not, just ask the AI to subscribe for you.</li>
+  <li>Were all the routes just run and not respawned yet? Materials take time to respawn, and the AI will tell you. Come back later.</li>
+  <li>Some routes need a certain character in your party (such as Nahida). If that character isn't in your party, that route can't run.</li>
+  <li>What counts is the amount in your Inventory. If it's a few short, the AI tells you honestly.</li>
+</ul>
+
+<h3>Route and script names are in Chinese. What should I say?</h3>
+<p>Community gathering routes and scripts have Chinese names and descriptions. Just tell the AI the material's name in your own language. The AI turns it into Chinese to search.</p>
+<p>If it says it can't find it, you can give it the material's Chinese name directly.</p>
+
+<h3>How to update</h3>
+<ol>
+  <li>When BetterGI says there's a new version, it opens the download page. It won't replace files by itself.</li>
+  <li>Download the new version and unzip it into a <strong>new folder</strong>.</li>
+  <li>Copy the <strong>User</strong> folder from the old folder into the new one. Your settings and subscribed scripts are in it.</li>
+  <li>In the new folder, double-click Connect-AI-Client.cmd and type <kbd>1</kbd>. The folder moved, so you need to connect again.</li>
+  <li>Fully quit your AI app, then open it again.</li>
+</ol>
+
+<h3>How to uninstall</h3>
+<ol>
+  <li>Double-click Connect-AI-Client.cmd and type <kbd>3</kbd> to disconnect.</li>
+  <li>Fully quit your AI app, then open it again.</li>
+  <li>Quit BetterGI and delete the whole folder. To keep your settings, save a copy of the User folder first.</li>
+</ol>
+
+<h3>Connecting messed up my AI app's settings</h3>
+<p>A backup is made automatically before connecting. Double-click Connect-AI-Client.cmd, type <kbd>4</kbd> to restore the backup, then fully quit your AI app and open it again.</p>
+
+</div>
+
+<!-- ============================================================ -->
+<h2 id="honest">7. Things you must know</h2>
+
+<div class="box warn">
+  <span class="title">Only tested on the China server in Simplified Chinese</span>
+  <p>So far, <strong>it has only passed real tests on the China server with the game set to Simplified Chinese</strong>.</p>
+  <p>The other 5 languages are supported, but still need real testing by players on the global servers and in the community. <strong>They may have problems.</strong> Please report what you find <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a>.</p>
+  <p><strong>Japanese is for testing only.</strong> The official BetterGI doesn't support a Japanese game screen. This project added it, and there's no promise that it works.</p>
+  <p><strong>Some official features only support Simplified Chinese.</strong> With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of auto domains, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.</p>
+</div>
+
+<div class="box warn">
+  <span class="title">Puzzles and story may be up to you</span>
+  <p>We have <strong>no results showing the AI can solve puzzles on its own</strong>. With puzzles and story quests, the AI may not finish, and you may need to do it yourself.</p>
+</div>
+
+<div class="box danger">
+  <span class="title">There's a risk to your account, and you take it</span>
+  <p>Using automation tools breaks the Genshin Impact Terms of Service and <strong>may get your account banned</strong>. Whether to use it is your choice, and you bear the consequences.</p>
+  <p>This tool doesn't read or write game memory, doesn't inject into the game, and doesn't bypass anti-cheat. That doesn't mean there's no risk.</p>
+</div>
+
+<div class="box warn">
+  <span class="title">Game screenshots are sent to the AI provider you chose</span>
+  <p>For the AI to “see” the screen, screenshots are sent to the provider you use in your AI app (such as Anthropic or Google).</p>
+  <p>The screen may show your UID, nickname and chat. If that bothers you, don't let the AI look at the screen.</p>
+</div>
+
+<p>Also, the AI can misread and make mistakes. When it says “done”, please check the game yourself.</p>
+
+<!-- ============================================================ -->
+<h2 id="license">8. License</h2>
+
+<ul>
+  <li>BetterGI uses the <strong>GPL-3.0</strong> license.</li>
+  <li>The bundled Node.js uses the <strong>MIT</strong> license.</li>
+  <li>The full text of both licenses is in the <strong>LICENSES</strong> folder of the package. Other components used and their licenses are listed there too.</li>
+  <li>This software's interface uses the MiSans font.</li>
+</ul>
+
+<p>Full source code: <a href="https://github.com/Ibenlau/BetterGI-MCP-source">modified BetterGI</a>, <a href="https://github.com/Ibenlau/BetterGI-MCP">MCP server and tools</a>. Please report problems <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a> too, and don't bother the official BetterGI team.</p>
+
+<footer>
+  This guide comes with the package, works offline, and can be printed as is.
+</footer>
+
+</body>
+</html>

@@ -1,8 +1,10 @@
 // 读写客户端配置文件：解析、保留格式、备份、写入后读回核对、从备份还原。
 // 配置里可能有其他服务的密钥，所以这里的报错只给位置和原因，不带原文。
+// 报错文字按当前语言生成，只拿来显示；要判断就看 error 是否存在或 e.code。
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { KEY, isObj } from "./common.mjs";
+import { t } from "./i18n.mjs";
 
 /** 改文件的操作都经过这里。测试可以换成会出错的版本，模拟备份失败、写进去的不对。 */
 export const fsio = {
@@ -19,8 +21,8 @@ const fail = (code, message, extra = {}) => Object.assign(new Error(message), { 
 
 function jsonErrorLine(text, e) {
   const m = /position (\d+)/.exec(e.message);
-  if (!m) return "格式不对（可能是文件不完整）";
-  return `第 ${text.slice(0, Number(m[1])).split("\n").length} 行附近格式不对`;
+  if (!m) return t("json.atUnknown");
+  return t("json.at", { line: text.slice(0, Number(m[1])).split("\n").length });
 }
 
 function detectIndent(text) {
@@ -37,9 +39,9 @@ export function parseConfigText(raw) {
   const style = { bom, indent: detectIndent(text), eol: text.includes("\r\n") ? "\r\n" : "\n", newline: /\n\s*$/.test(text) || !text.trim() };
   if (!text.trim()) return { data: {}, style: { ...NEW_STYLE, bom } };
   let data;
-  try { data = JSON.parse(text); } catch (e) { return { error: `不是合法的 JSON，${jsonErrorLine(text, e)}` }; }
-  if (!isObj(data)) return { error: "最外层不是 { } 对象" };
-  if (data.mcpServers !== undefined && !isObj(data.mcpServers)) return { error: "里面的 mcpServers 不是 { } 对象" };
+  try { data = JSON.parse(text); } catch (e) { return { error: t("json.invalid", { where: jsonErrorLine(text, e) }) }; }
+  if (!isObj(data)) return { error: t("json.notObject") };
+  if (data.mcpServers !== undefined && !isObj(data.mcpServers)) return { error: t("json.serversNotObject") };
   return { data, style };
 }
 
@@ -47,7 +49,7 @@ export function parseConfigText(raw) {
 export function readConfig(file) {
   if (!existsSync(file)) return { exists: false, data: {}, style: NEW_STYLE };
   let raw;
-  try { raw = readFileSync(file, "utf8"); } catch (e) { return { exists: true, error: `读不了这个文件（${e.code ?? "未知原因"}）` }; }
+  try { raw = readFileSync(file, "utf8"); } catch (e) { return { exists: true, error: t("read.fail", { code: e.code ?? t("unknownReason") }) }; }
   return { exists: true, ...parseConfigText(raw) };
 }
 
@@ -71,13 +73,13 @@ export function makeBackup(file, io = fsio) {
     const backup = i ? `${base}-${i}` : base;
     try { io.copy(file, backup); } catch (e) {
       if (e.code === "EEXIST" && i < 50) continue;
-      throw fail("BACKUP_FAILED", `备份失败（${e.code ?? e.message}）`);
+      throw fail("BACKUP_FAILED", t("backup.fail", { code: e.code ?? e.message }));
     }
     let same = false;
     try { same = io.read(backup).equals(io.read(file)); } catch { /* 读不回来也算失败 */ }
     if (same) return backup;
     try { io.rm(backup); } catch { /* 删不掉就留着，不影响原文件 */ }
-    throw fail("BACKUP_FAILED", "备份失败（备份读回来和原文件不一样）");
+    throw fail("BACKUP_FAILED", t("backup.mismatch"));
   }
 }
 
@@ -132,7 +134,7 @@ export function writeConfig(file, text, io = fsio) {
   const data = Buffer.from(text, "utf8");
   replaceFile(file, data, io);
   if (readBack(file, io)?.equals(data)) return { backup };
-  throw fail("VERIFY_FAILED", "写完读回核对不一致", { backup, restored: rollback(file, backup, io) });
+  throw fail("VERIFY_FAILED", t("verify.write"), { backup, restored: rollback(file, backup, io) });
 }
 
 /**
@@ -142,18 +144,19 @@ export function writeConfig(file, text, io = fsio) {
 export function restoreBackup(file, backup, io = fsio) {
   const data = io.read(backup);
   const parsed = parseConfigText(data.toString("utf8"));
-  if (parsed.error) throw fail("BAD_BACKUP", `这个备份${parsed.error}`);
+  if (parsed.error) throw fail("BAD_BACKUP", t("backup.bad", { error: parsed.error }));
   const before = io.exists(file) ? makeBackup(file, io) : null;
   replaceFile(file, data, io);
   if (readBack(file, io)?.equals(data)) return { before };
-  throw fail("VERIFY_FAILED", "还原后读回核对不一致", { backup: before, restored: rollback(file, before, io) });
+  throw fail("VERIFY_FAILED", t("verify.restore"), { backup: before, restored: rollback(file, before, io) });
 }
 
 /** 备份里有没有 bettergi，给还原列表用。只说这一项，不碰其他内容。 */
 export function describeBackup(path) {
   const r = readConfig(path);
-  if (r.error) return { usable: false, text: "格式不对，不能用来还原" };
-  return { usable: true, text: isObj(r.data.mcpServers) && r.data.mcpServers[KEY] !== undefined ? "里面有 bettergi" : "里面没有 bettergi" };
+  if (r.error) return { usable: false, text: t("bak.unusable") };
+  const has = isObj(r.data.mcpServers) && r.data.mcpServers[KEY] !== undefined;
+  return { usable: true, has, text: t(has ? "bak.has" : "bak.hasNot") };
 }
 
 /**
