@@ -1,0 +1,140 @@
+// AI 脚本：模型写的一串动作（JSON，不是代码），存在 BetterGI 的 User/McpScripts/名称.json，由 BetterGI 按时刻执行。
+// 这里只读目录、把保存交给控制口、把运行结果整理成模型看得懂的样子。步骤由 BetterGI 的 aiscript.save 检查，这里不重复检查。
+// 协议见 docs/需求与架构.md 4.7 节。
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+/** run_script 用它指明要跑 AI 脚本；路线、JS 脚本用 BGI_PREFIX。与已安装的重名时不猜。 */
+export const AI_PREFIX = "ai:";
+export const BGI_PREFIX = "bgi:";
+
+/** 整个脚本停下的原因。所有按键此时都已抬起。 */
+const STOPS = {
+  user_stop: "用户按了急停，不要再操控，只有用户能在 BetterGI 首页重新打开",
+  focus_lost: "游戏窗口失去焦点，请让用户点一下游戏窗口",
+  released: "被 release_all 或取消任务停下",
+  timeout: "跑满了 10 分钟上限",
+  step_rejected: "这一步碰到安全规则或做不到，原因在这一步的 problem",
+  wait_timeout: "等画面超时，条件一直没出现",
+  scene_changed: "界面变了",
+  game_unavailable: "与游戏的连接断开，或游戏窗口大小变了",
+};
+/** steps 超过这么多就只留关键的几段 */
+const MAX_STEPS = 30;
+
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
+
+/** 去掉空值和图像，步骤的结果只留文字。 */
+function compact(value) {
+  if (Array.isArray(value)) return value.map(compact);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([k, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length) && !["image", "frames"].includes(k))
+    .map(([k, v]) => [k, compact(v)]));
+}
+
+/** 太长时只留开头一步、出问题那一步前后、最后几步，中间用 {omitted: 省掉几步} 隔开。 */
+export function trimSteps(steps, focus) {
+  if (steps.length <= MAX_STEPS) return steps;
+  const keep = new Set([0]);
+  const range = (from, to) => { for (let i = Math.max(0, from); i <= Math.min(steps.length - 1, to); i++) keep.add(i); };
+  if (focus >= 0) range(focus - 4, focus + 2);
+  range(steps.length - 8, steps.length - 1);
+  const out = [];
+  let skipped = 0;
+  steps.forEach((step, i) => {
+    if (!keep.has(i)) return void skipped++;
+    if (skipped) out.push({ omitted: skipped });
+    skipped = 0;
+    out.push(step);
+  });
+  return out;
+}
+
+/**
+ * 把控制口 status.run 里 AI 脚本的运行结果整理成 script_status 的字段。
+ * state：running、done、cancelled、failed；reason 说清停在哪一步、为什么。
+ */
+export function describeRun(run) {
+  const steps = (run.steps ?? []).map(compact);
+  const status = run.results?.[0]?.status;
+  const stopped = !run.running && !!(run.stopReason || run.problem || run.cancelled || (status && status !== "succeeded"));
+  // 停下的那一步：stopReason 和整个脚本相同的，其次是 currentStep，再次是最后一个没做完的。
+  // move 停在交互提示处时那一步也有 stopReason，但脚本会接着做，所以不能只看有没有 stopReason
+  const current = run.currentStep ?? null;
+  let at = -1;
+  if (stopped) {
+    if (run.stopReason) at = steps.findLastIndex((s) => s.stopReason === run.stopReason);
+    if (at < 0 && current !== null) at = steps.findLastIndex((s) => String(s.step) === String(current));
+    if (at < 0) at = steps.findLastIndex((s) => s.completed === false);
+  }
+  const where = at >= 0 ? `第 ${steps[at].step} 步（${steps[at].kind}）` : current !== null ? `第 ${current} 步` : "";
+  const stop = run.stopReason ?? steps[at]?.stopReason;
+  const why = [...new Set([stop && (STOPS[stop] ?? stop), steps[at]?.problem, run.problem].filter(Boolean).map((x) => String(x).replace(/。+$/, "")))].join("；");
+  // 要用户自己做的、失焦、断开，都不是脚本写错了，不能让模型去改脚本绕过
+  const next = steps[at]?.code === "needs_user" ? "这一步要用户自己做，不要改脚本绕过，告诉用户"
+    : stop === "focus_lost" || stop === "game_unavailable" ? "不是脚本的问题，处理好再用 run_script 重跑"
+      : "看这一步和前后几步的结果、截图，改好用 save_script 同名再存";
+  const state = run.running ? "running"
+    : run.cancelled || stop === "released" || stop === "user_stop" ? "cancelled"
+      : stopped ? "failed" : "done";
+  const seconds = run.seconds !== undefined ? `，用时 ${run.seconds} 秒` : "";
+  const reason = {
+    running: where ? `正在做${where}` : "正在运行",
+    done: `跑完了${seconds}。达没达到目的要看 snaps 截图或 observe 画面，不要只凭跑完了就说成功`,
+    cancelled: `${where ? `停在${where}` : "已停下"}：${why || "已取消"}`,
+    failed: `${where ? `停在${where}` : "没跑完"}：${why || "原因用 bgi_log 查看"}。${next}`,
+  }[state];
+  return {
+    state, reason,
+    ...(current !== null && { currentStep: current }),
+    ...(run.seconds !== undefined && { seconds: run.seconds }),
+    ...(steps.length && { steps: trimSteps(steps, at), ...(steps.length > MAX_STEPS && { stepsTotal: steps.length }) }),
+    ...(run.unrecordedSteps && { unrecordedSteps: run.unrecordedSteps }),
+    ...(run.snaps?.length && { snaps: run.snaps, snapHint: "要看某一张，用 script_status 的 snap 参数给它的编号，一次一张" }),
+    ...(run.notes?.length && { notes: run.notes }),
+  };
+}
+
+/**
+ * @param {string} root BetterGI 目录
+ * @param {{ask: Function}} bgi 向 BetterGI 发请求
+ */
+export function createAiScripts(root, { ask }) {
+  const dir = join(root, "User", "McpScripts");
+
+  /** 目录里的 AI 脚本。坏文件也列出来，免得模型以为没有、又用同名存不上。 */
+  const list = () => (existsSync(dir) ? readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".json")) : []).map((f) => {
+    const name = f.slice(0, -5);
+    try {
+      const { description = "", savedAt, steps } = readJson(join(dir, f));
+      return { name, description: String(description), steps: Array.isArray(steps) ? steps.length : null, savedAt };
+    } catch { return { name, problem: "文件读不出来，要重新用 save_script 保存" }; }
+  }).sort((a, b) => a.name.localeCompare(b.name, "zh", { numeric: true }));
+
+  /** 按词查，与路线、JS 脚本的查法相同。 */
+  const find = (hit) => list().filter((s) => hit(`${s.name} ${s.description ?? ""}`)).map(({ name, description, steps, savedAt, problem }) => ({
+    name, run: AI_PREFIX + name, generatedBy: "由 AI 生成",
+    ...(description && { description: description.slice(0, 200) }), ...(steps !== undefined && { steps }), ...(savedAt && { savedAt }), ...(problem && { problem }),
+  }));
+
+  /** 步骤原样交给 BetterGI 检查，检查过才存。notes 是它调整过的地方，原样带回。 */
+  async function save({ name, description, steps }) {
+    let r;
+    try { r = await ask("aiscript.save", { name, description, steps }, 15000); }
+    catch (e) { throw e.code === "invalid_request" ? new Error(`BetterGI 检查没通过，没有保存：${e.message}`) : e; }
+    return {
+      saved: true, name: r.name ?? name, replaced: !!r.replaced, steps: r.steps,
+      ...(r.notes?.length && { notes: r.notes }),
+      next: `用 run_script 运行，name 写 ${AI_PREFIX}${r.name ?? name}；跑完用 script_status 看每步结果`,
+    };
+  }
+
+  /** 最近一次运行拍的第 index 张截图，结构与 frame 操作相同。取不到时返回 problem，不抛错，进度结果照常给。 */
+  async function snap(index) {
+    try { return { frame: await ask("aiscript.snap", { index }, 15000) }; }
+    catch (e) { return { problem: `没取到第 ${index} 张截图：${e.message}${e.code === "snap_not_found" ? "。编号见最近一次 AI 脚本运行结果的 snaps" : ""}` }; }
+  }
+
+  return { list, find, save, snap };
+}

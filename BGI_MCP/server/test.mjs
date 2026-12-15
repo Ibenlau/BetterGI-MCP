@@ -98,7 +98,7 @@ try {
 
   assert.equal((await rpc("initialize", { protocolVersion: "2024-11-05" })).result.protocolVersion, "2024-11-05");
   const { tools } = (await rpc("tools/list")).result;
-  assert.equal(tools.length, 40);
+  assert.equal(tools.length, 41);
   assert.match(tools.find((t) => t.name === "act_sequence").inputSchema.properties.steps.items.properties.pitchDeg.description, /不是绝对角度/, "连着做时也要看得到这条提醒");
   assert.equal((await rpc("no/such")).error.code, -32601);
   assert.equal((await rpc("tools/call", { name: "bgi_start_group", arguments: {} })).error.code, -32602);

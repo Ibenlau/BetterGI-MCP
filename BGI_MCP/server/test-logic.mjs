@@ -3,11 +3,12 @@
 // 日志解析、启动确认、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
 // 真实协议（MCP 工具、命名管道、假 BetterGI.exe）仍由 test.mjs 测。
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseLog, startEvidence, taskState, waitingForUser } from "./bgi.mjs";
 import { createScripts, labelledCount, pickBatch, pickRoute, refreshAt } from "./scripts.mjs";
+import { describeRun } from "./aiscripts.mjs";
 
 // --- 日志解析 ---
 const L = (pid, m) => `[10:00:00.000] [INF] [Primary:S1:P${pid}:T1] A.B.TaskRunner\r\n${m}\r\n\r\n`;
@@ -62,21 +63,40 @@ assert.equal(refreshAt("每1天6点", at("2026-01-01T05:00:00+08:00"), 480), at(
 assert.equal(refreshAt("每3天0点", at("2026-01-01T07:30:00+08:00"), 480), at("2026-01-04T00:00:00+08:00"));
 
 // --- 采集调度 ---
-// 假 BetterGI：每次运行在下一次查状态时结束（hold 时一直跑，直到取消）。bag 是背包，yields 是每条路线实际采到的
+// 假 BetterGI：每次运行在下一次查状态时结束（hold 时路线和 AI 脚本一直跑，直到取消）。bag 是背包，yields 是每条路线实际采到的。
+// AI 脚本：aiscript.save 只认 AI_KINDS 里的步骤，存进 root 下的 User/McpScripts；aiRun 是跑完时 status.run 里的结果，snaps 是截图
+const AI_KINDS = ["look", "move", "hold", "release", "wait_for", "repeat", "snap", "click_ui"];
 function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, unreadable = [] }) {
-  const game = { bag: { ...bag }, batches: [], ran: [], counts: 0, run: null, hold };
+  const game = { bag: { ...bag }, batches: [], ran: [], counts: 0, run: null, hold, aiRun: {}, snaps: {} };
+  const reject = (code, message) => { throw Object.assign(new Error(message), { code }); };
   const begin = (kind, result) => { assert.ok(!game.run?.running, "上一次还没结束"); game.run = { id: (game.run?.id ?? 0) + 1, kind, running: true, cancelled: false, result }; return { id: game.run.id }; };
   const finish = (extra) => { const { result, ...run } = game.run; game.run = { ...run, ...result(), ...extra, running: false }; };
   game.ask = async (operation, data) => {
     switch (operation) {
       case "status":
-        if (game.run?.running && !(game.hold && game.run.kind === "pathing")) finish();
+        if (game.run?.running && !(game.hold && ["pathing", "ai_script"].includes(game.run.kind))) finish();
         if (game.subscription?.running && ++game.subscription.polls > 1) { game.subscribed(); game.subscription = { id: game.subscription.id, running: false, added: ["矿物"] }; }
         return { taskRunning: !!game.run?.running, run: game.run && (({ result, ...run }) => run)(game.run), subscription: game.subscription };
       case "routes.subscribe": return (game.subscription = { id: 1, running: true, progress: "拉取对象 5/10", polls: 0 });
       case "inventory.count":
         return begin("inventory", () => { game.counts++; return { account: "AAA", items: data.names.map((name) => unreadable.includes(game.counts) ? { name, status: "unreadable" } : name in game.bag ? { name, count: game.bag[name], status: "counted" } : { name, status: "not_found" }) }; });
+      case "aiscript.save": {
+        const bad = data.steps.findIndex((x) => !AI_KINDS.includes(x.kind));
+        if (bad >= 0) reject("invalid_request", `第 ${bad + 1} 步：${data.steps[bad].kind} 不能用在 AI 脚本里`);
+        const file = join(game.root, "User", "McpScripts", `${data.name}.json`), replaced = existsSync(file);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify({ format: "bettergi-ai-script/1", ...data, generatedBy: "ai", savedAt: "2026-12-15T10:00:00+08:00" }));
+        return { name: data.name, replaced, steps: data.steps.length, notes: ["第 1 步的 seconds 超过 60，已改成 60"] };
+      }
+      case "aiscript.snap": return game.snaps[data.index] ?? reject("snap_not_found", `没有第 ${data.index} 张截图`);
       case "project.run":
+        if (data.aiScript) {
+          if (!existsSync(join(game.root, "User", "McpScripts", `${data.aiScript}.json`))) reject("script_not_found", "没有这个 AI 脚本");
+          game.request = data;
+          const r = begin("ai_script", () => game.aiRun);
+          game.run.currentStep = 2;
+          return r;
+        }
         return begin("pathing", () => {
           game.batches.push(data.routes.length);
           return { results: data.routes.map((name) => {
@@ -109,6 +129,7 @@ function setup(routes, options) {
   };
   routes.forEach(install);
   const game = fakeBgi(options);
+  game.root = root;
   const scripts = createScripts(root, { ask: game.ask, gameProcess: async () => "YuanShen" });
   const recorded = () => { try { return Object.keys(JSON.parse(readFileSync(join(root, "User", "McpRoutes.json"), "utf8")).accounts.AAA); } catch { return []; } };
   return { game, scripts, recorded, install };
@@ -181,6 +202,71 @@ try {
   got = await settle(t.scripts);
   assert.deepEqual([got.state, got.added, got.total], ["done", ["矿物"], 2]);
   assert.equal((await t.scripts.find({ query: "水晶块" })).routeGroups, 1);
+
+  // --- AI 脚本 ---
+  const LANE = join("地方特产", "蒙德", "赛道", "甲", "赛道.json"); // 与 AI 脚本同名的路线
+  t = setup([LANE], { bag: {} });
+  const steps = [{ kind: "hold", key: "forward", seconds: 90 }, { kind: "look", turnDeg: -25, at: 4.5 }, { kind: "snap", at: 6 }];
+  await assert.rejects(t.scripts.saveScript({ name: "赛道", description: "x", steps: [{ kind: "fight" }] }), /检查没通过.*第 1 步：fight/, "不合格的不存");
+  assert.equal((await t.scripts.find({ query: "赛道" })).aiScripts, undefined);
+  got = await t.scripts.saveScript({ name: "赛道", description: "从起点出发，面朝北", steps });
+  assert.deepEqual([got.saved, got.replaced, got.steps, got.notes], [true, false, 3, ["第 1 步的 seconds 超过 60，已改成 60"]], "BetterGI 的调整说明要原样带回");
+  assert.match(got.next, /ai:赛道/);
+  assert.equal((await t.scripts.saveScript({ name: "赛道", description: "从起点出发，面朝北", steps })).replaced, true, "同名覆盖");
+  const listed = await t.scripts.find({ query: "赛道 起点" });
+  assert.deepEqual(listed.aiScripts, [{ name: "赛道", run: "ai:赛道", generatedBy: "由 AI 生成", description: "从起点出发，面朝北", steps: 3, savedAt: "2026-12-15T10:00:00+08:00" }]);
+
+  // 和路线重名时不猜；前缀指明后各跑各的
+  assert.throws(() => t.scripts.startScript({ name: "赛道" }), /既是 AI 脚本.*ai:赛道.*bgi:赛道/);
+  assert.throws(() => t.scripts.startScript({ name: "ai:赛道", party: "队伍" }), /没有 settings 和 party/);
+  assert.throws(() => t.scripts.startScript({ name: "ai:没有" }), /没有叫“没有”的 AI 脚本/);
+  await t.scripts.startScript({ name: "bgi:赛道" });
+  assert.deepEqual([(await settle(t.scripts)).state, t.game.ran], ["done", [LANE]]);
+
+  // 跑完：给出每一步的结果和截图说明
+  t.game.aiRun = { results: [{ name: "赛道", status: "succeeded" }], seconds: 12.5, currentStep: 3, snaps: [{ index: 1, step: 3, t: 6 }],
+    steps: [{ step: 1, kind: "hold", t: 0, completed: true }, { step: 2, kind: "look", t: 4.5, completed: true, warnings: null }, { step: 3, kind: "snap", t: 6, completed: true, snap: 1 }] };
+  assert.equal((await t.scripts.startScript({ name: "ai:赛道" })).state, "running", "要立即返回");
+  got = await settle(t.scripts);
+  assert.deepEqual([got.kind, got.state, got.seconds, got.steps.length, got.steps[1], got.snaps], ["ai_script", "done", 12.5, 3, { step: 2, kind: "look", t: 4.5, completed: true }, [{ index: 1, step: 3, t: 6 }]]);
+  assert.deepEqual(t.game.request, { aiScript: "赛道" });
+  assert.match(got.reason, /跑完了.*12\.5 秒.*要看 snaps/);
+
+  // 中途停下：reason 说清停在哪一步、为什么；太长时只留出事那一步前后和最后几步
+  const many = Array.from({ length: 50 }, (_, i) => ({ step: `5#${i + 1}.1`, kind: "click_ui", t: i, completed: i !== 20, ...(i === 20 && { stopReason: "step_rejected", problem: "点到了祈愿，已拦下" }) }));
+  t.game.aiRun = { results: [{ name: "赛道", status: "failed" }], stopReason: "step_rejected", currentStep: "5#21.1", steps: many.slice(0, 21) };
+  await t.scripts.startScript({ name: "ai:赛道" });
+  got = await settle(t.scripts);
+  assert.equal(got.state, "failed");
+  assert.match(got.reason, /停在第 5#21\.1 步（click_ui）：.*安全规则.*点到了祈愿/);
+  got = describeRun({ ...t.game.aiRun, steps: many });
+  assert.equal(got.stepsTotal, 50);
+  assert.ok(got.steps.some((x) => x.problem) && got.steps.at(-1).step === "5#50.1", "出事的那一步和最后一步都要留着");
+  assert.equal(got.steps.filter((x) => x.omitted).reduce((a, x) => a + x.omitted, 0) + got.steps.filter((x) => !x.omitted).length, 50, "要说明省略了多少");
+  assert.equal(describeRun({ running: false, cancelled: true, stopReason: "user_stop", steps: many.slice(0, 3) }).state, "cancelled", "急停算取消，不算失败");
+  // 红线拦下要交给用户，失焦不是脚本的错，都不能叫模型改脚本；原因末尾不重复句号
+  const blocked = describeRun({ running: false, stopReason: "step_rejected", steps: [{ step: "4", kind: "click_ui", completed: false, stopReason: "step_rejected", code: "needs_user", problem: "这里涉及“祈愿”。" }] });
+  assert.match(blocked.reason, /不要改脚本绕过/);
+  assert.doesNotMatch(blocked.reason, /save_script|。。/);
+  assert.doesNotMatch(describeRun({ running: false, stopReason: "focus_lost", steps: many.slice(0, 1) }).reason, /save_script/);
+  assert.match(describeRun({ running: false, stopReason: "wait_timeout", steps: many.slice(0, 1) }).reason, /save_script 同名再存/);
+
+  // 跑 AI 脚本时别的不能启动；取消后停下
+  t.game.hold = true;
+  await t.scripts.startScript({ name: "ai:赛道" });
+  for (const end = Date.now() + 5000; !((await t.scripts.status()).currentStep === 2);) { assert.ok(Date.now() < end, "等不到运行中的进度"); await new Promise((r) => setTimeout(r, 20)); }
+  assert.match((await t.scripts.status()).reason, /正在做第 2 步/);
+  assert.ok(t.scripts.isRunning(), "AI 脚本也算在运行，bgi_start_group 靠它拒绝");
+  await assert.rejects(t.scripts.startGather({ material: "赛道", amount: 1 }), /还没结束（ai_script 赛道）/);
+  await assert.rejects(t.scripts.startScript({ name: "bgi:赛道" }), /还没结束/);
+  t.scripts.cancel();
+  assert.equal((await settle(t.scripts)).state, "cancelled");
+  t.game.hold = false;
+
+  // 截图：给编号才取，一次一张；没有那张时说明原因，不抛错
+  t.game.snaps[1] = { image: "QUJD", mimeType: "image/jpeg", frameId: 9, state: { scene: "world" }, foreground: true, gameWidth: 1920, gameHeight: 1080 };
+  assert.equal((await t.scripts.snap(1)).frame.image, "QUJD");
+  assert.match((await t.scripts.snap(7)).problem, /没取到第 7 张截图.*snaps/);
 
   console.log("逻辑测试全部通过");
 } finally {

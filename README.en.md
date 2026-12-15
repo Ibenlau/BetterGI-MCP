@@ -9,6 +9,7 @@ This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every offici
 - **Run scripts**: Tell it which material you want and how many. It picks gathering routes you have subscribed to, runs them, and stops when you have enough.
 - **See the screen**: It takes a screenshot of the game to see where you are and what is around you.
 - **Play by hand**: When no script fits, it turns the camera, walks, jumps, interacts and clicks menus on its own.
+- **AI-written scripts**: For timed races, steering while moving, or a stretch that has to be repeated, the AI saves a series of actions as a script. BetterGI runs it on a timeline, and next time it just runs the script.
 
 > Automation breaks the Genshin Impact Terms of Service and may get your account banned. Use it at your own risk. This project does not read or write game memory, does not inject into the game process, and does not bypass anti-cheat.
 
@@ -42,6 +43,7 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 
 - **So far only the China server in Simplified Chinese has been fully tested.** On the global servers we did a first check with the game in Traditional Chinese, English, Japanese, French, and Italian: seeing the screen and changing the time worked. Teleporting was only tried in Japanese. The rest is not verified yet.
 - Finding scripts, gathering a set amount, seeing the screen, controlling your character, and taking over mid-script then handing back have all been tested on the China server.
+- AI-written scripts are new. Saving, running, blocking and stopping midway were tried on the China server; they have not been tried in a timed challenge yet.
 - The model solving puzzles on its own has not passed verification. Puzzles with no script will most likely need your help.
 
 ## What's in this repository

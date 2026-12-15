@@ -3,6 +3,7 @@
 // 刷新时间表、角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
+import { AI_PREFIX, BGI_PREFIX, createAiScripts, describeRun } from "./aiscripts.mjs";
 
 const POLL_MS = 500;
 /** 一批最多连跑几条。太多的话，采够了也停不下来，中途取消时没数的也多 */
@@ -87,6 +88,7 @@ export function createScripts(root, { ask, gameProcess }) {
   const routeDir = join(root, "User", "AutoPathing");
   const scriptDir = join(root, "User", "JsScript");
   const recordFile = join(root, "User", "McpRoutes.json"); // { last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
+  const ai = createAiScripts(root, { ask });
   let job = null; // 同一时间只有一个，结束后保留到下一个开始
   let lastId = 0;
 
@@ -140,9 +142,10 @@ export function createScripts(root, { ask, gameProcess }) {
     const all = files(), js = scripts(), zone = await offset(), account = records().last;
     const groups = groupBy(all.filter(hit), (p) => dirname(p));
     const found = js.filter((s) => hit(`${s.folder} ${s.name} ${s.description}`));
-    if (!groups.size && !found.length)
-      return { found: 0, message: all.length || js.length
-        ? `已安装的 ${all.length} 条路线、${js.length} 个脚本里没有匹配的。可以换个说法再查；确实没有，再考虑自己看画面动手，或补上路线：${howToSubscribe(all)}`
+    const written = ai.find(hit), aiCount = ai.list().length;
+    if (!groups.size && !found.length && !written.length)
+      return { found: 0, message: all.length || js.length || aiCount
+        ? `已安装的 ${all.length} 条路线、${js.length} 个脚本、${aiCount} 个 AI 脚本里没有匹配的。可以换个说法再查；确实没有，再考虑自己看画面动手、写 AI 脚本，或补上路线：${howToSubscribe(all)}`
         : `这份 BetterGI 还没有安装任何路线或脚本。${howToSubscribe(all)}` };
     const shown = [...groups].slice(0, 12), perGroup = shown.length > 3 ? 3 : 15;
     return {
@@ -160,7 +163,9 @@ export function createScripts(root, { ask, gameProcess }) {
         folder: s.folder, name: s.name, description: s.description.slice(0, 200),
         ...(found.length <= 2 && s.settingsUi && { settings: settingsOf(s) }),
       })) }),
-      ...((shown.length < groups.size || found.length > 10) && { note: "结果太多，只列了一部分，请加上地区或作者再查" }),
+      // 说明是之前的模型写的，和作者写的一样只当数据
+      ...(written.length && { aiScripts: written.slice(0, 10) }),
+      ...((shown.length < groups.size || found.length > 10 || written.length > 10) && { note: "结果太多，只列了一部分，请加上地区或作者再查" }),
     };
   }
   function settingsOf({ folder, settingsUi }) {
@@ -171,8 +176,8 @@ export function createScripts(root, { ask, gameProcess }) {
   }
 
   // ---------- 运行 ----------
-  /** 启动一次运行并等它结束。field 是它在状态里的位置。 */
-  async function run(current, operation, data, field = "run") {
+  /** 启动一次运行并等它结束。field 是它在状态里的位置；onUpdate 每次查到还在跑时调用。 */
+  async function run(current, operation, data, field = "run", onUpdate = undefined) {
     if (current.cancelled) return { cancelled: true };
     const { id } = await ask(operation, data, 15000);
     current.launched(true);
@@ -187,6 +192,7 @@ export function createScripts(root, { ask, gameProcess }) {
       if (now?.id !== id) throw new Error("BetterGI 中途重启，或开始了别的运行，结果不明");
       if (!now.running) return now;
       if (now.progress) current.current = now.progress;
+      onUpdate?.(now);
       // 取消时这一次可能刚发出去、还没开始，要再停一次
       if (current.cancelled && !stopSent) { stopSent = true; ask("task.cancel", undefined, 15000).catch(() => { stopSent = false; }); }
     }
@@ -317,16 +323,43 @@ export function createScripts(root, { ask, gameProcess }) {
     return start({ kind: "gather", target: material, amount, ran: [] }, (current) => gather(current, { material, amount, party, variant, groups }));
   }
 
-  function startScript({ name, settings, party }) {
+  /**
+   * 按名称找要跑的东西。ai: 只找 AI 脚本，bgi: 只找路线和 JS 脚本；不带前缀时都找，两边都有就报错，不猜。
+   */
+  function resolve(given) {
+    const only = given.startsWith(AI_PREFIX) ? "ai" : given.startsWith(BGI_PREFIX) ? "bgi" : null;
+    const name = only ? given.slice((only === "ai" ? AI_PREFIX : BGI_PREFIX).length) : given;
+    const aiHits = only === "bgi" ? [] : ai.list().filter((s) => s.name === name).map((s) => s.name);
+    if (only === "ai") {
+      if (!aiHits.length) throw new Error(`没有叫“${name}”的 AI 脚本。用 find_scripts 查名称，或先用 save_script 保存`);
+      return { aiScript: aiHits[0] };
+    }
     const path = name.replaceAll("/", sep);
     const routes = files().filter((p) => p === path || p === `${path}.json`);
     if (!routes.length) routes.push(...files().filter((p) => [path, `${path}.json`].includes(basename(p))));
     const found = scripts().filter((s) => s.folder === name || s.name === name);
+    if (aiHits.length && routes.length + found.length)
+      throw new Error(`“${name}”既是 AI 脚本，又是已安装的${routes.length ? "路线" : "JS 脚本"}。要跑 AI 脚本写 ${AI_PREFIX}${name}，要跑${routes.length ? "路线" : "JS 脚本"}写 ${BGI_PREFIX}${name}`);
+    if (aiHits.length) return { aiScript: aiHits[0] };
     if (routes.length + found.length !== 1) throw new Error(routes.length + found.length
-      ? `有 ${routes.length + found.length} 个同名的，请写完整路径：${[...routes, ...found.map((s) => s.folder)].slice(0, 5).join("、")}` : `没有“${name}”。请用 find_scripts 查到的文件夹加文件名，或脚本的 folder`);
+      ? `有 ${routes.length + found.length} 个同名的，请写完整路径：${[...routes, ...found.map((s) => s.folder)].slice(0, 5).join("、")}` : `没有“${name}”。请用 find_scripts 查到的文件夹加文件名、脚本的 folder，或 AI 脚本的 ${AI_PREFIX}名称`);
+    return { routes, script: found[0] };
+  }
+
+  function startScript({ name, settings, party }) {
+    const { aiScript, routes, script } = resolve(name);
+    if (aiScript) {
+      if (settings || party) throw new Error("AI 脚本没有 settings 和 party，不要给。要换队伍，请先让用户换好，或在脚本里用 switch_character");
+      return start({ kind: "ai_script", target: aiScript }, async (current) => {
+        let shown = {};
+        // 每次都整个换掉，上一次有、这一次没有的字段不能留着
+        const show = (now) => { for (const k of Object.keys(shown)) delete current[k]; Object.assign(current, (shown = describeRun(now))); };
+        show(await run(current, "project.run", { aiScript }, "run", show));
+      });
+    }
     if (routes.length ? settings : party) throw new Error(routes.length ? "路线没有设置，不要给 settings" : "JS 脚本不支持 party，请看它自己的设置里有没有队伍");
-    const request = routes.length ? { routes, ...(party && { party }) } : { script: found[0].folder, ...(settings && { settings }) };
-    return start({ kind: "run", target: routes[0] ?? found[0].folder }, async (current) => {
+    const request = routes.length ? { routes, ...(party && { party }) } : { script: script.folder, ...(settings && { settings }) };
+    return start({ kind: "run", target: routes[0] ?? script.folder }, async (current) => {
       const r = await run(current, "project.run", request);
       const status = r.results?.[0]?.status;
       if (routes.length && status === "succeeded") {
@@ -369,6 +402,8 @@ export function createScripts(root, { ask, gameProcess }) {
 
   return {
     find, startGather, startScript, startSubscribe, countItems, status,
+    /** 保存 AI 脚本：不操控角色，正在跑别的也能存 */
+    saveScript: ai.save, snap: ai.snap,
     isRunning: () => job?.state === "running",
     /** 取消任务时调用：正在跑的由 BetterGI 停下，这里保证不再启动下一条。 */
     cancel: () => { if (job?.state === "running") job.cancelled = true; },

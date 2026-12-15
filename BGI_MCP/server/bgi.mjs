@@ -246,7 +246,7 @@ export function createBgi(root, { lab = false } = {}) {
   }
 
   async function startGroup({ name, waitSeconds = 30 }) {
-    if (scripts.isRunning()) throw new Error("路线或采集任务还没结束，没有启动。用 script_status 查看，或先用 bgi_cancel_task 取消");
+    if (scripts.isRunning()) throw new Error("路线、采集或 AI 脚本还没结束，没有启动。用 script_status 查看，或先用 bgi_cancel_task 取消");
     const group = getGroup(name);
     if (!group.projects.some((x) => x.status === "Enabled")) throw new Error(`调度组“${name}”里没有启用的任务`);
     const seen = await inspect();
@@ -375,9 +375,9 @@ export function createBgi(root, { lab = false } = {}) {
     }
   }
 
-  /** 整理一帧画面，读不出的状态保持 null。 */
-  function describe(r, { region, frames = 1 } = {}) {
-    lastFrameId = r.frameId;
+  /** 整理一帧画面，读不出的状态保持 null。past 为 true 表示是以前拍的，不算模型看过的最新一帧。 */
+  function describe(r, { region, frames = 1, past = false } = {}) {
+    if (!past) lastFrameId = r.frameId;
     const { image, mimeType, state, ageMs, frameId, foreground, taskRunning, gameWidth, gameHeight, frameSeconds } = r;
     const warnings = [...(r.warnings ?? [])];
     if (state.blank) warnings.push("画面几乎是纯色，可能在加载或转场，也可能没有截到内容，不要据此判断");
@@ -409,7 +409,15 @@ export function createBgi(root, { lab = false } = {}) {
 
   const release = () => ask("release", undefined, 5000);
 
+  /** 最近一次 AI 脚本运行时拍的第 index 张截图：{ shot } 或 { problem }。 */
+  async function snap(index) {
+    const { frame, problem } = await scripts.snap(index);
+    if (!frame) return { problem };
+    const r = describe(frame, { past: true });
+    return { shot: { ...r, info: { when: `AI 脚本运行时拍的第 ${index} 张截图，不是现在的画面`, snap: index, ...r.info } } };
+  }
+
   const scripts = createScripts(root, { ask, gameProcess: async () => (await processes()).game[0]?.name });
 
-  return { scripts, status: () => status(), observe, act, release, listGroups, getGroup, log, startGroup, pauseScript, resumeScript, scriptStatus, cancelTask, stop, screenshot };
+  return { scripts, status: () => status(), observe, act, release, listGroups, getGroup, log, startGroup, pauseScript, resumeScript, scriptStatus, snap, cancelTask, stop, screenshot };
 }

@@ -1,8 +1,8 @@
-# BetterGI MCP 伺服端 0.9.0（BetterGI 0.68.0）
+# BetterGI MCP 伺服端 0.10.0（BetterGI 0.68.0）
 
 [简体中文](README.md) | **繁體中文** | [English](README.en.md) | [日本語](README.ja.md)
 
-> 能呼叫現成腳本採集素材、管理設定組、看遊戲畫面、操控角色。操控角色、採集和腳本交接已在陸服實測。整體方案見[需求與架構](../../docs/需求与架构.md)（簡體中文）。
+> 能呼叫現成腳本採集素材、管理設定組、看遊戲畫面、操控角色，還能讓 AI 把一串動作存成腳本再跑。操控角色、採集和腳本交接已在陸服實測；AI 腳本還沒有實測。整體方案見[需求與架構](../../docs/需求与架构.md)（簡體中文）。
 
 stdio 協定，Node 18.17 以上，不需第三方相依套件，不用 `npm install`。
 
@@ -12,11 +12,12 @@ stdio 協定，Node 18.17 以上，不需第三方相依套件，不用 `npm ins
 
 | 工具 | 作用 | 會改變什麼 |
 |---|---|---|
-| `find_scripts` | 查已安裝的路線和 JS 腳本，附需要的角色、腳本設定、多少條還沒刷新 | 唯讀 |
+| `find_scripts` | 查已安裝的路線、JS 腳本和 AI 腳本，附需要的角色、腳本設定、多少條還沒刷新；AI 腳本標明「由 AI 產生」 | 唯讀 |
 | `gather` | 採指定數量的一種素材：數背包、挑已刷新的路線、跑完再數，夠了就停。缺得多時一次連跑最多 5 條再數 | **操控角色**幾分鐘到幾十分鐘 |
-| `run_script` | 執行一條路線，或帶參數執行一個 JS 腳本 | **操控角色** |
+| `run_script` | 執行一條路線、帶參數執行一個 JS 腳本，或執行一個 AI 腳本（`ai:名稱`） | **操控角色** |
+| `save_script` | 把一串動作存成 AI 腳本，由 BetterGI 檢查後存進 `User/McpScripts/`，同名覆蓋 | 寫一個檔案，不操控角色 |
 | `subscribe_routes` | 使用者同意後，替他訂閱地方特產、礦物、食材與煉金三類採集路線；已經有路線的分類不動 | 下載約 70 MB，寫進 BetterGI 的 `User` |
-| `script_status` | 上面三項和數背包的進度、結果 | 唯讀 |
+| `script_status` | 上面幾項和數背包的進度、結果；AI 腳本給出每一步的結果，可附上執行時拍的某一張截圖 | 唯讀 |
 | `pause_script`、`resume_script` | 腳本停在解謎、劇情處或卡住時，讓它停在原地由模型接手 / 做完交回，可代按腳本在等的那個鍵 | **操控角色** |
 | `count_items` | 打開背包數物品，認不出的回傳 `null` | 操作遊戲介面 |
 | `observe` | 看一眼遊戲畫面：疊 0–1000 座標格線，附場景、朝向、互動提示、出戰角色。`region` 可放大局部 | 唯讀 |
@@ -33,7 +34,7 @@ stdio 協定，Node 18.17 以上，不需第三方相依套件，不用 `npm ins
 | `drop` | 攀爬時鬆手落下 | 操控角色 |
 | `set_time` | 把遊戲時間往後調到指定時刻，人物留在原地 | 改變遊戲內時間 |
 | `act_sequence` | 一次連著做 1–12 個動作，中間不看畫面，有一步沒做成就停 | 操控角色 |
-| `release_all` | 中止動作，放開所有按鍵 | 停止動作 |
+| `release_all` | 中止動作，放開所有按鍵；正在跑的 AI 腳本也會停下 | 停止動作 |
 | `bgi_status` | BetterGI / 原神是否在執行，目前的任務 | 唯讀 |
 | `bgi_list_groups`、`bgi_get_group` | 調度組清單與內容（不回傳腳本設定，裡面可能有金鑰） | 唯讀 |
 | `bgi_log` | 日誌，可按日期、等級、關鍵字篩選 | 唯讀 |
@@ -74,7 +75,7 @@ Claude Code 放在專案根目錄的 `.mcp.json`（可從 `.mcp.example.json` �
 ## 控制口
 
 - 具名管道 `BetterGI.v2.user-<SID>.control`，只允許目前的 Windows 使用者，拒絕網路存取。每次使用前核對處理程序，確認連的是 `--bgi-root` 這一份。
-- 只有九種操作：`status`、`frame`、`act`、`release`、`task.cancel`、`group.run`、`project.run`、`inventory.count`、`shutdown`。`project.run` 只執行 `User` 目錄裡已安裝的路線和腳本。不能執行命令、讀寫檔案或按任意鍵。
+- 只有這些操作：`status`、`frame`、`act`、`release`、`task.pause`、`task.resume`、`task.cancel`、`group.run`、`project.run`、`inventory.count`、`routes.subscribe`、`aiscript.save`、`aiscript.snap`、`shutdown`。`project.run` 只執行 `User` 目錄裡已安裝的路線、腳本和 AI 腳本；`aiscript.save` 只寫 `User/McpScripts/`，存之前逐步檢查。不能執行命令、讀寫別的檔案或按任意鍵。
 - 訊框格式：4 位元組小端長度 + 1 位元組類型（1 為 JSON）+ 內容。
 
 ## 官方 0.68.0 的實際情況
@@ -106,6 +107,17 @@ Claude Code 放在專案根目錄的 `.mcp.json`（可從 `.mcp.example.json` �
 - 腳本停下來等人時，模型可以接手。接手後腳本會一直停著；想自己收回，按 BetterGI 設定的「暂停当前脚本/独立任务」（暫停目前腳本/獨立任務）快速鍵，或在 BetterGI 裡停止任務。
 - 刷新時間表和角色對照表取自社群腳本「带CD管理和目标设定的自动采集」（作者 Ayaka-Main）。
 
+## AI 腳本
+
+起因：限時競速、駕駛這類要邊走邊轉向的段落，模型一步一看跟不上。設計見[需求與架構](../../docs/需求与架构.md)（簡體中文）4.7 節。
+
+- 是 JSON，不是程式碼。每一步是已有的動作，另有背景按住（`hold`）、按時刻執行（`at`）、等畫面（`wait_for`）、重複（`repeat`）、截圖（`snap`），由 BetterGI 執行，紅線和直接呼叫動作時一樣。不能用 `fight`、`teleport`、`set_time`、`look_around`。
+- 模型的流程：`find_scripts` 查有沒有現成的 → `save_script` 存 → `run_script` 跑（`ai:名稱`）→ `script_status` 看每步結果和截圖 → 改好同名再存。同一個腳本改了 3 次還跑不通就停手，請使用者接手。
+- 存在 BetterGI 的 `User/McpScripts/名稱.json`。伺服端只讀這個目錄，儲存一律交給 BetterGI 檢查後寫入。
+- 和路線、JS 腳本同名時，`run_script` 不猜，要寫 `ai:名稱` 或 `bgi:名稱` 指明。
+- 整個腳本最長 10 分鐘。F12、取消任務、`release_all`、遊戲失焦都會停下整個腳本並放開所有按鍵。不能用 `pause_script` 暫停；用戶端斷開後腳本照常跑完。
+- `script_status` 的 `steps` 太長時只留開頭、出問題那一步前後和最後幾步，`omitted` 是省掉的步數。截圖一次只附一張，用 `snap` 參數指定編號。
+
 ## 看遊戲畫面
 
 - 需要本版 BetterGI 已連接遊戲（首頁點「启动」/ 啟動），遊戲視窗不能最小化。
@@ -136,11 +148,11 @@ node BGI_MCP/server/test-logic.mjs   # 不依賴系統，Linux、Windows 都能�
 node BGI_MCP/server/test.mjs         # 只能在 Windows 上跑，開頭會先跑 test-logic.mjs；要先結束 BetterGI
 ```
 
-- `test-logic.mjs`：日誌解析、啟動確認、挑路線、刷新時間，以及採集調度（用暫存目錄和假的 `ask` 跑完整的 `gather` 流程，不走管道）。只用 Node 內建模組，跑十秒左右，失敗時結束代碼不為 0。
+- `test-logic.mjs`：日誌解析、啟動確認、挑路線、刷新時間，採集調度（用暫存目錄和假的 `ask` 跑完整的 `gather` 流程，不走管道），以及 AI 腳本的儲存、查找、同名、執行結果、取消和取截圖。只用 Node 內建模組，跑十秒左右，失敗時結束代碼不為 0。
 - `test.mjs`：用臨時編譯的假 BetterGI 走完整協定，不碰真程式和遊戲。要 PowerShell 和具名管道，所以只能在 Windows 上跑。
 
 BetterGI 這邊由分支裡 `ServiceTests/Control/` 和 `GameTaskTests/ActionTests/` 的測試涵蓋。
 
 已實機驗證：一般權限連接真 BetterGI 的控制口，查狀態、閒置時取消、結束、啟動調度組；陸服 `observe`、`observe_sequence` 和全部操控角色的工具。
 
-未經實機驗證：0.8.1、0.9.0 的改動、用 `run_script` 跑 JS 腳本、國際服（初步試過看畫面、調時間和點擊攔截，傳送只試過日文介面，其餘沒試）、取消正在執行的設定組、對官方版提權停止、原神視窗截圖。
+未經實機驗證：0.8.1、0.9.0、0.10.0 的改動（AI 腳本整套）、用 `run_script` 帶參數跑 JS 腳本、國際服（初步試過看畫面、調時間和點擊攔截，傳送只試過日文介面，其餘沒試）、取消正在執行的設定組、對官方版提權停止、原神視窗截圖。
