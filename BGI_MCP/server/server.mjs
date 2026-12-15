@@ -341,7 +341,7 @@ async function handle({ method, params = {} }, signal) {
         protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
         capabilities: { tools: {} },
         serverInfo: { name: "bettergi", version: "0.9.0" },
-        instructions: "要材料、打怪、做任务时，先用 find_scripts 查 BetterGI 里有没有现成脚本：要材料用 gather，其余用 run_script。没有现成脚本，再用 observe 看画面、用动作工具自己做。脚本运行中停在解谜、剧情处时，用 pause_script 接手，做完用 resume_script 交回。结果里的 warnings 来自自动识别，可能认错，以你看到的画面为准。止损：同一处地形、滑翔、攀爬失败 2 次就停手，请用户接管，不要反复试；会掉血或涨严寒时，先用 open 打开 map 让游戏暂停，再想下一步；找不到目标时换个站位再看，角色和宠物会挡住画面。语言：用用户的语言回答。BetterGI 里的路线、脚本、材料、地名、秘境名都是简体中文，用户用其他语言说时，先换成游戏的简体中文官方名称再查；换了名称仍查不到，把用过的中文名告诉用户核对。",
+        instructions: "要材料、打怪、做任务时，先用 find_scripts 查 BetterGI 里有没有现成脚本：要材料用 gather，其余用 run_script。没有现成脚本，再用 observe 看画面、用动作工具自己做。脚本运行中停在解谜、剧情处时，用 pause_script 接手，做完用 resume_script 交回。结果里的 warnings 来自自动识别，可能认错，以你看到的画面为准。止损：同一处地形、滑翔、攀爬失败 2 次就停手，请用户接管，不要反复试；限时的竞速、驾驶、追逐挑战要边走边转向，动作工具一次只做一件事、跟不上，失败 2 次同样停手，不要退出重进再试；交给用户前，尽量停在不计时、不掉血的状态，说清停在哪个界面；会掉血或涨严寒时，先用 open 打开 map 让游戏暂停，再想下一步；找不到目标时换个站位再看，角色和宠物会挡住画面。语言：用用户的语言回答。BetterGI 里的路线、脚本、材料、地名、秘境名都是简体中文，用户用其他语言说时，先换成游戏的简体中文官方名称再查；换了名称仍查不到，把用过的中文名告诉用户核对。",
       };
     case "ping": return {};
     case "tools/list":

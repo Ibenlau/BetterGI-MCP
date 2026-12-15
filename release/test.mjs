@@ -252,6 +252,7 @@ try {
     const bad = cli({ ...f.opts, version: '0.68.0-mcp' });
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /版本号.*0\.68\.0\+mcp\.20261213/);
+    assert.equal(cli({ ...f.opts, version: '0.68.0+mcp.20261213.10' }).status, 1);
     const { out, ...rest } = f.opts;
     void out;
     assert.match(cli(rest).stderr, /缺参数 --out/);

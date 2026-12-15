@@ -241,8 +241,8 @@ export function pack(opts, log = console.log, testing = {}) {
   const out = path.resolve(opts.out);
   const partial = out + '.partial';
   const zipPath = out + '.zip';
-  need(/^\d+\.\d+\.\d+\+mcp\.\d{8}$/.test(opts.version),
-    `版本号“${opts.version}”不对，要写成“官方版本+mcp.8 位日期”，如 0.68.0+mcp.20261213`);
+  need(/^\d+\.\d+\.\d+\+mcp\.\d{8}(\.[2-9])?$/.test(opts.version),
+    `版本号“${opts.version}”不对，要写成“官方版本+mcp.8 位日期”，如 0.68.0+mcp.20261213；同一天再发一版时加 .2`);
   need(/^https:\/\/\S+$/.test(opts['source-url']), `源码地址“${opts['source-url']}”要是 https:// 开头的网址`);
   for (const [k, d] of Object.entries(dirs)) {
     if (need(fs.existsSync(d) && fs.statSync(d).isDirectory(), `${names[k]}不存在或不是文件夹：${d}`)) {

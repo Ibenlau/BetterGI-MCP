@@ -7,6 +7,8 @@ import { basename, dirname, join, sep } from "node:path";
 const POLL_MS = 500;
 /** 一批最多连跑几条。太多的话，采够了也停不下来，中途取消时没数的也多 */
 const MAX_BATCH = 5;
+/** 平均每条不到这么久就失败，说明没有出发：光传送就要 6 秒以上 */
+const REFUSED_MS = 5000;
 const DEFAULT_REFRESH = "46小时";
 const REFRESH = Object.fromEntries(Object.entries({
   "12小时": "「冷鲜肉」 发光髓 蝴蝶翅膀 晶蝶 晶核 鳗肉 螃蟹 禽肉 青蛙 鳅鳅宝玉 神秘的肉 兽肉 蜥蜴尾巴 鱼肉",
@@ -22,6 +24,8 @@ const NEEDS = {
   nahida_collect: "纳西妲", hydro_collect: "水元素角色", electro_collect: "雷元素角色", anemo_collect: "风元素角色", pyro_collect: "火元素角色",
   mining: "能挖矿的角色", linnea_mining: "莉奈娅", fight: "能战斗的队伍",
 };
+/** 队伍里没有就一步也不走的几种，BetterGI 开跑前会检查。其余几种缺了也照样走 */
+const CHECKED_NEEDS = ["nahida_collect", "hydro_collect", "electro_collect", "anemo_collect", "pyro_collect"].map((x) => NEEDS[x]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
@@ -206,8 +210,8 @@ export function createScripts(root, { ask, gameProcess }) {
     for (let attempt = 0; ; attempt++) {
       const r = await run(current, "inventory.count", { names: [name] });
       if (r.cancelled || r.problem) return r;
-      const [item] = r.items;
-      if (item.count !== null || item.status === "unknown_item" || attempt) return { count: item.count, status: item.status, account: r.account ?? "unknown" };
+      const [item] = r.items, n = item.count ?? null; // BetterGI 不发空值，数不清时没有 count
+      if (n !== null || item.status === "unknown_item" || attempt) return { count: n, status: item.status, account: r.account ?? "unknown" };
     }
   }
 
@@ -229,13 +233,17 @@ export function createScripts(root, { ask, gameProcess }) {
     const zone = await offset();
     const ranRoutes = () => current.ran.flatMap((x) => x.routes);
     let empty = 0;
+    const refused = []; // 试过、队伍满足不了的角色要求
+    const checkedNeeds = (route) => route.needs.filter((x) => CHECKED_NEEDS.includes(x));
+    const isRefused = (route) => refused.some((needs) => needs.every((x) => route.needs.includes(x)));
     for (const [folder, routes] of groups) {
-      let left = routes.filter((r) => refreshTime(r.path, before.account, zone, material) <= Date.now());
+      let left = routes.filter((r) => refreshTime(r.path, before.account, zone, material) <= Date.now() && !isRefused(r));
       while (left.length) {
         const succeeded = ranRoutes().filter((x) => x.status === "succeeded").length;
         const average = succeeded ? current.gained / succeeded : null;
         const batch = pickBatch(left, amount - current.gained, average);
         current.current = (batch.length > 1 ? `连跑 ${batch.length} 条：` : "") + batch.map((x) => basename(x.path)).join("、");
+        const startedAt = Date.now();
         const r = await run(current, "project.run", { routes: batch.map((x) => x.path), ...(party && { party }) });
         const done = batch.map((route, i) => ({ route, status: r.results?.[i]?.status ?? "not_run" })).filter((x) => x.status !== "not_run");
         // 取消时，最后轮到的那条是被打断的，不是自己失败的
@@ -248,6 +256,15 @@ export function createScripts(root, { ask, gameProcess }) {
         if (stopped(r)) {
           if (done.length) note("最后这一批路线采到的还没数，不在 gained 里，要知道实际数量请用 count_items");
           return;
+        }
+
+        // 一条都没出发，又都要特定角色：多半是队伍里没有，同样要求的不再试，也不必数背包
+        if (done.length && Date.now() - startedAt < REFUSED_MS * done.length && done.every((x) => x.status === "failed" && checkedNeeds(x.route).length)) {
+          entry.gained = 0;
+          refused.push(...done.map((x) => checkedNeeds(x.route)));
+          left = left.filter((x) => !isRefused(x));
+          note(`队伍里可能没有${[...new Set(refused.flat())].join("、")}，需要的路线都跳过了。要用它们，请用户换好队伍，或用 party 指定队伍`);
+          continue;
         }
 
         current.current = "数背包";

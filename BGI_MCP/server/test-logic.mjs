@@ -63,7 +63,7 @@ assert.equal(refreshAt("每3天0点", at("2026-01-01T07:30:00+08:00"), 480), at(
 
 // --- 采集调度 ---
 // 假 BetterGI：每次运行在下一次查状态时结束（hold 时一直跑，直到取消）。bag 是背包，yields 是每条路线实际采到的
-function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null }) {
+function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, unreadable = [] }) {
   const game = { bag: { ...bag }, batches: [], ran: [], counts: 0, run: null, hold };
   const begin = (kind, result) => { assert.ok(!game.run?.running, "上一次还没结束"); game.run = { id: (game.run?.id ?? 0) + 1, kind, running: true, cancelled: false, result }; return { id: game.run.id }; };
   const finish = (extra) => { const { result, ...run } = game.run; game.run = { ...run, ...result(), ...extra, running: false }; };
@@ -75,7 +75,7 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null }
         return { taskRunning: !!game.run?.running, run: game.run && (({ result, ...run }) => run)(game.run), subscription: game.subscription };
       case "routes.subscribe": return (game.subscription = { id: 1, running: true, progress: "拉取对象 5/10", polls: 0 });
       case "inventory.count":
-        return begin("inventory", () => { game.counts++; return { account: "AAA", items: data.names.map((name) => name in game.bag ? { name, count: game.bag[name], status: "counted" } : { name, count: null, status: "not_found" }) }; });
+        return begin("inventory", () => { game.counts++; return { account: "AAA", items: data.names.map((name) => unreadable.includes(game.counts) ? { name, status: "unreadable" } : name in game.bag ? { name, count: game.bag[name], status: "counted" } : { name, status: "not_found" }) }; });
       case "project.run":
         return begin("pathing", () => {
           game.batches.push(data.routes.length);
@@ -105,7 +105,7 @@ function setup(routes, options) {
   const install = (path) => {
     const f = join(root, "User", "AutoPathing", path);
     mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, JSON.stringify({ info: {}, positions: [] }));
+    writeFileSync(f, JSON.stringify({ info: {}, positions: (options.actions?.[path] ?? []).map((action) => ({ action })) }));
   };
   routes.forEach(install);
   const game = fakeBgi(options);
@@ -139,11 +139,28 @@ try {
   assert.deepEqual(got.ran.map((x) => [x.routes.map((y) => y.status), x.gained]), [[["succeeded", "failed", "succeeded"], 9], [["succeeded"], 4]]);
   assert.ok(!t.recorded().includes(R[1]), "失败的不能记成已采");
 
+  // 队伍里缺角色：BetterGI 马上拒绝，同样要求的不再试，换别的路线接着采
+  const F = [5, 4, 3, 2, 1].map((c) => join("食材与炼金", "蘑菇", "甲", `${c}-蘑菇-${c}个.json`)); // 要纳西妲
+  const G = join("食材与炼金", "蘑菇", "乙", "1-蘑菇-1个.json"), H = join("食材与炼金", "蘑菇", "丙", "2-蘑菇-2个.json"); // 乙还要火元素，丙只要水元素
+  t = setup([...F, G, H], {
+    bag: { 蘑菇: 0 }, yields: { [H]: { 蘑菇: 2 } }, fail: [...F, G],
+    actions: { ...Object.fromEntries(F.map((f) => [f, ["nahida_collect"]])), [G]: ["nahida_collect", "pyro_collect"], [H]: ["hydro_collect"] },
+  });
+  got = await gather(t.scripts, { material: "蘑菇", amount: 5 });
+  assert.deepEqual([got.state, got.gained, t.game.ran], ["incomplete", 2, [F[0], H]], "要纳西妲的只试一次");
+  assert.match(got.notes.join(), /可能没有纳西妲/);
+
   // 没标数量：先跑一条，按实际采到的估后面要几条
   const M = [1, 2, 3, 4].map((i) => join("食材与炼金", "松茸", "甲", `松茸${i}.json`));
   t = setup(M, { bag: { 松茸: 0 }, yields: Object.fromEntries(M.map((f) => [f, { 松茸: 4 }])) });
   got = await gather(t.scripts, { material: "松茸", amount: 11 });
   assert.deepEqual([got.state, got.gained, t.game.batches, t.game.counts], ["done", 12, [1, 2], 3]);
+
+  // 跑完第一次数不清（BetterGI 不发空值，count 是缺的）：再数一次，不能算成 NaN 去跑空的一批
+  const P = ["1", "2"].map((c) => join("食材与炼金", "薄荷", "甲", `A0${c}-薄荷.json`));
+  t = setup(P, { bag: { 薄荷: 79 }, yields: { [P[0]]: { 薄荷: 12 } }, unreadable: [2] });
+  got = await gather(t.scripts, { material: "薄荷", amount: 2 });
+  assert.deepEqual([got.state, got.gained, t.game.batches, t.game.counts], ["done", 12, [1], 3]);
 
   // 一批中途取消：跑完的记成已采，被打断和没轮到的不记
   const K = [9, 8, 7].map((c) => join("食材与炼金", "竹笋", "甲", `${c}-竹笋-${c}个.json`));

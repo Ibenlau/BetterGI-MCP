@@ -16,7 +16,7 @@
 | `--node-license` | Node.js 的许可证原文 | <https://raw.githubusercontent.com/nodejs/node/v26.15.0/LICENSE> |
 | `--bgi-license` | BetterGI 的 GPL-3.0 许可证原文 | BetterGI 源码根目录的 `LICENSE` |
 | `--source-url` | 增强版完整源码的网址 | 公开后的 BetterGI 分支仓库地址，`https://` 开头 |
-| `--version` | 版本号 | “官方版本+mcp.8 位日期”，如 `0.68.0+mcp.20261213` |
+| `--version` | 版本号 | “官方版本+mcp.8 位日期”，如 `0.68.0+mcp.20261213`；同一天再发一版时末尾加 `.2` |
 | `--out` | 输出目录 | 必须还不存在，建议放在 `release/out/` 下（已被 git 忽略） |
 | `--zip` | 可选，另外打成 `输出目录.zip` | |
 
