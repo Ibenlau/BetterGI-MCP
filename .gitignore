@@ -1,3 +1,5 @@
+# 多账号切换的账号库（加密的登录状态）和请求队列
+/BGI_MCP/accounts/data/
 # 本机配置和备份。MCP 配置的写法见 .mcp.example.json
 /.mcp.json
 

@@ -5,7 +5,8 @@ import { spawn, execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { controlPipe, controlRequest } from "./control.mjs";
+import { attachGame } from "./attach.mjs";
+import { ControlError, controlPipe, controlRequest } from "./control.mjs";
 import { createScripts } from "./scripts.mjs";
 
 const WIN_PS1 = join(dirname(fileURLToPath(import.meta.url)), "win.ps1");
@@ -369,11 +370,17 @@ export function createBgi(root, { lab = false } = {}) {
       }
       return await controlRequest(pipe, operation, data, timeout, signal);
     } catch (e) {
-      if (e.code === "unavailable") throw new Error("连不上 BetterGI：它没有运行，或者是不带 MCP 控制口的官方版");
-      if (e.code === "unknown_operation") throw new Error("这份 BetterGI 版本太旧，不支持这个操作");
+      if (e.code === "unavailable") throw new ControlError(e.code, "连不上 BetterGI：它没有运行，或者是不带 MCP 控制口的官方版");
+      if (e.code === "unknown_operation") throw new ControlError(e.code, "这份 BetterGI 版本太旧，不支持这个操作");
       throw e;
     }
   }
+
+  /** 切号后游戏是新开的，让 BetterGI 重新连上。结果见 attach.mjs。 */
+  const attach = () => attachGame(ask);
+
+  /** 游戏现在是否在最前面。不算模型看过画面，所以不动 lastFrameId。 */
+  const inFront = async () => (await ask("frame", { grid: false, maxWidth: 320 }, 10000)).foreground;
 
   /** 整理一帧画面，读不出的状态保持 null。past 为 true 表示是以前拍的，不算模型看过的最新一帧。 */
   function describe(r, { region, frames = 1, past = false } = {}) {
@@ -419,5 +426,5 @@ export function createBgi(root, { lab = false } = {}) {
 
   const scripts = createScripts(root, { ask, gameProcess: async () => (await processes()).game[0]?.name });
 
-  return { scripts, status: () => status(), observe, act, release, listGroups, getGroup, log, startGroup, pauseScript, resumeScript, scriptStatus, snap, cancelTask, stop, screenshot };
+  return { scripts, status: () => status(), attach, inFront, observe, act, release, listGroups, getGroup, log, startGroup, pauseScript, resumeScript, scriptStatus, snap, cancelTask, stop, screenshot };
 }

@@ -4,6 +4,7 @@
 // --lab 仅供开发：连接并启动处于隔离模式的 BetterGI。
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { ACCOUNT_TOOLS, aiSwitchOn } from "./account-tools.mjs";
 import { createBgi, findRoot } from "./bgi.mjs";
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -147,7 +148,7 @@ const TOOLS = [
   ...SCRIPT_TOOLS,
   {
     name: "observe",
-    description: `看一眼原神当前画面，返回图像和状态。坐标一律用 0–1000：左上角 (0,0)，右下角 (1000,1000)。图上叠有网格，黄色数字是横坐标 x，青色数字是纵坐标 y；放大局部时网格仍标整图坐标，读到多少就用多少。${STATE}`,
+    description: `看一眼原神当前画面，返回图像和状态。游戏开着但 BetterGI 还没连上时会先自动连上。坐标一律用 0–1000：左上角 (0,0)，右下角 (1000,1000)。图上叠有网格，黄色数字是横坐标 x，青色数字是纵坐标 y；放大局部时网格仍标整图坐标，读到多少就用多少。${STATE}`,
     annotations: READ,
     props: {
       grid: { type: "boolean", description: "是否叠坐标网格，默认 true。要看被网格挡住的细节时设为 false" },
@@ -176,7 +177,7 @@ const TOOLS = [
   }),
   hand("look_at", "转动镜头，让画面上的某一点来到正中。要走向某个东西时先用它，再用 move 向前。会看着画面校正：centered 为 true 表示已对准；为 false 或 null 时看新画面，按新位置再用一次。对准后目标常被角色挡住，属于正常。", { x: COORDINATE("横"), y: COORDINATE("纵") }, ["x", "y"]),
   hand("look_around", "原地转一圈，每 60 度给一张图，共 6 张，最后回到原来的方向。到了新地方先用它找宝箱、机关、神瞳。每张图附有当时的 yawDeg：看中哪张，就先用 look 转到那个方位，再用 look_at。约需 10 秒，附近有敌人时不要用。没找到目标时，换个站位再看一圈：角色自己和跟随的宠物会挡住画面中间，目标可能就在它们后面。"),
-  hand("move", "按相对镜头的方向移动一段时间后停下。走路约每秒 2–4 米，冲刺更快但耗体力。遇到新的交互提示或界面变化会提前停下，原因在 stopReason；停下后 prompt 是当前的提示，为 null 表示滑过了头、没能退回。靠近悬崖、水边时用短时间。要走近某个东西，先用 look_at 把它转到正中，再 forward，不要前后左右小步挪着找。同一处地形（爬墙、过断桥、过水、滑翔）失败 2 次就停手，把情况告诉用户、请用户接管，不要再试。", {
+  hand("move", "按相对镜头的方向移动一段时间后停下。走路约每秒 2–4 米，冲刺更快但耗体力。遇到新的交互提示或界面变化会提前停下，原因在 stopReason；停下后 prompt 是当前的提示，为 null 表示滑过了头、没能退回。靠近悬崖、水边时用短时间。要走近某个东西，先用 look_at 把它转到正中，再 forward，不要前后左右小步挪着找。同一处地形（爬墙、过断桥、过水、滑翔）失败 2 次就停手，把情况告诉用户、请用户接管，不要再试。活动里俯视地图的界面，move 用来平移地图。", {
     direction: { type: "string", enum: ["forward", "back", "left", "right", "forward_left", "forward_right", "back_left", "back_right"], description: "相对镜头的方向" },
     seconds: { type: "number", minimum: 0.1, maximum: 5, description: "时长，默认 1 秒" },
     sprint: { type: "boolean", description: "是否冲刺，默认 false" },
@@ -213,7 +214,7 @@ const TOOLS = [
     x: COORDINATE("目标的横"), y: COORDINATE("目标的纵"),
     seconds: { type: "number", minimum: 0.2, maximum: 5, description: "蓄力秒数，默认 1.8；满蓄力才带元素" },
   }),
-  hand("click_ui", "点击界面上的一点，只用于地图、菜单、对话等界面，操控角色时点击会变成攻击。涉及抽卡、充值、消耗材料、删除等会拒绝，要请用户自己点。", { x: COORDINATE("横"), y: COORDINATE("纵") }, ["x", "y"]),
+  hand("click_ui", "点击界面上的一点，只用于地图、菜单、对话等界面，操控角色时点击会变成攻击。涉及抽卡、充值、消耗材料、删除等会拒绝，要请用户自己点。返回的 changed 为 false 说明点击多半没起作用。点了以后镜头或界面会移动的（例如活动里的角色头像），先看新画面再点下一处。活动里的实时战斗界面有暂停按钮时，暂停中多半也能下命令，可以先暂停、看清再点。", { x: COORDINATE("横"), y: COORDINATE("纵") }, ["x", "y"]),
   hand("scroll", "滚动鼠标滚轮。在界面里用来翻背包、任务等列表，或缩放大地图，x、y 要落在想滚动的列表上。在大世界里用来在并列的几个交互提示之间切换（例如合成台和任务痕迹挨在一起），这时 x、y 不起作用，填 500 即可；prompt、promptAfter 是切换前后选中的提示，选对了再用 interact。返回的 changed 为 false 多半是已经到头，或位置不在列表上；滚动后条目的位置会变，要按新画面重新读坐标。", {
     x: COORDINATE("横"), y: COORDINATE("纵"),
     direction: { type: "string", enum: ["up", "down"], description: "down 看后面的内容、选下一个交互提示，up 相反" },
@@ -322,6 +323,8 @@ TOOLS.splice(TOOLS.findIndex((t) => t.name === "release_all"), 0, hand("act_sequ
   "按顺序连着做几个动作，中间不看画面，最后只给一张新画面。只用于等不及看一步走一步的时候，例如追会逃跑的目标、限时机关、切换角色后马上放技能；平时仍然一次做一个动作。各步的参数与同名工具相同，wait 是等一会儿：放技能、切换角色后要留出动画时间（约 0.5–1.5 秒），否则后面的动作会被吞掉。有一步没做成就停下，只是警告不会停：steps 是每步的结果，skipped 是没做的步数。move 因出现交互提示停下时，下一步是 interact 才会继续。look_at 的坐标只在镜头和人物还没动时可靠，应放在第一步。整串最长 40 秒。要更长、要按时刻安排或在后台按住移动键的，用 save_script 写 AI 脚本。",
   { steps: { type: "array", items: stepSchema(), minItems: 1, maxItems: 12, description: "要做的动作，1–12 步。例：[{\"action\":\"switch_character\",\"slot\":2},{\"action\":\"cast\",\"skill\":\"skill\"},{\"action\":\"wait\",\"seconds\":1},{\"action\":\"attack\"}]" } },
   ["steps"], ({ steps }) => ({ kind: "sequence", steps: Array.isArray(steps) ? steps.map((x) => { const { action, ...a } = x ?? {}; return { ...a, kind: action }; }) : undefined })));
+const ACCOUNTS_ON = aiSwitchOn();
+if (ACCOUNTS_ON) TOOLS.push(...ACCOUNT_TOOLS);
 
 /**
  * 参数只在入口检查一次。动作和截图的参数由 BetterGI 的控制口检查，这里只去掉不认识的；其余工具在这里检查。
@@ -352,7 +355,7 @@ function prepare(tool, given) {
 
 let queue = Promise.resolve(); // 启动和停止不能并发
 async function callTool(tool, args, signal) {
-  const work = async () => tool.run(getBgi(), args, signal);
+  const work = async () => tool.run(tool.noBgi ? getBgi : getBgi(), args, signal);
   try {
     if (!tool.exclusive) return await work();
     const mine = queue.then(work);
@@ -372,7 +375,9 @@ async function handle({ method, params = {} }, signal) {
         protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0],
         capabilities: { tools: {} },
         serverInfo: { name: "bettergi", version: "0.10.0" },
-        instructions: "要材料、打怪、做任务时，先用 find_scripts 查 BetterGI 里有没有现成脚本：要材料用 gather，其余用 run_script。没有现成脚本，再用 observe 看画面、用动作工具自己做。脚本运行中停在解谜、剧情处时，用 pause_script 接手，做完用 resume_script 交回。结果里的 warnings 来自自动识别，可能认错，以你看到的画面为准。止损：同一处地形、滑翔、攀爬失败 2 次就停手，请用户接管，不要反复试；限时的竞速、驾驶、追逐挑战要边走边转向，动作工具一次只做一件事、跟不上，失败 2 次同样停手，不要退出重进再试，这类段落改写 AI 脚本（见后）；交给用户前，尽量停在不计时、不掉血的状态，说清停在哪个界面；会掉血或涨严寒时，先用 open 打开 map 让游戏暂停，再想下一步；找不到目标时换个站位再看，角色和宠物会挡住画面。语言：用用户的语言回答。BetterGI 里的路线、脚本、材料、地名、秘境名都是简体中文，用户用其他语言说时，先换成游戏的简体中文官方名称再查；换了名称仍查不到，把用过的中文名告诉用户核对。AI 脚本：没有现成脚本，又遇到限时的竞速、驾驶、追逐、要边走边转向，或同一段要反复做，或动作工具一步一看跟不上时，先 find_scripts 查有没有现成的（含以前存的 AI 脚本），没有再写。流程：save_script 存 → run_script 跑（name 写 ai:名称）→ script_status 看每步结果和截图 → 改好同名再存。用 at 按时刻安排，用 hold 在后台按住移动键，在转弯、终点等关键处放 snap。同一个脚本改了 3 次还跑不通就停手，请用户接管，不要退出挑战重进来刷次数。做成过的段落也可以存成 AI 脚本，以后直接跑。",
+        instructions: "要材料、打怪、做任务时，先用 find_scripts 查 BetterGI 里有没有现成脚本：要材料用 gather，其余用 run_script。没有现成脚本，再用 observe 看画面、用动作工具自己做。脚本运行中停在解谜、剧情处时，用 pause_script 接手，做完用 resume_script 交回。结果里的 warnings 来自自动识别，可能认错，以你看到的画面为准。止损：同一处地形、滑翔、攀爬失败 2 次就停手，请用户接管，不要反复试；限时的竞速、驾驶、追逐挑战要边走边转向，动作工具一次只做一件事、跟不上，失败 2 次同样停手，不要退出重进再试，这类段落改写 AI 脚本（见后）；交给用户前，尽量停在不计时、不掉血的状态，说清停在哪个界面；会掉血或涨严寒时，先用 open 打开 map 让游戏暂停，再想下一步；找不到目标时换个站位再看，角色和宠物会挡住画面。语言：用用户的语言回答。BetterGI 里的路线、脚本、材料、地名、秘境名都是简体中文，用户用其他语言说时，先换成游戏的简体中文官方名称再查；换了名称仍查不到，把用过的中文名告诉用户核对。AI 脚本：没有现成脚本，又遇到限时的竞速、驾驶、追逐、要边走边转向，或同一段要反复做，或动作工具一步一看跟不上时，先 find_scripts 查有没有现成的（含以前存的 AI 脚本），没有再写。流程：save_script 存 → run_script 跑（name 写 ai:名称）→ script_status 看每步结果和截图 → 改好同名再存。用 at 按时刻安排，用 hold 在后台按住移动键，在转弯、终点等关键处放 snap。同一个脚本改了 3 次还跑不通就停手，请用户接管，不要退出挑战重进来刷次数。做成过的段落也可以存成 AI 脚本，以后直接跑。"
+          + (ACCOUNTS_ON ? "切换游戏账号用 account_ 开头的工具，只在用户要求时用；关用户开着的游戏前先问用户。"
+            : "AI 切换游戏账号默认没开启：用户要换号时，请他双击“切换账号.cmd”（Switch-Account.cmd），或双击接入工具选 7 再选 1 开启，然后重启 AI 客户端。"),
       };
     case "ping": return {};
     case "tools/list":

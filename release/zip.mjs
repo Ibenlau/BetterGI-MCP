@@ -43,7 +43,7 @@ function unicodePathExtra(nameBuf) {
   return extra;
 }
 
-// 把 srcDir 整个打进 zipPath，压缩包里的顶层文件夹叫 topName。
+// 把 srcDir 整个打进 zipPath，压缩包里的顶层文件夹叫 topName，给空字符串就不套文件夹。
 // 先写到 zipPath.partial，写完再改名，中途出错不会留下看似完整的包。
 export function zipDirectory(srcDir, zipPath, topName) {
   const entries = [];
@@ -51,13 +51,13 @@ export function zipDirectory(srcDir, zipPath, topName) {
     const items = fs.readdirSync(dir, { withFileTypes: true })
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const it of items) {
-      const r = rel + '/' + it.name;
+      const r = rel ? rel + '/' + it.name : it.name;
       const full = path.join(dir, it.name);
       if (it.isDirectory()) { entries.push({ name: r + '/', full, dir: true }); walk(full, r); }
       else if (it.isFile()) entries.push({ name: r, full, dir: false });
     }
   })(srcDir, topName);
-  entries.unshift({ name: topName + '/', full: srcDir, dir: true });
+  if (topName) entries.unshift({ name: topName + '/', full: srcDir, dir: true });
   if (entries.length > 0xffff) {
     throw new Error(`文件太多（${entries.length} 个），这个脚本不支持 ZIP64，请改用其他工具压缩`);
   }

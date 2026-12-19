@@ -10,6 +10,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pack } from './pack.mjs';
+import { makeUpgrade } from './upgrade.mjs';
 
 const PACK = fileURLToPath(new URL('./pack.mjs', import.meta.url));
 const VERSION = '0.68.0+mcp.20261213';
@@ -48,6 +49,15 @@ function fixture(name) {
   put(path.join(repo, 'BGI_MCP', 'server', 'test.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'server', 'test-logic.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'setup', 'setup.mjs'), '// setup');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'service.mjs'), '// accounts');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'uac-free.ps1'), '# ps');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'test.mjs'), '// test');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'test-panel.ps1'), '# test');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'panel.ps1'), '# panel');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'panel-lang.json'), '{}');
+  for (const x of ['panel.xaml', 'panel-card.xaml', 'panel.ico']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '<x/>');
+  for (const c of ['切换账号.cmd', 'Switch-Account.cmd']) put(path.join(repo, 'BGI_MCP', 'accounts', c), '@echo off\r\n');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'data', 'accounts.json'), '{}');
   put(path.join(repo, 'BGI_MCP', 'setup', '.gitattributes'), '*.cmd text eol=crlf\n');
   put(path.join(repo, 'BGI_MCP', 'setup', 'lang-en.mjs'), 'export default {};');
   put(path.join(repo, 'BGI_MCP', 'setup', 'lang-zh-Hant.mjs'), 'export default {};');
@@ -134,13 +144,14 @@ try {
     const has = (rel) => fs.existsSync(path.join(out, ...rel.split('/')));
     for (const rel of ['BetterGI.exe', 'wpfgfx_cor3.dll', 'Assets/Config/示例.json', 'User/AutoFight/战斗.txt',
       'Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html', '接入AI客户端.cmd', 'Connect-AI-Client.cmd',
-      ...GUIDES, 'BGI_MCP/node/node.exe', 'BGI_MCP/server/server.mjs', 'BGI_MCP/server/win.ps1', 'BGI_MCP/setup/setup.mjs',
-      'BGI_MCP/setup/lang-en.mjs', 'BGI_MCP/setup/lang-zh-Hant.mjs',
+      '切换账号.cmd', 'Switch-Account.cmd', 'BGI_MCP/accounts/panel.ps1', 'BGI_MCP/accounts/panel-lang.json', 'BGI_MCP/accounts/panel.xaml', 'BGI_MCP/accounts/panel-card.xaml', 'BGI_MCP/accounts/panel.ico', ...GUIDES, 'BGI_MCP/node/node.exe', 'BGI_MCP/server/server.mjs', 'BGI_MCP/server/win.ps1', 'BGI_MCP/setup/setup.mjs',
+      'BGI_MCP/setup/lang-en.mjs', 'BGI_MCP/setup/lang-zh-Hant.mjs', 'BGI_MCP/accounts/service.mjs', 'BGI_MCP/accounts/uac-free.ps1',
       'LICENSES/BetterGI-GPL-3.0.txt', 'LICENSES/Node.js-LICENSE.txt', 'LICENSES/源码地址.txt', 'SHA256SUMS.txt']) {
       assert.ok(has(rel), `缺 ${rel}`);
     }
     for (const rel of ['BetterGI.update.exe', 'BetterGI.pdb', 'avcodec-ffmpeg-61.dll', 'x.lib', 'User/config.json',
       'BGI_MCP/server/test.mjs', 'BGI_MCP/server/test-logic.mjs', 'BGI_MCP/setup/.gitattributes',
+      'BGI_MCP/accounts/test.mjs', 'BGI_MCP/accounts/test-panel.ps1', 'BGI_MCP/accounts/切换账号.cmd', 'BGI_MCP/accounts/data/accounts.json',
       'BGI_MCP/setup/接入AI客户端.cmd', 'BGI_MCP/setup/Connect-AI-Client.cmd']) {
       assert.ok(!has(rel), `不该有 ${rel}`);
     }
@@ -256,6 +267,28 @@ try {
     const { out, ...rest } = f.opts;
     void out;
     assert.match(cli(rest).stderr, /缺参数 --out/);
+  });
+
+  test('升级包：只装变了的文件，不套文件夹；会盖掉用户文件就停', () => {
+    const base = path.join(root, 'upgrade');
+    const sums = (dir, files) => {
+      for (const [rel, text] of Object.entries(files)) put(path.join(dir, ...rel.split('/')), text);
+      put(path.join(dir, 'SHA256SUMS.txt'), Object.entries(files).map(([rel, text]) => `${crypto.createHash('sha256').update(text).digest('hex')}  ${rel}\n`).join(''));
+      return path.join(dir, 'SHA256SUMS.txt');
+    };
+    const same = { 'Assets/大图.bin': '不变', 'User/AutoFight/战斗.txt': '用户可能改过' };
+    const v1 = sums(path.join(base, 'v1'), { ...same, 'BetterGI.exe': '1', 'User/I18n/en.json': '1', '旧.txt': 'x' });
+    const v2 = sums(path.join(base, 'v2'), { ...same, 'BetterGI.exe': '2', 'User/I18n/en.json': '3' });
+    const newDir = path.join(base, 'v3');
+    sums(newDir, { ...same, 'BetterGI.exe': '3', 'User/I18n/en.json': '3', '切换账号.cmd': '新' });
+    const out = path.join(base, 'up.zip');
+    const r = makeUpgrade({ newDir, olds: [v1, v2], out }, () => {});
+    assert.deepEqual(r.left, ['旧.txt']);
+    const files = [...readZip(out).keys()].filter((k) => !k.endsWith('/')).sort();
+    assert.deepEqual(files, ['BetterGI.exe', 'SHA256SUMS.txt', 'User/I18n/en.json', '切换账号.cmd'].sort());
+
+    sums(newDir, { ...same, 'BetterGI.exe': '3', 'User/AutoFight/战斗.txt': '新版改了' });
+    assert.throws(() => makeUpgrade({ newDir, olds: [v2], out: path.join(base, 'bad.zip') }, () => {}), /战斗\.txt/);
   });
 
   console.log(`\n全部通过：${passed} 项`);

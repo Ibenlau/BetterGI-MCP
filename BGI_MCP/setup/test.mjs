@@ -370,6 +370,33 @@ try {
   assert.deepEqual(JSON.parse(readFileSync(enCfg, "utf8")), { mcpServers: {} });
   ok("菜单：切换语言立即生效，日文认“はい”");
 
+  // --- 菜单 7：允许 AI 切换账号默认关；开启要确认，顺带问执行器；服务端按它决定有没有切号工具 ---
+  {
+    const { setLang } = await import("./i18n.mjs"), { accountsMenu } = await import("./accounts.mjs");
+    setLang("zh-Hans");
+    const pkg = join(tmp, "ai-switch"), file = join(pkg, "accounts", "data", "ai-switch.json");
+    cpSync(join(HERE, "..", "server"), join(pkg, "server"), { recursive: true });
+    const rpc = (id, method, params = {}) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
+    const serverSays = () => {
+      const r = spawnSync(process.execPath, [join(pkg, "server", "server.mjs"), "--bgi-root", pkg], { input: `${rpc(1, "initialize")}\n${rpc(2, "tools/list")}\n`, encoding: "utf8", timeout: 30000 });
+      const [a, b] = r.stdout.trim().split("\n").map((l) => JSON.parse(l).result);
+      return { hint: a.instructions, tools: b.tools.map((x) => x.name).filter((n) => n.startsWith("account_")) };
+    };
+    const calls = [], svc = { runnerStatus: async () => ({ enabled: calls.length > 0, ok: true }), uacFree: async () => ({ enabled: false }), runner: async (s) => { calls.push(s); return {}; } };
+    const go = async (...answers) => { const out = []; await accountsMenu({ ask: async (p) => { out.push(p); return answers.shift() ?? ""; }, log: (s) => out.push(s) }, { svc, file }); return out.join("\n"); };
+
+    assert.deepEqual(serverSays().tools, []);
+    assert.match(serverSays().hint, /切换账号\.cmd/);
+    assert.match(await go("1", ""), /允许 AI 切换账号：没启用[\s\S]*两种办法选一种用[\s\S]*取消/);
+    assert.ok(!existsSync(file), "没确认就不开");
+    assert.match(await go("1", "y", "y"), /已允许 AI 切换账号/);
+    assert.deepEqual(calls, ["on"]);
+    assert.deepEqual(serverSays().tools, ["account_status", "account_switch", "account_add"]);
+    assert.match(await go("1"), /允许 AI 切换账号：已启用[\s\S]*已关闭/);
+    assert.deepEqual(serverSays().tools, []);
+    ok("菜单 7：AI 切号默认关闭，确认后才开，再选一次关掉");
+  }
+
   console.log(`\n全部通过，共 ${passed} 组`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });

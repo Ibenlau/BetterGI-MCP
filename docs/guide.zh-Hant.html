@@ -173,6 +173,7 @@
     <li><a href="#start">三步驟開始用</a></li>
     <li><a href="#try">第一次可以對 AI 說什麼</a></li>
     <li><a href="#stop">怎麼讓它停下來</a></li>
+    <li><a href="#accounts">多帳號切換</a></li>
     <li><a href="#faq">常見問題</a></li>
     <li><a href="#honest">一定要告訴你的事</a></li>
     <li><a href="#license">授權條款</a></li>
@@ -193,6 +194,7 @@
   <li><strong>看畫面</strong>：截一張遊戲畫面，看你在哪裡、周圍有什麼。</li>
   <li><strong>用腳本</strong>：有現成的腳本就直接用。例如你要素材，它會挑你在 BetterGI 裡訂閱過的採集路線去跑，採夠了就停。</li>
   <li><strong>自己動手</strong>：沒有現成腳本時，它會自己轉鏡頭、走路、跳、按互動鍵、點遊戲裡的按鈕。</li>
+  <li><strong>切換帳號</strong>：你有好幾個原神帳號時，替你換到另一個帳號，不用重新登入。</li>
 </ul>
 <p>你用平常說話的方式告訴 AI 要做什麼就好，不用學指令。</p>
 
@@ -233,10 +235,11 @@
   <p>點兩下資料夾裡的 <strong>BetterGI.exe</strong>。跳出「您是否要允許此 App 變更您的裝置?」時按「是」，官方版也是這樣。</p>
   <div class="box warn">
     <span class="title">第一次打開，跳出藍色的「Windows 已保護您的電腦」？</span>
-    <p>因為這個程式沒有購買數位簽章，Windows 不認得它。確認壓縮檔是從<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我們的發布頁面</a>下載的，再按<strong>「其他資訊」</strong>，然後按<strong>「仍要執行」</strong>。</p>
+    <p>因為這個程式沒有購買數位簽章，Windows 不認得它。確認壓縮檔是從<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我們的發布頁面</a>或 <code>dl.monodock.org</code> 下載的，再按<strong>「其他資訊」</strong>，然後按<strong>「仍要執行」</strong>。</p>
     <p>從別的地方轉傳來的壓縮檔，不要這樣放行。</p>
   </div>
-  <p>打開原神後，在 BetterGI 首頁按<strong>「啟動」</strong>，讓它連上遊戲。沒連上的話，AI 看不到畫面。</p>
+  <p>再打開原神就好，<strong>不用回來按「啟動」</strong>：AI 看畫面、操控角色，或者切換帳號時，BetterGI 會自己連上遊戲。</p>
+  <p>你自己在 BetterGI 裡按過「停止」的話，它就不會自動連，要在首頁按一次<strong>「啟動」</strong>。不用 AI、只用 BetterGI 自己的功能時，也一樣要按「啟動」。</p>
 </div>
 
 <div class="step">
@@ -251,6 +254,7 @@
     <tr><td><kbd>4</kbd></td><td><strong>還原備份</strong>：把 AI 軟體的設定換回連接之前的樣子。</td></tr>
     <tr><td><kbd>5</kbd></td><td>結束。</td></tr>
     <tr><td><kbd>6</kbd></td><td>切換語言（Language）：簡中、繁中、英文、日文。</td></tr>
+    <tr><td><kbd>7</kbd></td><td><strong>多帳號切換</strong>（選用）：有好幾個原神帳號才用得到，見<a href="#accounts">第 6 節</a>。</td></tr>
   </table>
   <p>輸入 <kbd>1</kbd>，按 Enter。</p>
   <p>然後<strong>把 AI 軟體完全關閉，再重新打開</strong>。只關視窗不算：Claude Desktop 在螢幕右下角的系統匣裡還有圖示，在它上面按右鍵，選「結束」（英文介面是 Quit）。</p>
@@ -261,7 +265,7 @@
 <!-- ============================================================ -->
 <h2 id="try">4. 第一次可以對 AI 說什麼</h2>
 
-<p>開始前確認：BetterGI 開著並且已經連上遊戲，原神視窗在最前面。</p>
+<p>開始前確認：BetterGI 和原神都開著，原神視窗在最前面。</p>
 
 <div class="say"><q>BetterGI 現在有在執行嗎？在做什麼？</q>
   <span class="note">先試這句，確認 AI 有連上。</span></div>
@@ -313,7 +317,38 @@
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="faq">6. 常見問題</h2>
+<h2 id="accounts">6. 多帳號切換</h2>
+
+<p>有好幾個原神帳號的話，可以把每個帳號的登入存在這台電腦上，以後點一下，或者跟 AI 說一聲，就能換過去，<strong>不用重新登入</strong>。支援米哈遊版和 HoYoverse 版，不支援 Bilibili 服。</p>
+
+<h3>用小視窗切換（不需要 AI）</h3>
+<ol>
+  <li>點兩下資料夾裡的 <strong>Switch-Account.cmd</strong>。視窗左上角選 HoYoverse 或米哈遊，右上角換語言。</li>
+  <li>第一次打開時，如果有登入著、還沒存過的帳號，它會問你。按<strong>「存下來」</strong>就好。</li>
+  <li>要存別的帳號，按<strong>「加新帳號」</strong>，照視窗裡的提示在遊戲裡登入。進到大世界後，會自動存好。</li>
+  <li>以後按帳號旁邊的<strong>「切換」</strong>，它就會換好帳號並啟動遊戲。遊戲開著時，會先問你再關。</li>
+</ol>
+
+<h3>讓 AI 切換</h3>
+<p><strong>預設是關著的</strong>，要用再開：點兩下 Connect-AI-Client.cmd，輸入 <kbd>7</kbd>，再輸入 <kbd>1</kbd>，照提示輸入 <kbd>y</kbd>。AI 軟體是從 Microsoft Store 安裝的（例如 Claude Desktop），問你要不要啟用「帳號執行器」時，也輸入 <kbd>y</kbd>。做完後，把 AI 軟體完全關閉再打開。想關掉，再輸入一次 <kbd>7</kbd>、<kbd>1</kbd>。</p>
+<p>開好以後，就可以這樣說：</p>
+<div class="say"><q>我存了哪些帳號？現在登入的是哪個？</q></div>
+<div class="say"><q>切到「小號」，啟動遊戲。</q>
+  <span class="note">把「小號」換成你給帳號取的名字。遊戲開著時，AI 會先問你能不能關。</span></div>
+<div class="say"><q>加一個新帳號，叫「小號」。</q>
+  <span class="note">AI 會打開遊戲，由你自己登入。進到大世界後自動存好。不想加了，直接關掉遊戲。</span></div>
+<p>切換帳號會換掉遊戲自己記住的帳號清單。習慣用遊戲裡的帳號選擇框，或者用官方腳本庫裡靠它切換帳號的腳本，就不要和這裡的切換混著用，小視窗也一樣。</p>
+
+<h3>要注意的</h3>
+<ul>
+  <li><strong>同一時間只能開一個原神</strong>，米哈遊版和 HoYoverse 版也不能同時開。切換會關掉正開著的遊戲，正在過劇情或打副本的話，先打完再切。</li>
+  <li><strong>密碼和掃碼都由你自己在遊戲裡完成</strong>，小視窗和 AI 都不會問你密碼。登入記錄加密存在這台電腦上，換電腦或換 Windows 使用者就用不了。</li>
+  <li>關遊戲、開遊戲時會跳出 Windows 權限視窗，按「是」。不想每次都按，就在小視窗最下面按<strong>「不再跳出」</strong>，隨時可以停用。</li>
+  <li>米哈遊版切換過以後，遊戲自己的帳號選擇框裡只剩目前這個帳號。帳號沒有不見，用小視窗或 AI 換就好。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="faq">7. 常見問題</h2>
 <div class="faq">
 
 <h3>AI 說連不上 BetterGI</h3>
@@ -328,7 +363,8 @@
 <ul>
   <li>原神視窗是不是在最前面？點一下遊戲視窗再試。</li>
   <li>是不是按過 <kbd>F12</kbd>？去 BetterGI 首頁打開「允許 MCP 操控角色」。</li>
-  <li>BetterGI 首頁有沒有按「啟動」連上遊戲？</li>
+  <li>是不是在 BetterGI 裡按過「停止」？按過以後它不會自動連上遊戲，到首頁按一次「啟動」。</li>
+  <li>遊戲視窗是不是最小化了？最小化時連不上，先把視窗還原。</li>
   <li>遊戲是不是 1920×1080 視窗模式？BetterGI 的「設定 → 原神遊戲語言」和遊戲裡選的語言一樣嗎？</li>
   <li>BetterGI 是不是正在跑別的任務（例如配置組）？跑任務的時候 AI 不能同時動手，先把它停掉。</li>
 </ul>
@@ -346,17 +382,27 @@
 <p>它說找不到的話，可以直接把素材的簡體中文名稱告訴它。</p>
 
 <h3>怎麼更新</h3>
+<p>已經裝過的，下載<strong>升級包</strong>就行，檔名裡有 <code>upgrade</code>，比完整包小得多。你的設定、腳本和存過的帳號都會留著，也不用重新連接 AI 軟體。</p>
 <ol>
-  <li>BetterGI 提示有新版本時，會打開下載頁面，不會自己替換檔案。</li>
-  <li>下載新版本，解壓縮到一個<strong>新的資料夾</strong>。</li>
+  <li>BetterGI 提示有新版本時，按「是」，瀏覽器會開始下載，或打開下載頁面。也可以自己到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">發布頁面</a>下載。BetterGI 不會自己替換檔案。</li>
+  <li>關閉 BetterGI 和切換帳號的小視窗，把 AI 軟體完全關閉。</li>
+  <li>解壓縮升級包，把裡面的<strong>所有檔案</strong>複製到舊資料夾裡（有 <strong>BetterGI.exe</strong> 的那一層），選<strong>「取代目的地中的檔案」</strong>。</li>
+  <li>重新打開 BetterGI 和 AI 軟體。</li>
+</ol>
+<p>升級包裡只有改過的檔案，不能單獨執行，一定要覆蓋到舊資料夾裡。</p>
+
+<h3>升級包不能用，怎麼換完整包</h3>
+<ol>
+  <li>發布頁面寫著這一版要用完整包，或者覆蓋後打不開時，下載完整包，解壓縮到一個<strong>新的資料夾</strong>。</li>
   <li>把舊資料夾裡的 <strong>User</strong> 資料夾複製到新資料夾裡，你的設定和訂閱的腳本都在裡面。如果平時使用外語介面，複製前先刪掉舊 User 裡的 <strong>I18n</strong> 資料夾，免得舊譯文蓋掉新譯文。</li>
-  <li>在新資料夾裡點兩下 Connect-AI-Client.cmd，輸入 <kbd>1</kbd>。資料夾換了位置，要重新連接一次。</li>
+  <li>存過遊戲帳號的話，把舊資料夾裡的 <code>BGI_MCP\accounts\data</code> 也複製到新資料夾的相同位置，不然要重新存一遍。</li>
+  <li>在新資料夾裡點兩下 Connect-AI-Client.cmd，輸入 <kbd>1</kbd>。資料夾換了位置，要重新連接一次。啟用過「帳號執行器」或「免 UAC」的話，再輸入 <kbd>7</kbd> 重新啟用一次。</li>
   <li>把 AI 軟體完全關閉，再打開。</li>
 </ol>
 
 <h3>怎麼解除安裝</h3>
 <ol>
-  <li>點兩下 Connect-AI-Client.cmd，輸入 <kbd>3</kbd> 取消連接。</li>
+  <li>點兩下 Connect-AI-Client.cmd，輸入 <kbd>3</kbd> 取消連接。啟用過「帳號執行器」或「免 UAC」的話，先輸入 <kbd>7</kbd> 把它們關掉。</li>
   <li>把 AI 軟體完全關閉，再打開。</li>
   <li>關閉 BetterGI，刪掉整個資料夾。想留著設定的話，先把 User 資料夾另外存一份。</li>
 </ol>
@@ -367,12 +413,12 @@
 </div>
 
 <!-- ============================================================ -->
-<h2 id="honest">7. 一定要告訴你的事</h2>
+<h2 id="honest">8. 一定要告訴你的事</h2>
 
 <div class="box warn">
-  <span class="title">只在陸服的簡體中文下測過</span>
-  <p>目前<strong>只有陸服（中國大陸伺服器）、遊戲語言是簡體中文時實測通過</strong>。</p>
-  <p>其他 5 種語言已經做了支援，但還要等國際服和社群的玩家實機驗證，<strong>可能會有問題</strong>。歡迎到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">這裡</a>回報。</p>
+  <span class="title">只在米哈遊版的簡體中文下測過</span>
+  <p>目前<strong>只有米哈遊版、遊戲語言是簡體中文時實測通過</strong>。</p>
+  <p>其他 5 種語言已經做了支援，但還要等 HoYoverse 版和社群的玩家實機驗證，<strong>可能會有問題</strong>。歡迎到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">這裡</a>回報。</p>
   <p><strong>日文僅供測試</strong>：官方 BetterGI 不支援日文遊戲畫面，是本專案加上的，能不能用沒有保證。</p>
   <p><strong>有些官方功能只支援簡體中文</strong>，遊戲用其他語言時多半會卡住或失敗：自動地脈花、幽境危戰、討伐世界 Boss、合成材料、切換隊伍和角色、探索派遣、兌換碼、自動秘境的培養指南模式、啟動後自動點進登入頁（要自己點一下「開始遊戲」）。這是官方 BetterGI 原有的限制。</p>
 </div>
@@ -397,7 +443,7 @@
 <p>另外，AI 會看錯、會做錯。它說「做完了」時，請自己看一眼遊戲確認。</p>
 
 <!-- ============================================================ -->
-<h2 id="license">8. 授權條款</h2>
+<h2 id="license">9. 授權條款</h2>
 
 <ul>
   <li>BetterGI 使用 <strong>GPL-3.0</strong> 授權條款。</li>

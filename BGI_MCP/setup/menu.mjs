@@ -84,6 +84,9 @@ export async function menu({ main, ask, log, findRoot }) {
       await main(["restore"], { log, ask });
     } else if (a === "6") {
       await pickLanguage({ ask, log });
+    } else if (a === "7") {
+      const { accountsMenu } = await import("./accounts.mjs");
+      await accountsMenu({ ask, log });
     } else {
       log(t("menu.noSuch", { a }));
     }

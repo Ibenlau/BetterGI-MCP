@@ -173,6 +173,7 @@
     <li><a href="#start">三步用起来</a></li>
     <li><a href="#try">第一次可以对 AI 说什么</a></li>
     <li><a href="#stop">怎么停下来</a></li>
+    <li><a href="#accounts">多账号切换</a></li>
     <li><a href="#faq">常见问题</a></li>
     <li><a href="#honest">必须告诉你的事</a></li>
     <li><a href="#license">许可证</a></li>
@@ -193,6 +194,7 @@
   <li><strong>看画面</strong>：截一张游戏画面，看你在哪、周围有什么。</li>
   <li><strong>调脚本</strong>：有现成的脚本就直接用。比如你要材料，它会挑你在 BetterGI 里订阅过的采集路线去跑，采够了就停。</li>
   <li><strong>动手操作</strong>：没有现成脚本时，它自己转镜头、走路、跳、按交互键、点游戏里的按钮。</li>
+  <li><strong>切换账号</strong>：你有几个原神账号时，替你换到另一个号，不用重新登录。</li>
 </ul>
 <p>你用平常说话的方式告诉 AI 要做什么就行，不用学命令。</p>
 
@@ -233,10 +235,11 @@
   <p>双击文件夹里的 <strong>BetterGI.exe</strong>。弹出“是否允许更改”时点“是”，官方版也是这样。</p>
   <div class="box warn">
     <span class="title">第一次打开，弹出蓝色的“Windows 已保护你的电脑”？</span>
-    <p>因为这个程序没有购买数字签名，Windows 不认识它。确认压缩包是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
+    <p>因为这个程序没有购买数字签名，Windows 不认识它。确认压缩包是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>或 <code>dl.monodock.org</code> 下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
     <p>别处转发来的压缩包不要这样放行。</p>
   </div>
-  <p>打开原神后，在 BetterGI 首页点<strong>“启动”</strong>，让它连上游戏。没连上的话，AI 看不到画面。</p>
+  <p>再打开原神就行，<strong>不用回来点“启动”</strong>：AI 看画面、操控角色，或者切换账号时，BetterGI 会自己连上游戏。</p>
+  <p>你自己在 BetterGI 里点过“停止”的话，它就不会自动连，要在首页点一次<strong>“启动”</strong>。不用 AI、只用 BetterGI 自己的功能时，也照旧要点“启动”。</p>
 </div>
 
 <div class="step">
@@ -251,6 +254,7 @@
     <tr><td><kbd>4</kbd></td><td><strong>还原备份</strong>：把 AI 客户端的设置换回接入之前的样子。</td></tr>
     <tr><td><kbd>5</kbd></td><td>退出。</td></tr>
     <tr><td><kbd>6</kbd></td><td>切换语言（Language）：简中、繁中、英文、日文。</td></tr>
+    <tr><td><kbd>7</kbd></td><td><strong>多账号切换</strong>（可选）：有几个原神账号才用得到，见<a href="#accounts">第 6 节</a>。</td></tr>
   </table>
   <p>输入 <kbd>1</kbd>，按回车。</p>
   <p>然后<strong>把 AI 客户端完全退出，再重新打开</strong>。只关窗口不算：Claude Desktop 在屏幕右下角的托盘里还有图标，右键它选“退出”。</p>
@@ -261,7 +265,7 @@
 <!-- ============================================================ -->
 <h2 id="try">4. 第一次可以对 AI 说什么</h2>
 
-<p>开始前确认：BetterGI 开着并已连上游戏，原神窗口在最前面。</p>
+<p>开始前确认：BetterGI 和原神都开着，原神窗口在最前面。</p>
 
 <div class="say"><q>BetterGI 现在在运行吗？在做什么？</q>
   <span class="note">先试这句，确认 AI 连上了。</span></div>
@@ -313,7 +317,38 @@
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="faq">6. 常见问题</h2>
+<h2 id="accounts">6. 多账号切换</h2>
+
+<p>有几个原神账号的，可以把每个号的登录存在这台电脑上，以后点一下，或者跟 AI 说一声，就能换过去，<strong>不用重新登录</strong>。支持米哈游版和 HoYoverse 版，不支持 B 服。</p>
+
+<h3>用小窗口切换（不需要 AI）</h3>
+<ol>
+  <li>双击文件夹里的 <strong>“切换账号.cmd”</strong>。窗口左上角选 HoYoverse 还是米哈游，右上角换语言。</li>
+  <li>第一次打开时，如果有登录着、还没存过的号，它会问你。点<strong>“存下来”</strong>就好。</li>
+  <li>要存别的号，点<strong>“加新号”</strong>，照窗口里的提示在游戏里登录。进到大世界后，会自动存好。</li>
+  <li>以后点号旁边的<strong>“切换”</strong>，它就会换好号并启动游戏。游戏开着时，会先问你再关。</li>
+</ol>
+
+<h3>让 AI 切换</h3>
+<p><strong>默认是关着的</strong>，要用再开：双击“接入AI客户端.cmd”，输入 <kbd>7</kbd>，再输入 <kbd>1</kbd>，照提示输入 <kbd>y</kbd>。AI 客户端是从微软商店安装的（比如 Claude Desktop），问你要不要启用“账号执行器”时，也输入 <kbd>y</kbd>。做完后，完全退出 AI 客户端再打开。想关掉，再输入一次 <kbd>7</kbd>、<kbd>1</kbd>。</p>
+<p>开好以后，就可以这样说：</p>
+<div class="say"><q>我存了哪些账号？现在登的是哪个？</q></div>
+<div class="say"><q>切到“小号”，启动游戏。</q>
+  <span class="note">把“小号”换成你给账号起的名字。游戏开着时，AI 会先问你能不能关。</span></div>
+<div class="say"><q>加一个新号，叫“小号”。</q>
+  <span class="note">AI 会打开游戏，由你自己登录。进到大世界后自动存好。不想加了，直接关掉游戏。</span></div>
+<p>切号会换掉游戏自己记住的账号列表。习惯用游戏里的账号选择框，或者用官方脚本库里靠它切号的脚本，就不要和这里的切号混着用，小窗口也一样。</p>
+
+<h3>要注意的</h3>
+<ul>
+  <li><strong>同一时间只能开一个原神</strong>，米哈游版和 HoYoverse 版也不能同时开。切换会关掉正开着的游戏，正在过剧情或打副本的话，先打完再切。</li>
+  <li><strong>密码和扫码都由你自己在游戏里完成</strong>，小窗口和 AI 都不会问你密码。登录记录加密存在这台电脑上，换电脑或换 Windows 用户就用不了。</li>
+  <li>关游戏、开游戏时会弹 Windows 权限框，点“是”。不想每次都点，就在小窗口最下面点<strong>“不再弹框”</strong>，随时可以停用。</li>
+  <li>米哈游版切换过以后，游戏自己的账号选择框里只剩当前这个号。号没有丢，用小窗口或 AI 换就行。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="faq">7. 常见问题</h2>
 <div class="faq">
 
 <h3>AI 说连不上 BetterGI</h3>
@@ -328,7 +363,8 @@
 <ul>
   <li>原神窗口是不是在最前面？点一下游戏窗口再试。</li>
   <li>是不是按过 <kbd>F12</kbd>？去 BetterGI 首页打开“允许 MCP 操控角色”。</li>
-  <li>BetterGI 首页有没有点“启动”连上游戏？</li>
+  <li>是不是在 BetterGI 里点过“停止”？点过以后它不会自动连上游戏，去首页点一次“启动”。</li>
+  <li>游戏窗口是不是最小化了？最小化时连不上，先把窗口还原。</li>
   <li>游戏是不是 1920×1080 窗口化？BetterGI 的“设置 → 原神游戏语言”和游戏里选的语言一样吗？</li>
   <li>BetterGI 是不是正在跑别的任务（比如配置组）？跑任务时 AI 不能同时动手，先停掉它。</li>
 </ul>
@@ -346,17 +382,27 @@
 <p>它说找不到的话，可以直接把材料的中文名告诉它。</p>
 
 <h3>怎么更新</h3>
+<p>已经装过的，下<strong>升级包</strong>就行，文件名里带 <code>upgrade</code>，比完整包小得多。你的设置、脚本和存过的账号都会留着，也不用重新接入 AI 客户端。</p>
 <ol>
-  <li>BetterGI 提示有新版时，会打开下载页面，不会自己替换文件。</li>
-  <li>下载新版，解压到一个<strong>新文件夹</strong>。</li>
+  <li>BetterGI 提示有新版时，点“是”，浏览器会开始下载，或打开下载页面。也可以自己到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载。BetterGI 不会自己替换文件。</li>
+  <li>退出 BetterGI 和切号小窗口，完全退出 AI 客户端。</li>
+  <li>解压升级包，把里面的<strong>所有文件</strong>复制到旧文件夹里（有 <strong>BetterGI.exe</strong> 的那一层），选<strong>“替换目标中的文件”</strong>。</li>
+  <li>重新打开 BetterGI 和 AI 客户端。</li>
+</ol>
+<p>升级包里只有改过的文件，不能单独运行，一定要覆盖到旧文件夹里。</p>
+
+<h3>升级包用不了，怎么换完整包</h3>
+<ol>
+  <li>发布页写着这一版要用完整包，或者覆盖后打不开时，下载完整包，解压到一个<strong>新文件夹</strong>。</li>
   <li>把旧文件夹里的 <strong>User</strong> 文件夹复制到新文件夹里，你的设置和订阅的脚本都在里面。如果平时用外语界面，复制前先删掉旧 User 里的 <strong>I18n</strong> 文件夹，免得旧译文盖掉新译文。</li>
-  <li>在新文件夹里双击“接入AI客户端.cmd”，输入 <kbd>1</kbd>。文件夹换了位置，要重新接一次。</li>
+  <li>存过几个游戏账号的，把旧文件夹里的 <code>BGI_MCP\accounts\data</code> 也复制到新文件夹的同一位置，不然要重新存一遍。</li>
+  <li>在新文件夹里双击“接入AI客户端.cmd”，输入 <kbd>1</kbd>。文件夹换了位置，要重新接一次。启用过“账号执行器”或“免 UAC”的，再输入 <kbd>7</kbd> 重新启用一次。</li>
   <li>完全退出 AI 客户端，再打开。</li>
 </ol>
 
 <h3>怎么卸载</h3>
 <ol>
-  <li>双击“接入AI客户端.cmd”，输入 <kbd>3</kbd> 撤销接入。</li>
+  <li>双击“接入AI客户端.cmd”，输入 <kbd>3</kbd> 撤销接入。启用过“账号执行器”或“免 UAC”的，先输入 <kbd>7</kbd> 把它们关掉。</li>
   <li>完全退出 AI 客户端，再打开。</li>
   <li>退出 BetterGI，删掉整个文件夹。想留着设置，先把 User 文件夹另存一份。</li>
 </ol>
@@ -367,12 +413,12 @@
 </div>
 
 <!-- ============================================================ -->
-<h2 id="honest">7. 必须告诉你的事</h2>
+<h2 id="honest">8. 必须告诉你的事</h2>
 
 <div class="box warn">
-  <span class="title">只在国服简体中文下测过</span>
-  <p>目前<strong>只有国服、游戏语言为简体中文时实测通过</strong>。</p>
-  <p>其他 5 种语言已经适配，但还要等国际服和社区的玩家实机验证，<strong>可能有问题</strong>。欢迎到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>反馈。</p>
+  <span class="title">只在米哈游版简体中文下测过</span>
+  <p>目前<strong>只有米哈游版、游戏语言为简体中文时实测通过</strong>。</p>
+  <p>其他 5 种语言已经适配，但还要等 HoYoverse 版和社区的玩家实机验证，<strong>可能有问题</strong>。欢迎到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>反馈。</p>
   <p><strong>日语仅供测试</strong>：官方 BetterGI 不支持日语游戏画面，是本项目加的，能不能用没有保证。</p>
   <p><strong>有些官方功能只支持简体中文</strong>，游戏用其他语言时多半会卡住或失败：自动地脉花、幽境危战、讨伐世界 Boss、合成材料、切换队伍和角色、探索派遣、兑换码、自动秘境的培养指南模式、启动后自动点进登录页（要自己点一下“开始游戏”）。这是官方 BetterGI 原有的限制。</p>
 </div>
@@ -397,7 +443,7 @@
 <p>另外，AI 会看错、会做错。它说“做完了”时，请自己看一眼游戏确认。</p>
 
 <!-- ============================================================ -->
-<h2 id="license">8. 许可证</h2>
+<h2 id="license">9. 许可证</h2>
 
 <ul>
   <li>BetterGI 使用 <strong>GPL-3.0</strong> 许可证。</li>

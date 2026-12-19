@@ -5,12 +5,14 @@
 //
 // 只做这几件事：把 bettergi 这一项写进 AI 客户端的配置、撤销这一项、从备份还原、检查哪里没配好。
 // 不启动 BetterGI 和游戏，不改注册表，不要管理员权限，不联网。
+// 例外是菜单第 7 项（accounts.mjs，用户自己选才做）：多账号切换的执行器和免 UAC 会加计划任务，免 UAC 启用、卸载各弹一次权限框。
 // 客户端配置里可能有别的服务的密钥，所以除了 bettergi 这一项，配置内容一律不打印。
 //
 // 按子域分在几个文件里：
 //   common.mjs   共用常量      clients.mjs  各客户端的配置位置    config.mjs  读写、备份、还原
 //   checks.mjs   体检          actions.mjs  接入、撤销、还原      menu.mjs    菜单
 //   i18n.mjs     选语言、取文案  lang-*.mjs   各语言的文案
+//   accounts.mjs 多账号切换的可选设置（菜单第 7 项）
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [繁體中文](README.zh-Hant.md) | **English** | [日本語](README.ja.md)
 
-> It can run existing scripts to gather materials, manage script groups, look at the game screen and control your character, and it lets the AI save a series of actions as a script and run it later. Character control, gathering and script hand-over have been tested on the China server; AI scripts have not been tested on real hardware yet. For the overall design, see [requirements and architecture](../../docs/需求与架构.md) (Chinese).
+> It can run existing scripts to gather materials, manage script groups, look at the game screen and control your character, and it lets the AI save a series of actions as a script and run it later. Character control, gathering and script hand-over have been tested on the miHoYo version; AI scripts have not been tested on real hardware yet. For the overall design, see [requirements and architecture](../../docs/需求与架构.md) (Chinese).
 
 stdio transport, Node 18.17 or later, no third-party dependencies, no `npm install` needed.
 
@@ -153,6 +153,6 @@ node BGI_MCP/server/test.mjs         # Windows only; runs test-logic.mjs first; 
 
 The BetterGI side is covered by the tests in `ServiceTests/Control/` and `GameTaskTests/ActionTests/` in the branch.
 
-Verified on real hardware: connecting to the real BetterGI control channel with normal permissions, checking status, canceling while idle, quitting, starting a script group; `observe`, `observe_sequence` and every character-control tool on the China server.
+Verified on real hardware: connecting to the real BetterGI control channel with normal permissions, checking status, canceling while idle, quitting, starting a script group; `observe`, `observe_sequence` and every character-control tool on the miHoYo version.
 
-Not verified on real hardware: the changes in 0.8.1, 0.9.0 and 0.10.0 (all of AI scripts), running JS scripts with arguments via `run_script`, the global servers (seeing the screen, changing the time and click blocking had a first try; teleport was only tried in the Japanese UI; the rest was not tried), canceling a running script group, elevated stop of the official build, screenshots of the Genshin Impact window.
+Not verified on real hardware: the changes in 0.8.1, 0.9.0 and 0.10.0 (all of AI scripts), running JS scripts with arguments via `run_script`, the HoYoverse version (seeing the screen, changing the time and click blocking had a first try; teleport was only tried in the Japanese UI; the rest was not tried), canceling a running script group, elevated stop of the official build, screenshots of the Genshin Impact window.

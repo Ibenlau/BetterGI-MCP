@@ -25,12 +25,12 @@ const FROM_OFFICIAL = ['Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/in
 // SelfContained 编译才有的 5 个 WPF 原生库
 const COR3_DLLS = ['D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll',
   'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll'];
-// 双击入口：源文件在 BGI_MCP/setup/，放到最外层。英文名的给非中文系统用，两个行为一样
-const SETUP_CMDS = ['接入AI客户端.cmd', 'Connect-AI-Client.cmd'];
+// 双击入口：值是源文件在 BGI_MCP/ 下的哪个文件夹，打包时放到最外层。英文名的给非中文系统用，两个行为一样
+const ENTRY_CMDS = { '接入AI客户端.cmd': 'setup', 'Connect-AI-Client.cmd': 'setup', '切换账号.cmd': 'accounts', 'Switch-Account.cmd': 'accounts' };
 // 使用说明：源文件在 docs/，放到最外层，文件名不变。简中是正本，另三份是译本
 const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
 const TEXT_EXTS = new Set(['.json', '.js', '.mjs', '.cjs', '.html', '.htm', '.txt', '.md', '.ini', '.xml',
-  '.config', '.yaml', '.yml', '.cmd', '.bat', '.ps1', '.csv', '.xshd', '.css', '.lua', '.py']);
+  '.config', '.yaml', '.yml', '.cmd', '.bat', '.ps1', '.xaml', '.csv', '.xshd', '.css', '.lua', '.py']);
 const MAX_TEXT = 64 * 1024 * 1024;
 
 const SECRET_RES = [
@@ -133,7 +133,7 @@ function forbiddenReason(rel) {
   if (segs[0] === 'user' && ['jsscript', 'autopathing', 'keymousescript', 'scriptgroup'].includes(segs[1]) && segs.length > 2) {
     return '用户下载或录制的脚本';
   }
-  if (segs.length === 1 && [...SETUP_CMDS, ...GUIDES, 'SHA256SUMS.txt'].map(lower).includes(r)) return '和发布包自己的文件重名';
+  if (segs.length === 1 && [...Object.keys(ENTRY_CMDS), ...GUIDES, 'SHA256SUMS.txt'].map(lower).includes(r)) return '和发布包自己的文件重名';
   if (segs[0] === 'licenses' && segs.length > 1) return '和发布包自己的 LICENSES 文件夹重名';
   return null;
 }
@@ -220,9 +220,9 @@ function sha256File(file) {
 // 只复制服务端和接入工具的代码与说明，不带测试和假程序
 function mcpFileReason(name) {
   if (name.startsWith('.')) return '隐藏文件';
-  if (/^test([-.].*)?\.[cm]?js$/i.test(name) || /^fake-/i.test(name)) return '测试';
-  if (SETUP_CMDS.includes(name)) return null;
-  if (!['.mjs', '.js', '.cjs', '.ps1', '.md', '.json'].includes(lower(path.extname(name)))) return '不是代码或说明';
+  if (/^test([-.].*)?\.([cm]?js|ps1)$/i.test(name) || /^fake-/i.test(name)) return '测试';
+  if (name in ENTRY_CMDS) return null;
+  if (!['.mjs', '.js', '.cjs', '.ps1', '.xaml', '.ico', '.md', '.json'].includes(lower(path.extname(name)))) return '不是代码或说明';
   return null;
 }
 
@@ -321,8 +321,8 @@ export function pack(opts, log = console.log, testing = {}) {
     `MCP 服务端、接入工具、打包脚本：\r\nhttps://github.com/Ibenlau/BetterGI-MCP\r\n\r\n` +
     `BGI_MCP\\node\\node.exe 是 Node.js ${NODE.version} 官方 Windows x64 版本，未修改，许可证见 Node.js-LICENSE.txt。\r\n`, 'utf8') });
 
-  // 5. MCP 服务端、接入工具、双击入口、使用说明
-  for (const sub of ['server', 'setup']) {
+  // 5. MCP 服务端、接入工具、多账号切换、双击入口、使用说明
+  for (const sub of ['server', 'setup', 'accounts']) {
     const dir = path.join(repo, 'BGI_MCP', sub);
     if (!need(fs.existsSync(dir), `仓库里没有 BGI_MCP/${sub}：${dir}`)) continue;
     for (const rel of walk(dir)) {
@@ -331,18 +331,20 @@ export function pack(opts, log = console.log, testing = {}) {
       if (secret) { problems.push(`BGI_MCP/${sub} 里有${secret}：${rel}`); continue; }
       const why = rel.includes('/') ? '子文件夹' : mcpFileReason(name);
       if (why) { skipped.push(`BGI_MCP/${sub}/${rel}（${why}）`); continue; }
-      if (SETUP_CMDS.includes(name)) continue;
+      if (name in ENTRY_CMDS) continue;
       plan.push({ rel: `BGI_MCP/${sub}/${rel}`, src: path.join(dir, rel), from: '仓库' });
     }
   }
   need(plan.some((p) => p.rel === 'BGI_MCP/server/server.mjs'), '仓库里缺 BGI_MCP/server/server.mjs');
   need(plan.some((p) => p.rel === 'BGI_MCP/setup/setup.mjs'), '仓库里缺 BGI_MCP/setup/setup.mjs');
-  for (const cmd of SETUP_CMDS) {
-    const cmdSrc = path.join(repo, 'BGI_MCP', 'setup', cmd);
-    if (!need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/setup/${cmd}`)) continue;
+  need(plan.some((p) => p.rel === 'BGI_MCP/accounts/service.mjs'), '仓库里缺 BGI_MCP/accounts/service.mjs');
+  for (const f of ['panel.ps1', 'panel.xaml', 'panel-card.xaml', 'panel.ico', 'panel-lang.json']) need(plan.some((p) => p.rel === `BGI_MCP/accounts/${f}`), `仓库里缺切号窗口 BGI_MCP/accounts/${f}`);
+  for (const [cmd, sub] of Object.entries(ENTRY_CMDS)) {
+    const cmdSrc = path.join(repo, 'BGI_MCP', sub, cmd);
+    if (!need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/${sub}/${cmd}`)) continue;
     const text = fs.readFileSync(cmdSrc, 'latin1');
     need(!/(^|[^\r])\n/.test(text), `${cmd} 的换行不是 CRLF，cmd 的 goto 和标签会出错。` +
-      '检查 git 的换行设置（BGI_MCP/setup/.gitattributes）后重新检出');
+      `检查 git 的换行设置（BGI_MCP/${sub}/.gitattributes）后重新检出`);
     plan.push({ rel: cmd, src: cmdSrc, from: '仓库' });
   }
   for (const guide of GUIDES) {

@@ -10,12 +10,15 @@ This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every offici
 - **See the screen**: It takes a screenshot of the game to see where you are and what is around you.
 - **Play by hand**: When no script fits, it turns the camera, walks, jumps, interacts and clicks menus on its own.
 - **AI-written scripts**: For timed races, steering while moving, or a stretch that has to be repeated, the AI saves a series of actions as a script. BetterGI runs it on a timeline, and next time it just runs the script.
+- **Switch accounts**: If you have more than one Genshin Impact account, double-click `Switch-Account.cmd` and pick one. It changes without signing in again. The AI can do it for you too, but that is off by default: turn it on in the connection tool first.
 
 > Automation breaks the Genshin Impact Terms of Service and may get your account banned. Use it at your own risk. This project does not read or write game memory, does not inject into the game process, and does not bypass anti-cheat.
 
 ## How to use
 
-Download the zip from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest). Unzip it, open `guide.en.html` inside, and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the package. You don't need to install .NET or Node.js. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
+Download the zip from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest). Unzip it, open `guide.en.html` inside, and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the package. You don't need to install .NET or Node.js. Open BetterGI, then open the game; BetterGI connects by itself when the AI needs to see the screen or act. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
+
+Releases has two zips. First time here? Get `BetterGI-MCP-<version>.zip`. Already installed? Get the one with `upgrade` in its name and copy it over your old folder. If GitHub is slow or won't open, use the direct downloads: [full zip](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-0.68.0-mcp.20261219.zip) (v0.4, about 612 MB) or [upgrade zip](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip) (about 108 MB). They are the same files as on Releases.
 
 Requirements: 64-bit Windows; Genshin Impact at 1920×1080, windowed; game language set to one of 简体中文, 繁體中文, English, 日本語, Français or Italiano; a model that can read images.
 
@@ -25,7 +28,7 @@ In BetterGI, "Settings → Genshin Impact Language" must match the language you 
 
 | Language | Game screen recognition | BetterGI interface | Setup tool and guide |
 |---|---|---|---|
-| 简体中文 | Tested on the China server | Yes | Yes |
+| 简体中文 | Tested on the miHoYo version | Yes | Yes |
 | 繁體中文 | Adapted, not yet verified | Yes | Yes |
 | English | Adapted, not yet verified | Yes | Yes |
 | 日本語 | For testing only (not supported by official BetterGI; added by this project) | Yes | Yes |
@@ -33,7 +36,7 @@ In BetterGI, "Settings → Genshin Impact Language" must match the language you 
 | Italiano | Adapted, not yet verified | Yes | Use English |
 | Русский | No | Yes | Use English |
 
-"Adapted, not yet verified" means support has been added, but it still needs real testing on global servers or by the community. Please report what you find in [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues). "For testing only" means the official BetterGI doesn't support this language, and there's no promise that it works.
+"Adapted, not yet verified" means support has been added, but it still needs real testing on the HoYoverse version or by the community. Please report what you find in [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues). "For testing only" means the official BetterGI doesn't support this language, and there's no promise that it works.
 
 **These official features only support Simplified Chinese.** With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of auto domains, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.
 
@@ -41,9 +44,10 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 
 ## Current status
 
-- **So far only the China server in Simplified Chinese has been fully tested.** On the global servers we did a first check with the game in Traditional Chinese, English, Japanese, French, and Italian: seeing the screen and changing the time worked. Teleporting was only tried in Japanese. The rest is not verified yet.
-- Finding scripts, gathering a set amount, seeing the screen, controlling your character, and taking over mid-script then handing back have all been tested on the China server.
-- AI-written scripts are new. Saving, running, blocking and stopping midway were tried on the China server; they have not been tried in a timed challenge yet.
+- **So far only the miHoYo version in Simplified Chinese has been fully tested.** On the HoYoverse version we did a first check with the game in Traditional Chinese, English, Japanese, French, and Italian: seeing the screen and changing the time worked. Teleporting was only tried in Japanese. The rest is not verified yet.
+- Finding scripts, gathering a set amount, seeing the screen, controlling your character, and taking over mid-script then handing back have all been tested on the miHoYo version.
+- AI-written scripts are new. Saving, running, blocking and stopping midway were tried on the miHoYo version; they have not been tried in a timed challenge yet.
+- Account switching has been tried with real accounts on the miHoYo and HoYoverse versions, both with the game in Simplified Chinese. The Bilibili server is not supported. You always sign in yourself inside the game, and sign-ins are stored encrypted on your computer.
 - The model solving puzzles on its own has not passed verification. Puzzles with no script will most likely need your help.
 
 ## What's in this repository
@@ -52,6 +56,7 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 |---|---|
 | `BGI_MCP/server/` | MCP server (Node, no dependencies). See [its README](BGI_MCP/server/README.en.md) for the tool list |
 | `BGI_MCP/setup/` | One-click tool to connect AI clients and check the setup |
+| `BGI_MCP/accounts/` | Account switching and its small window. See [its README](BGI_MCP/accounts/README.md) (Chinese) |
 | `release/` | Scripts that build the release package |
 | `docs/` | The user guide, and the [requirements and architecture](docs/需求与架构.md) doc for developers (Chinese) |
 

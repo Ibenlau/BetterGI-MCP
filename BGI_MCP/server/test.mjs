@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 execFileSync(process.execPath, [join(here, "test-logic.mjs")], { stdio: "inherit" });
 if (execFileSync("tasklist", ["/FI", "IMAGENAME eq BetterGI.exe", "/NH"], { encoding: "latin1" }).includes("BetterGI.exe")) {
   console.error("电脑上有 BetterGI 在运行，会和测试里的假程序混在一起。请先退出它再跑。");
-  process.exit(1);
+  process.exit(3); // 3：现在跑不了，不是没过，tools/check.mjs 靠它区分
 }
 const tmp = mkdtempSync(join(tmpdir(), "bgi-mcp-test-"));
 const root = join(tmp, "假 BetterGI's dir"); // 故意带中文、空格和单引号
@@ -99,6 +99,7 @@ try {
   assert.equal((await rpc("initialize", { protocolVersion: "2024-11-05" })).result.protocolVersion, "2024-11-05");
   const { tools } = (await rpc("tools/list")).result;
   assert.equal(tools.length, 41);
+  assert.ok(!tools.some((t) => t.name.startsWith("account_")), "AI 切号默认关闭");
   assert.match(tools.find((t) => t.name === "act_sequence").inputSchema.properties.steps.items.properties.pitchDeg.description, /不是绝对角度/, "连着做时也要看得到这条提醒");
   assert.equal((await rpc("no/such")).error.code, -32601);
   assert.equal((await rpc("tools/call", { name: "bgi_start_group", arguments: {} })).error.code, -32602);

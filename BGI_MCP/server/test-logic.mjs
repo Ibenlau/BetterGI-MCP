@@ -9,6 +9,9 @@ import { dirname, join } from "node:path";
 import { parseLog, startEvidence, taskState, waitingForUser } from "./bgi.mjs";
 import { createScripts, labelledCount, pickBatch, pickRoute, refreshAt } from "./scripts.mjs";
 import { describeRun } from "./aiscripts.mjs";
+import { withAttach } from "./account-tools.mjs";
+import { attachGame } from "./attach.mjs";
+import { ControlError } from "./control.mjs";
 
 // --- 日志解析 ---
 const L = (pid, m) => `[10:00:00.000] [INF] [Primary:S1:P${pid}:T1] A.B.TaskRunner\r\n${m}\r\n\r\n`;
@@ -34,6 +37,34 @@ assert.equal(startEvidence("甲", [], null), null, "冷启动时控制口还连�
 assert.equal(startEvidence("甲", [], { taskRunning: false }), null, "两边都没有就接着等");
 assert.equal(startEvidence("甲", since('配置组 "乙" 加载完成，共1个脚本'), { taskRunning: true, group: "乙", project: "p" }), null, "别的组不算");
 assert.match(startEvidence("甲", since("任务启动失败：当前存在正在运行中的独立任务"), { taskRunning: false }).failed, /^任务启动失败/, "失败原因仍从日志取");
+
+// 切号后让 BetterGI 连上新开的游戏
+{
+  const calls = [];
+  const attach = (...codes) => { calls.length = 0; return attachGame(async (op) => { calls.push(op); const c = codes.length > 1 ? codes.shift() : codes[0]; if (c) throw new ControlError(c, c); }, { waitMs: 1000, pollMs: 1, sleep: async () => {} }); };
+  assert.deepEqual([await attach("game_not_running", "game_not_running", "attach_failed", null), calls], [{ attached: true }, Array(4).fill("game.attach")], "窗口还没出来就接着等");
+  assert.deepEqual([await attach("unavailable"), await attach("unknown_operation")], [null, null], "BetterGI 没开、官方版、旧版不算出错");
+  assert.deepEqual([await attach("stopped_by_user"), calls.length], [{ attached: false, code: "stopped_by_user", message: "stopped_by_user" }, 1], "用户停过的不反复试");
+  assert.deepEqual([(await attach("attach_failed")).attached, calls.length], [false, 3]);
+
+  let asked = 0;
+  const getBgi = () => ({ attach: async () => { asked++; return { attached: true }; } });
+  assert.equal((await withAttach({ launch: { launched: true } }, getBgi)).bettergi.attached, true);
+  for (const r of [{ launch: { launched: false } }, { switched: {} }, { added: false, launch: { launched: true } }, { pending: true }]) assert.equal(await withAttach(r, getBgi), r);
+  assert.equal(asked, 1, "没启动游戏、加号取消时不去连");
+  const launched = { launch: { launched: true } };
+  assert.equal(await withAttach(launched, () => { throw new Error("没有 BetterGI"); }), launched, "连不上不影响切号结果");
+
+  // 放到最前面：切号时没抢过 BetterGI，连上以后再看
+  const recheck = async (attached, ...seen) => {
+    let looks = 0;
+    const bgi = { attach: async () => ({ attached }), inFront: async () => { looks++; const s = seen.length > 1 ? seen.shift() : seen[0]; if (s === null) throw new Error("没截到"); return s; } };
+    return [(await withAttach({ launch: { launched: true, in_front: false } }, () => bgi, 0)).launch.in_front, looks];
+  };
+  assert.deepEqual(await recheck(true, null, false, true), [true, 3], "刚连上时还没换过来，多看几眼");
+  assert.deepEqual(await recheck(true, false), [false, 4], "真没到最前面时照实说");
+  assert.deepEqual(await recheck(false, true), [false, 0]);
+}
 
 // 脚本在等人
 const said = (...lines) => lines.map((m) => `[10:00:00.000] [WRN] [Primary:S1:P7:T1] A.B.Log\r\n${m}\r\n\r\n`).join("");
