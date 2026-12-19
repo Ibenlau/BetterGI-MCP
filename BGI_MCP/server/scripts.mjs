@@ -88,7 +88,11 @@ export function createScripts(root, { ask, gameProcess }) {
   const routeDir = join(root, "User", "AutoPathing");
   const scriptDir = join(root, "User", "JsScript");
   const recordFile = join(root, "User", "McpRoutes.json"); // { last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
-  const ai = createAiScripts(root, { ask });
+  const ai = createAiScripts(root, { ask, findRoute: (name) => {
+    const found = routesNamed(name);
+    if (found.length !== 1) throw new Error(found.length ? `有 ${found.length} 条叫“${name}”的路线，请写完整路径：${found.slice(0, 5).join("、")}` : `没有安装路线“${name}”，没有保存。请用 find_scripts 查到的文件夹加文件名`);
+    return found[0];
+  } });
   let job = null; // 同一时间只有一个，结束后保留到下一个开始
   let lastId = 0;
 
@@ -103,7 +107,7 @@ export function createScripts(root, { ask, gameProcess }) {
   /** 缺路线时怎么办：整类都没有就提议一键订阅，否则只能请用户自己订阅。 */
   const howToSubscribe = (all) => {
     const missing = CATEGORIES.filter((c) => !all.some((p) => p.startsWith(c + sep)));
-    return missing.length ? `还没有订阅“${missing.join("”“")}”的采集路线：先问用户要不要现在下载，同意后调用 subscribe_routes。其他路线和 JS 脚本请用户在 BetterGI 的脚本仓库里订阅` : "请用户在 BetterGI 的脚本仓库里订阅";
+    return missing.length ? `还没有订阅“${missing.join("”“")}”的采集路线（环境问题 E12）：先问用户要不要现在下载，同意后调用 subscribe_routes。其他路线和 JS 脚本请用户在 BetterGI 的脚本仓库里订阅` : "请用户在 BetterGI 的脚本仓库里订阅";
   };
   const scripts = () => (existsSync(scriptDir) ? readdirSync(scriptDir) : []).flatMap((folder) => {
     try {
@@ -323,6 +327,13 @@ export function createScripts(root, { ask, gameProcess }) {
     return start({ kind: "gather", target: material, amount, ran: [] }, (current) => gather(current, { material, amount, party, variant, groups }));
   }
 
+  /** 按文件夹加文件名，或只按文件名找已安装的路线。 */
+  function routesNamed(name) {
+    const path = name.replaceAll("/", sep);
+    const exact = files().filter((p) => p === path || p === `${path}.json`);
+    return exact.length ? exact : files().filter((p) => [path, `${path}.json`].includes(basename(p)));
+  }
+
   /**
    * 按名称找要跑的东西。ai: 只找 AI 脚本，bgi: 只找路线和 JS 脚本；不带前缀时都找，两边都有就报错，不猜。
    */
@@ -334,9 +345,7 @@ export function createScripts(root, { ask, gameProcess }) {
       if (!aiHits.length) throw new Error(`没有叫“${name}”的 AI 脚本。用 find_scripts 查名称，或先用 save_script 保存`);
       return { aiScript: aiHits[0] };
     }
-    const path = name.replaceAll("/", sep);
-    const routes = files().filter((p) => p === path || p === `${path}.json`);
-    if (!routes.length) routes.push(...files().filter((p) => [path, `${path}.json`].includes(basename(p))));
+    const routes = routesNamed(name);
     const found = scripts().filter((s) => s.folder === name || s.name === name);
     if (aiHits.length && routes.length + found.length)
       throw new Error(`“${name}”既是 AI 脚本，又是已安装的${routes.length ? "路线" : "JS 脚本"}。要跑 AI 脚本写 ${AI_PREFIX}${name}，要跑${routes.length ? "路线" : "JS 脚本"}写 ${BGI_PREFIX}${name}`);
@@ -346,7 +355,7 @@ export function createScripts(root, { ask, gameProcess }) {
     return { routes, script: found[0] };
   }
 
-  function startScript({ name, settings, party }) {
+  function startScript({ name, settings, party, fromStep }) {
     const { aiScript, routes, script } = resolve(name);
     if (aiScript) {
       if (settings || party) throw new Error("AI 脚本没有 settings 和 party，不要给。要换队伍，请先让用户换好，或在脚本里用 switch_character");
@@ -354,9 +363,10 @@ export function createScripts(root, { ask, gameProcess }) {
         let shown = {};
         // 每次都整个换掉，上一次有、这一次没有的字段不能留着
         const show = (now) => { for (const k of Object.keys(shown)) delete current[k]; Object.assign(current, (shown = describeRun(now))); };
-        show(await run(current, "project.run", { aiScript }, "run", show));
+        show(await run(current, "project.run", { aiScript, ...(fromStep > 1 && { fromStep }) }, "run", show));
       });
     }
+    if (fromStep) throw new Error("fromStep 只能用在 AI 脚本上，路线和 JS 脚本只能从头跑");
     if (routes.length ? settings : party) throw new Error(routes.length ? "路线没有设置，不要给 settings" : "JS 脚本不支持 party，请看它自己的设置里有没有队伍");
     const request = routes.length ? { routes, ...(party && { party }) } : { script: script.folder, ...(settings && { settings }) };
     return start({ kind: "run", target: routes[0] ?? script.folder }, async (current) => {

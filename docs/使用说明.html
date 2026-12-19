@@ -210,7 +210,7 @@
   <tr><td>采集路线（想让 AI 采材料才需要）</td><td>开着 BetterGI，跟 AI 说“帮我订阅采集路线”，它会替你下载好（约 70 MB，几分钟）。也可以自己来：打开 BetterGI 的“脚本仓库”，在“地图追踪”里订阅“地方特产”“矿物”“食材与炼金”。不订阅也能用别的功能，只是不能自动采材料。</td></tr>
 </table>
 
-<p><strong>不用另外装 .NET 和 Node.js</strong>，包里都带了。解压后大约占 920 MB。</p>
+<p><strong>不用另外装 Node.js</strong>，自带了；.NET 8 由安装程序替你装。装好后大约占 800 MB。</p>
 
 <div class="box warn">
   <span class="title">电脑上还装着官方 BetterGI？</span>
@@ -222,22 +222,22 @@
 
 <div class="step">
   <span class="num">1</span>
-  <h3>解压</h3>
-  <p>把下载的压缩包解压到一个文件夹，比如 <code>D:\BetterGI-MCP</code>。</p>
-  <p><strong>文件夹的完整路径只用英文和数字。</strong>路径里有中文、日文等其他文字时，有的电脑上会弹出“PaddleOcr 预热失败”，认不出游戏里的文字。系统语言不是简体中文的电脑最容易遇到。</p>
-  <p>桌面和“下载”文件夹的路径里带着你的 Windows 用户名。用户名不是英文的话，也不要解压到那里。</p>
-  <p>不要直接在压缩包里双击运行。解压以后也别单独挪动里面的文件夹。</p>
+  <h3>安装</h3>
+  <p>下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，双击打开，点<strong>“安装”</strong>。</p>
+  <div class="box warn">
+    <span class="title">第一次打开，弹出蓝色的“Windows 已保护你的电脑”？</span>
+    <p>因为这个程序没有购买数字签名，Windows 不认识它。确认文件是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>或 <code>dl.monodock.org</code> 下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
+    <p>别处转发来的文件不要这样放行。</p>
+  </div>
+  <p>它会下载约 550 MB。电脑上没有 .NET 8 时，会先从微软官网下载安装，弹出“是否允许更改”时点“是”。中途断网了，重新打开会接着下载。</p>
+  <p>安装位置用默认的就行。想换的话，<strong>文件夹的完整路径只用英文和数字。</strong>路径里有中文、日文等其他文字时，有的电脑上会弹出“PaddleOcr 预热失败”，认不出游戏里的文字。系统语言不是简体中文的电脑最容易遇到。</p>
+  <p>不想用安装程序的，到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个文件夹，不要直接在压缩包里双击运行。这样要先自己装好 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a>。</p>
 </div>
 
 <div class="step">
   <span class="num">2</span>
   <h3>启动 BetterGI</h3>
-  <p>双击文件夹里的 <strong>BetterGI.exe</strong>。弹出“是否允许更改”时点“是”，官方版也是这样。</p>
-  <div class="box warn">
-    <span class="title">第一次打开，弹出蓝色的“Windows 已保护你的电脑”？</span>
-    <p>因为这个程序没有购买数字签名，Windows 不认识它。确认压缩包是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>或 <code>dl.monodock.org</code> 下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
-    <p>别处转发来的压缩包不要这样放行。</p>
-  </div>
+  <p>装好后点<strong>“打开 BetterGI”</strong>，以后双击桌面上的 <strong>BetterGI-MCP</strong>。解压的，双击文件夹里的 <strong>BetterGI.exe</strong>。弹出“是否允许更改”时点“是”，官方版也是这样。</p>
   <p>再打开原神就行，<strong>不用回来点“启动”</strong>：AI 看画面、操控角色，或者切换账号时，BetterGI 会自己连上游戏。</p>
   <p>你自己在 BetterGI 里点过“停止”的话，它就不会自动连，要在首页点一次<strong>“启动”</strong>。不用 AI、只用 BetterGI 自己的功能时，也照旧要点“启动”。</p>
 </div>
@@ -245,18 +245,10 @@
 <div class="step">
   <span class="num">3</span>
   <h3>接入 AI 客户端</h3>
-  <p>双击文件夹里的 <strong>“接入AI客户端.cmd”</strong>。如果弹出“打开文件 - 安全警告”，点<strong>“运行”</strong>（原因和上一步一样）。接着会出现一个黑色窗口和下面的菜单：</p>
-  <table>
-    <tr><th>输入</th><th>做什么</th></tr>
-    <tr><td><kbd>1</kbd></td><td><strong>接入</strong>：把 BetterGI 加进 AI 客户端。第一次用选这个。</td></tr>
-    <tr><td><kbd>2</kbd></td><td><strong>体检</strong>：一项项检查哪里没配好，并告诉你下一步怎么做。</td></tr>
-    <tr><td><kbd>3</kbd></td><td><strong>撤销接入</strong>：从 AI 客户端里删掉 BetterGI 这一项，别的设置不动。</td></tr>
-    <tr><td><kbd>4</kbd></td><td><strong>还原备份</strong>：把 AI 客户端的设置换回接入之前的样子。</td></tr>
-    <tr><td><kbd>5</kbd></td><td>退出。</td></tr>
-    <tr><td><kbd>6</kbd></td><td>切换语言（Language）：简中、繁中、英文、日文。</td></tr>
-    <tr><td><kbd>7</kbd></td><td><strong>多账号切换</strong>（可选）：有几个原神账号才用得到，见<a href="#accounts">第 6 节</a>。</td></tr>
-  </table>
-  <p>输入 <kbd>1</kbd>，按回车。</p>
+  <p>在 BetterGI 左侧栏下面点 <strong>“MCP”</strong>，再点<strong>“打开设置窗口”</strong>。AI 连没连上、切换账号、反馈问题也都在这一页。</p>
+  <p>不开 BetterGI 也行：双击安装文件夹里的 <strong>“接入AI客户端.cmd”</strong>，打开的是同一个窗口。如果弹出“打开文件 - 安全警告”，点<strong>“运行”</strong>（原因和上一步一样）。接着会打开设置窗口。</p>
+  <p>在“AI 客户端”下面找到你用的那个，点<strong>“接入”</strong>。窗口最上面变成绿色的“都配好了”就行；哪里没配好，它会用橙色圆点标出来，并写清怎么改。</p>
+  <p>用的是别的 AI 客户端，点“其他 AI 客户端”那一行的<strong>“复制配置”</strong>，粘贴到它的 MCP 设置里。</p>
   <p>然后<strong>把 AI 客户端完全退出，再重新打开</strong>。只关窗口不算：Claude Desktop 在屏幕右下角的托盘里还有图标，右键它选“退出”。</p>
 </div>
 
@@ -305,8 +297,8 @@
 
 <h3>急停以后怎么恢复</h3>
 <p>急停后，AI 不能自己恢复操作，这是故意的。</p>
-<p>要让它继续，打开 BetterGI <strong>首页</strong>，把<strong>“允许 MCP 操控角色”</strong>重新打开。</p>
-<p>这个开关只有在 AI 操作过角色以后才会出现。重启 BetterGI 后也会恢复成允许。</p>
+<p>要让它继续，打开 BetterGI 左侧的 <strong>“MCP”</strong>页，把<strong>“允许 MCP 操控角色”</strong>重新打开。</p>
+<p>首页上也会出现同一个开关。不想让 AI 操作时，也可以在这里先关掉。重启 BetterGI 后也会恢复成允许。</p>
 
 <h3>AI 操作时要注意</h3>
 <ul>
@@ -314,6 +306,7 @@
   <li><strong>原神窗口要留在最前面。</strong>给 AI 发完消息后，点一下游戏窗口。</li>
   <li>想切到别的窗口，按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 或 <kbd>Win</kbd> 键。游戏会锁住鼠标，直接点别的窗口点不到。一切走，AI 正在做的动作就会停下。</li>
   <li>抽卡、充值、强化、分解这类会花资源的按钮，AI 会被拦下，要你自己点。拦截靠识别文字，<strong>不保证每次都拦住</strong>，所以请在旁边看着。</li>
+  <li>想让 AI 连这些按钮也能点：在“MCP”页点“打开设置窗口”，在最下面开启“完全访问模式”。花掉的东西找不回来，用完记得关掉。F12 急停始终有效。</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -323,14 +316,14 @@
 
 <h3>用小窗口切换（不需要 AI）</h3>
 <ol>
-  <li>双击文件夹里的 <strong>“切换账号.cmd”</strong>。窗口左上角选 HoYoverse 还是米哈游，右上角换语言。</li>
+  <li>在 BetterGI 的“MCP”页点<strong>“打开切号窗口”</strong>，或双击文件夹里的 <strong>“切换账号.cmd”</strong>。窗口左上角选 HoYoverse 还是米哈游，右上角换语言。</li>
   <li>第一次打开时，如果有登录着、还没存过的号，它会问你。点<strong>“存下来”</strong>就好。</li>
   <li>要存别的号，点<strong>“加新号”</strong>，照窗口里的提示在游戏里登录。进到大世界后，会自动存好。</li>
   <li>以后点号旁边的<strong>“切换”</strong>，它就会换好号并启动游戏。游戏开着时，会先问你再关。</li>
 </ol>
 
 <h3>让 AI 切换</h3>
-<p><strong>默认是关着的</strong>，要用再开：双击“接入AI客户端.cmd”，输入 <kbd>7</kbd>，再输入 <kbd>1</kbd>，照提示输入 <kbd>y</kbd>。AI 客户端是从微软商店安装的（比如 Claude Desktop），问你要不要启用“账号执行器”时，也输入 <kbd>y</kbd>。做完后，完全退出 AI 客户端再打开。想关掉，再输入一次 <kbd>7</kbd>、<kbd>1</kbd>。</p>
+<p><strong>默认是关着的</strong>，要用再开：双击“接入AI客户端.cmd”，在“允许 AI 切换账号”那一行点<strong>“开启”</strong>。做完后，完全退出 AI 客户端再打开。想关掉，在同一行点“关闭”。</p>
 <p>开好以后，就可以这样说：</p>
 <div class="say"><q>我存了哪些账号？现在登的是哪个？</q></div>
 <div class="say"><q>切到“小号”，启动游戏。</q>
@@ -355,7 +348,7 @@
 <ol>
   <li>接入以后，AI 客户端有没有<strong>完全退出再打开</strong>？托盘里的图标也要退出。</li>
   <li>开着的是不是这个增强版？如果开的是官方 BetterGI，请退出它，再打开这个文件夹里的 BetterGI.exe。</li>
-  <li>双击“接入AI客户端.cmd”，输入 <kbd>2</kbd> 做体检。哪一项“有问题”，就照它写的“下一步”去做，做完再体检一次。</li>
+  <li>双击“接入AI客户端.cmd”，看有没有橙色圆点的项目。照它写的做，做完点“重新检查”。</li>
   <li>体检说服务端没有回应，可能是杀毒软件拦住了。把整个 BetterGI 文件夹加进杀毒软件的信任列表再试。</li>
 </ol>
 
@@ -382,33 +375,42 @@
 <p>它说找不到的话，可以直接把材料的中文名告诉它。</p>
 
 <h3>怎么更新</h3>
-<p>已经装过的，下<strong>升级包</strong>就行，文件名里带 <code>upgrade</code>，比完整包小得多。你的设置、脚本和存过的账号都会留着，也不用重新接入 AI 客户端。</p>
+<p>只下载变了的部分。你的设置、脚本和存过的账号都会留着，也不用重新接入 AI 客户端。</p>
 <ol>
-  <li>BetterGI 提示有新版时，点“是”，浏览器会开始下载，或打开下载页面。也可以自己到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载。BetterGI 不会自己替换文件。</li>
-  <li>退出 BetterGI 和切号小窗口，完全退出 AI 客户端。</li>
-  <li>解压升级包，把里面的<strong>所有文件</strong>复制到旧文件夹里（有 <strong>BetterGI.exe</strong> 的那一层），选<strong>“替换目标中的文件”</strong>。</li>
-  <li>重新打开 BetterGI 和 AI 客户端。</li>
+  <li>BetterGI 提示有新版时，点“是”，它会退出，更新完再自己打开。也可以双击文件夹里的 <strong>BetterGI-MCP.update.exe</strong>。</li>
+  <li>完全退出 AI 客户端，再打开。</li>
 </ol>
-<p>升级包里只有改过的文件，不能单独运行，一定要覆盖到旧文件夹里。</p>
+<p><strong>v0.4 和更早的版本</strong>没有这个更新程序，点“是”后浏览器会下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，也可以点这里的链接自己下。退出 BetterGI，双击它。窗口标题是“更新”就点“更新”；是“安装”的话，点“浏览”选旧文件夹（有 <strong>BetterGI.exe</strong> 的那一层），再点“安装”。</p>
+<p>更新时 AI 客户端可以开着。更新完要把它<strong>完全退出再打开</strong>，才会用上新版。</p>
+<p>更新到一半断网或关机了，再打开一次 BetterGI-MCP.update.exe 就行，它会先恢复原样，再接着更新。</p>
 
-<h3>升级包用不了，怎么换完整包</h3>
+<h3>更新程序用不了，怎么换完整包</h3>
 <ol>
-  <li>发布页写着这一版要用完整包，或者覆盖后打不开时，下载完整包，解压到一个<strong>新文件夹</strong>。</li>
+  <li>到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个<strong>新文件夹</strong>。没装过 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a>的，先装上。</li>
   <li>把旧文件夹里的 <strong>User</strong> 文件夹复制到新文件夹里，你的设置和订阅的脚本都在里面。如果平时用外语界面，复制前先删掉旧 User 里的 <strong>I18n</strong> 文件夹，免得旧译文盖掉新译文。</li>
   <li>存过几个游戏账号的，把旧文件夹里的 <code>BGI_MCP\accounts\data</code> 也复制到新文件夹的同一位置，不然要重新存一遍。</li>
-  <li>在新文件夹里双击“接入AI客户端.cmd”，输入 <kbd>1</kbd>。文件夹换了位置，要重新接一次。启用过“账号执行器”或“免 UAC”的，再输入 <kbd>7</kbd> 重新启用一次。</li>
+  <li>在新文件夹里双击“接入AI客户端.cmd”，点“重新接入”。文件夹换了位置，要重新接一次。开启过“允许 AI 切换账号”的，那一行有“修好”就点一下；启用过“不再弹框”的，打开“切换账号”窗口，在最下面重新启用。</li>
   <li>完全退出 AI 客户端，再打开。</li>
 </ol>
 
 <h3>怎么卸载</h3>
 <ol>
-  <li>双击“接入AI客户端.cmd”，输入 <kbd>3</kbd> 撤销接入。启用过“账号执行器”或“免 UAC”的，先输入 <kbd>7</kbd> 把它们关掉。</li>
+  <li>双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“撤销接入”。开启过“允许 AI 切换账号”的，也在这里关掉；启用过“不再弹框”的，在“切换账号”窗口最下面停用。</li>
   <li>完全退出 AI 客户端，再打开。</li>
-  <li>退出 BetterGI，删掉整个文件夹。想留着设置，先把 User 文件夹另存一份。</li>
+  <li>退出 BetterGI。用安装程序装的，在 Windows 的“设置 → 应用”里卸载 BetterGI-MCP；你的 User 文件夹和存过的账号会留在原处，不要了再自己删。解压的，直接删掉整个文件夹，想留着设置，先把 User 文件夹另存一份。</li>
 </ol>
 
+<h3>问题解决不了，怎么反馈</h3>
+<p>AI 或体检提到“环境问题 E01”这类编号时，是电脑上有个设置要改，不是程序坏了。照它说的步骤改；看不懂就把编号告诉 AI，让它一步步教你。改好就不用反馈了。</p>
+<p>在 BetterGI 的“MCP”页点<strong>“反馈”</strong>，或双击文件夹里的 <strong>“反馈问题.cmd”</strong>，写一句遇到了什么，点“提交”。不用注册账号，日志会自动带上，不用自己找。提交后会给你一个编号，问进展时报这个编号就行。BetterGI 的“设置”最下面也有“反馈问题”。</p>
+<ul>
+  <li><strong>会发送</strong>：版本、系统、体检结果、最近的日志。用户名、文件路径、UID、邮箱、兑换码、登录信息会先在你的电脑上去掉。想先看一眼，点“看看会发什么”。</li>
+  <li><strong>不会发送</strong>：你的配置、存过的账号、脚本内容、和 AI 的对话、截图。</li>
+  <li>只有开发者看得到。你写的话会原样发送，不要写密码。</li>
+</ul>
+
 <h3>接入把我 AI 客户端的设置弄乱了</h3>
-<p>接入前会自动备份。双击“接入AI客户端.cmd”，输入 <kbd>4</kbd> 还原备份，然后完全退出 AI 客户端再打开。</p>
+<p>接入前会自动备份。双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“还原备份”，然后完全退出 AI 客户端再打开。</p>
 
 </div>
 
@@ -452,7 +454,7 @@
   <li>本软件的界面使用了 MiSans 字体。</li>
 </ul>
 
-<p>完整源码：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 服务端和工具</a>。反馈问题也请到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>，不要打扰官方 BetterGI。</p>
+<p>完整源码：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 服务端和工具</a>。遇到问题请双击“反馈问题.cmd”，也可以到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>（所有人可见），不要打扰官方 BetterGI。</p>
 
 <footer>
   本说明随发布包分发，不联网，可以直接打印。

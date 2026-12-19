@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-rem Double-click entry for connecting BetterGI MCP to AI clients.
-rem Kept ASCII-only on purpose: cmd reads this file in the system code page,
-rem so all Chinese text is printed by Node (setup.mjs), not by this file.
+rem Double-click entry: opens the setup window (panel.ps1).
+rem With arguments it stays in this console and runs setup.mjs, e.g. "check" or "menu".
+rem Kept ASCII-only on purpose: cmd reads this file in the system code page.
 rem Every path below is quoted, so folders with spaces, Chinese, ( ) or & work.
 rem No ( ) blocks are used, because a ")" in a folder name would end the block.
 
@@ -12,13 +12,21 @@ set "ROOT=%~dp0"
 if exist "%ROOT%setup.mjs" set "ROOT=%~dp0..\..\"
 set "NODE=%ROOT%BGI_MCP\node\node.exe"
 set "SETUP=%ROOT%BGI_MCP\setup\setup.mjs"
+set "PANEL=%ROOT%BGI_MCP\setup\panel.ps1"
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 if not exist "%SETUP%" goto nosetup
-if exist "%NODE%" goto run
+if exist "%NODE%" goto start
 where node >nul 2>nul
 if errorlevel 1 goto nonode
-echo [BetterGI MCP] BGI_MCP\node\node.exe not found, using node from PATH.
 set "NODE=node"
+
+:start
+if not "%~1"=="" goto run
+if not exist "%PANEL%" goto run
+if not exist "%PS%" goto run
+start "" "%PS%" -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "%PANEL%" -Node "%NODE%"
+exit /b 0
 
 :run
 "%NODE%" "%SETUP%" %*

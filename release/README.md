@@ -8,8 +8,9 @@
 
 | 参数 | 是什么 | 去哪拿 |
 |---|---|---|
-| `--publish` | 增强版的 Release 产物目录 | 按第 10 节的编译参数编译出来，参数里要有 `-p:SelfContained=true`、`-p:PathMap=…`、`-p:Version=版本号` |
+| `--publish` | 增强版的 Release 产物目录 | 按第 10 节的编译参数编译出来，参数里要有 `-p:SelfContained=false`、`-p:PathMap=…`、`-p:Version=版本号` |
 | `--deps` | 这次编译留下的 `BetterGI.deps.json`，写着实际打进包的组件 | 分支里的 `BetterGenshinImpact/obj/Release/net8.0-windows10.0.22621.0/win-x64/`。要和 `--publish` 是同一次编译的，版本号对不上会停 |
+| `--updater` | `BetterGI-MCP.update.exe` | `node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <目录>`，要和 `--version` 同一个版本号 |
 | `--nuget` | 可选，NuGet 包目录 | 默认 `%USERPROFILE%\.nuget\packages`，编译过就有 |
 | `--official` | 官方 BetterGI 0.68.0 的解压目录 | 只从里面取 `Assets/Map/Editor/index.html` 和 `Assets/Web/ScriptRepo/index.html` 两个文件，别的都不碰 |
 | `--node` | Node.js **v26.15.0** 官方 Windows x64 单文件 | <https://nodejs.org/dist/v26.15.0/win-x64/node.exe>，约 95 MB。脚本会核对 SHA-256，不是这一份就停 |
@@ -28,7 +29,7 @@ node.exe 的 SHA-256 写在 `pack.mjs` 开头的 `NODE` 常量里，取自 <http
 |---|---|
 | `BGI_MCP/server/` | `BGI_MCP/server/` |
 | `BGI_MCP/setup/`（含 `lang-*.mjs` 语言文件） | `BGI_MCP/setup/` |
-| 最外层的双击入口 `接入AI客户端.cmd`、`Connect-AI-Client.cmd`（英文名，给非中文系统用） | `BGI_MCP/setup/` |
+| 最外层的双击入口 `接入AI客户端.cmd`、`反馈问题.cmd`，以及英文名的 `Connect-AI-Client.cmd`、`Report-Problem.cmd`（给非中文系统用） | `BGI_MCP/setup/` |
 | 最外层的使用说明 `使用说明.html`（简中）、`guide.zh-Hant.html`、`guide.en.html`、`guide.ja.html` | `docs/`，文件名不变 |
 
 ## 用法
@@ -39,6 +40,7 @@ node.exe 的 SHA-256 写在 `pack.mjs` 开头的 `NODE` 常量里，取自 <http
 node release/pack.mjs `
   --publish   D:\build\publish `
   --deps      bettergi-src\BetterGenshinImpact\obj\Release\net8.0-windows10.0.22621.0\win-x64\BetterGI.deps.json `
+  --updater   release\out\installer\BetterGI-MCP.update.exe `
   --official  D:\BetterGI-0.68.0 `
   --node      D:\downloads\node.exe `
   --node-license D:\downloads\NODE_LICENSE `
@@ -67,10 +69,11 @@ node release/pack.mjs `
 
 ## 它会拦下什么
 
-缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`Assets/`、5 个 `*_cor3.dll`（说明没带 `SelfContained`）、官方包里的两个网页、`server.mjs`、`setup.mjs`、两个双击入口、四份使用说明、两份许可证、任何一个第三方组件的许可证原文。
+缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`BetterGI-MCP.update.exe`、`Assets/`、官方包里的两个网页、`server.mjs`、`setup.mjs`、两个双击入口、四份使用说明、两份许可证、任何一个第三方组件的许可证原文。
 
 发现下面这些也会停，**不会悄悄删掉**，要你自己去处理：
 
+- `*_cor3.dll`：说明编译时把 .NET 打进去了，要带 `-p:SelfContained=false`
 - `User/config.json`、日志（`*.log`、`log/`、`logs/`）、内置网页的浏览数据（`*.WebView2/`）
 - 密钥：`.env`、`*.pem`、`*.key`、`*.pfx`、SSH 私钥这类文件；文本文件里像 `sk-…`、`AIza…`、`ghp_…`、私钥头这样的内容
 - 个人路径：任何文件（包括 exe、dll）里出现本机的用户目录，多半是编译时漏了 `PathMap`；文本文件里出现别人的 `C:\Users\某人\`、`/home/某人/`
@@ -88,24 +91,28 @@ node release/pack.mjs `
 
 > 已用 Windows 资源管理器解压核对过真实大小的包（约 920 MB），中文文件名正常。7-Zip 还没试过。
 
-## 升级包
+## 在线安装和更新用的文件
 
-完整包打好后，再打一个只含改动文件的升级包。`--old` 给以前每一版的 `SHA256SUMS.txt`（发布包最外层就有），给了哪几版，就能从哪几版直接升：
+完整包打好后，生成 `online.json` 和 `pack-<版本>.bin`。格式和原理见[需求与架构](../docs/需求与架构.md)第 9 节。只能在 Windows 上跑。
 
 ```powershell
-node release/upgrade.mjs --new release\out\v04\BetterGI-MCP --old v01\SHA256SUMS.txt --old v03\SHA256SUMS.txt --out release\out\v04\BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip
+node release/online.mjs --new release\out\v06\BetterGI-MCP --version 0.68.0+mcp.20270101 --tools <HDiffPatch 工具文件夹> `
+  --prev <上一版的 online.json> --old <上一版的发布包文件夹> --out release\out\v06\online
 ```
 
-压缩包里不套文件夹，解压后覆盖旧文件夹。`User` 里除了 `I18n` 有别的文件变了会停下，这时只发完整包。新版删掉的文件会留在旧文件夹里，脚本会列出来。
+- `--tools` 里放 HDiffPatch v5.1.3 官方 Windows 64 位版的 `hdiffz.exe` 和 `hpatchz.exe`，下载地址和哈希在 `installer/build.mjs` 开头，对不上会停。
+- `--prev` 一定要给（v0.5 是第一版，没有）：没变的内容引用以前的 pack，不重复上传；历代旧版的残留清单也从这里接着传下去。
+- `--old` 给以前公开过的发布包，能从哪几版用差分升级就给哪几版。没给到的版本也能升，只是下载完整文件。
+- 先把 `release/highlights.json` 改成这一版的：版本号，四种语言各几条用户最感受得到的变化。更新完会显示在窗口里。版本号没改会停。
 
 ## 传到国内下载站
 
-GitHub Release 发出去之后再做。`publish-r2.mjs` 把同样的两个 zip 传到 `https://dl.monodock.org/bettergi-mcp/`，再更新客户端查的 `latest.json`。没有升级包的版本不给 `--upgrade`，清单就指向完整包。
+GitHub Release 发出去之后再做，附件要有四个：完整压缩包、`BetterGI-MCP.OnlineInst.exe`（就是 `BetterGI-MCP.update.exe` 改个名）、`online.json`、这一版的 pack。`publish-r2.mjs` 把同样的四个文件传到 `https://dl.monodock.org/bettergi-mcp/`，再更新客户端查的 `latest.json`。
 
 先预览，不联网、不需要凭据：
 
 ```powershell
-node release/publish-r2.mjs --zip 完整包.zip --upgrade 升级包.zip --version 0.68.0+mcp.20261213
+node release/publish-r2.mjs --zip 完整包.zip --installer BetterGI-MCP.update.exe --online release\out\v05\online --version 0.68.0+mcp.20261220
 ```
 
 上传要一个只能读写这个存储桶的 R2 令牌，写进 `release/.env`（已被 git 忽略，**不要提交，也不要贴到聊天里**）：
@@ -116,22 +123,25 @@ R2_ACCESS_KEY_ID=…
 R2_SECRET_ACCESS_KEY=…
 ```
 
-确认后上传（要 Node 20.6 以上）：
+确认后上传（要 Node 20.6 以上），参数同上，命令开头加 `--env-file`，末尾加 `--upload`：
 
 ```powershell
-node --env-file=release/.env release/publish-r2.mjs --zip 完整包.zip --upgrade 升级包.zip --version 0.68.0+mcp.20261213 --upload
+node --env-file=release/.env release/publish-r2.mjs --zip … --installer … --online … --version … --upload
 ```
 
-- 和 GitHub Release 里的附件 SHA-256 不一样就不传；同名不同内容不覆盖；压缩包能公开下载了才换 `latest.json`。中途失败直接重跑，传过的会跳过。
-- 想退回上一版，用上一版的两个 zip 和版本号再跑一次，清单就指回去。
-- 免费存储 10 GB，每版约 0.7 GB，快满时到 Cloudflare 后台删旧的 zip。
+- 和 GitHub Release 里的附件 SHA-256 不一样就不传；带版本号的文件同名不同内容不覆盖；都能公开下载了才换 `latest.json`。中途失败直接重跑，传过的会跳过。
+- `BetterGI-MCP.OnlineInst.exe` 和 `online.json` 名字固定，每版都会被换掉。更新程序直接读 `online.json`，所以它一换上，打开更新程序的人就会装到新版。
+- 免费存储 10 GB，第一版约 1.1 GB，以后每版是完整压缩包加变了的内容。快满时删旧的压缩包，**不要删 `online/` 里的 pack**。
 
 ## 测试
 
 ```
 node release/test.mjs
 node release/test-r2.mjs
+node installer/test.mjs --tools <HDiffPatch 工具文件夹>
 ```
+
+`installer/test.mjs` 只能在装了 .NET 8 的 Windows 上跑：真的编译并运行安装程序，下载站用本机假的，测安装、差分升级、限流、断网续传、中途被结束后退回、文件被占用、卸载。约三分钟。
 
 `test-r2.mjs` 在本机起一个假的下载站，测签名、上传、重跑跳过和几条拦截，不联网。`test.mjs` 测打包：
 

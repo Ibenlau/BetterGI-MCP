@@ -6,10 +6,12 @@ import { BAD, KEY, MIN_NODE, OK, SERVER, UNKNOWN, context, isObj, samePath } fro
 import { CLIENTS, pickTargets, targetName } from "./clients.mjs";
 import { readConfig } from "./config.mjs";
 import { t } from "./i18n.mjs";
+import { createBgi } from "../server/bgi.mjs";
 
-// 每项结果是 { item, status, detail, next }：status 是 common.mjs 的状态码，用来判断；其余是当前语言的文字，只用来显示。
+// 每项结果是 { item, status, detail, next, code }：status 是 common.mjs 的状态码，用来判断；code 是环境问题的编号，总表在 README.md；
+// 其余是当前语言的文字，只用来显示。
 
-const HOW_INSTALL = (id) => t("how.install", { id });
+const HOW_INSTALL = (id) => t("how.install", { id, name: CLIENTS[id].name });
 
 export function checkNode(version = process.versions.node) {
   const [a, b] = version.split(".").map(Number);
@@ -17,7 +19,7 @@ export function checkNode(version = process.versions.node) {
   const item = t("item.node");
   return good
     ? { item, status: OK, detail: t("node.ok", { version, path: process.execPath }) }
-    : { item, status: BAD, detail: t("node.old", { version }), next: t("node.oldNext", { min: MIN_NODE.join(".") }) };
+    : { item, status: BAD, code: "E16", detail: t("node.old", { version }), next: t("node.oldNext", { min: MIN_NODE.join(".") }) };
 }
 
 export function checkBgi(found) {
@@ -29,11 +31,11 @@ export function checkBgi(found) {
 /** 启动 MCP 服务端，问它有哪些工具，然后关掉。列工具时服务端不会碰 BetterGI。 */
 export function checkServer(root, { timeout = 15000, nodePath = process.execPath, server = SERVER } = {}) {
   const item = t("item.server");
-  if (!existsSync(server)) return Promise.resolve({ item, status: BAD, detail: t("server.missing", { file: server }), next: t("pkg.broken") });
+  if (!existsSync(server)) return Promise.resolve({ item, status: BAD, code: "E16", detail: t("server.missing", { file: server }), next: t("pkg.broken") });
   return new Promise((done) => {
     const child = spawn(nodePath, [server, ...(root ? ["--bgi-root", root] : [])], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "", err = "", finished = false, version;
-    const finish = (r) => { if (finished) return; finished = true; clearTimeout(timer); child.kill(); done({ item, ...r }); };
+    const finish = (r) => { if (finished) return; finished = true; clearTimeout(timer); child.kill(); done({ item, ...(r.status === BAD && { code: "E16" }), ...r }); };
     const timer = setTimeout(() => finish({ status: BAD, detail: t("server.timeout", { sec: timeout / 1000 }), next: t("server.timeoutNext") }), timeout);
     const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
     child.on("error", (e) => finish({ status: BAD, detail: t("server.spawnFail", { code: e.code ?? e.message }), next: t("server.spawnFailNext") }));
@@ -90,7 +92,17 @@ export function checkClient(id, { root, configPath, ctx = context(), nodePath = 
   const c = CLIENTS[id];
   const pick = pickTargets(id, { ctx, configPath, explicit: true });
   if (pick.unknown) return [{ item: t("item.config", { name: c.name }), status: UNKNOWN, detail: t("cfg.unknownOs"), next: t("cfg.unknownOsNext") }];
-  return pick.targets.map((tg) => checkTarget(id, tg, { root, platform: ctx.platform, nodePath }));
+  return pick.targets.map((tg) => checkTarget(id, tg, { root, platform: ctx.platform, nodePath }))
+    .map((r) => (r.status === BAD ? { ...r, code: "E15" } : r));
+}
+
+/** 有没有别的 BetterGI 开着，多半是官方版。同一时间只能开一份。查不了就不报。 */
+async function checkOthers(root, platform) {
+  if (platform !== "win32" || !root) return [];
+  let others;
+  try { ({ otherInstances: others } = await createBgi(root).status()); } catch { return []; }
+  const item = t("item.others");
+  return [others ? { item, status: BAD, code: "E02", detail: t("E02.what"), next: t("E02.fix") } : { item, status: OK, detail: t("others.ok") }];
 }
 
 function countJson(dir, limit = 100000) {
@@ -113,7 +125,7 @@ export function checkRoutes(root) {
   const dir = join(root, "User", "AutoPathing"), n = existsSync(dir) ? countJson(dir) : 0;
   return n
     ? { item, status: OK, detail: t("routes.ok", { n, dir }) }
-    : { item, status: BAD, detail: t("routes.none"), next: t("routes.noneNext") };
+    : { item, status: BAD, code: "E12", detail: t("routes.none"), next: t("routes.noneNext") };
 }
 
 export async function runChecks({ root, found, clients, configPath, ctx = context(), serverOptions }) {
@@ -121,6 +133,7 @@ export async function runChecks({ root, found, clients, configPath, ctx = contex
   return [
     checkNode(),
     checkBgi(found),
+    ...await checkOthers(root, ctx.platform),
     await checkServer(root, serverOptions),
     ...clients.flatMap((id) => checkClient(id, { root, configPath, ctx })),
     checkRoutes(root),
@@ -129,7 +142,7 @@ export async function runChecks({ root, found, clients, configPath, ctx = contex
 
 export function formatChecks(results) {
   const mark = { [OK]: "✔", [BAD]: "✘", [UNKNOWN]: "？" };
-  const lines = results.map((r) => t("check.line", { mark: mark[r.status], item: r.item, status: t(`status.${r.status}`), detail: r.detail }) + (r.next ? t("check.next", { next: r.next }) : ""));
+  const lines = results.map((r) => t("check.line", { mark: mark[r.status], item: r.item, status: t(`status.${r.status}`), detail: r.detail + (r.code ? ` [${r.code}]` : "") }) + (r.next ? t("check.next", { next: r.next }) : ""));
   const bad = results.filter((r) => r.status === BAD).length;
   lines.push("", bad ? t("check.someBad", { n: bad }) : t("check.allGood"));
   return lines.join("\n");

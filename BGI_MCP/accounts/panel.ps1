@@ -12,40 +12,16 @@ if (-not $Node) {
     if (-not (Test-Path -LiteralPath $Node)) { $Node = 'node' }
 }
 
+. (Join-Path $PSScriptRoot 'panel-common.ps1')
+
 # ---------- one window per folder ----------
-# True for the first window. Otherwise asks that one to come to the front, and this process has nothing left to do.
-# The signal stays set, so it also works while the first one is still loading.
-function Enter-Single {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($Cli).ToLowerInvariant())), 0, 8)
-    $script:showSignal = New-Object Threading.EventWaitHandle $false, 'AutoReset', "Local\BetterGI-MCP-panel-$id-show"
-    $script:single = New-Object Threading.Mutex $false, "Local\BetterGI-MCP-panel-$id"
-    try { if ($script:single.WaitOne(0)) { return $true } } catch { return $true } # abandoned: the previous window was killed
-    try { [void][BgiPanel.Native]::AllowSetForegroundWindow(-1) } catch { }
-    [void]$script:showSignal.Set()
-    return $false
-}
-function Show-Front {
-    if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
-    [void]$window.Activate()
-    $window.Topmost = $true; $window.Topmost = $false # on top even when Windows refuses the focus
-}
 if (-not $NoShow) {
-    try {
-        Add-Type -Namespace BgiPanel -Name Native -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
-'@
-        # Own taskbar button with the window icon, instead of being grouped under PowerShell
-        [void][BgiPanel.Native]::SetCurrentProcessExplicitAppUserModelID('BetterGI-MCP.AccountPanel')
-    } catch { }
+    Set-AppId 'BetterGI-MCP.AccountPanel'
     if (-not (Enter-Single)) { exit 0 }
 }
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 # ---------- texts and saved choices ----------
 $script:texts = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'panel-lang.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
-$script:langs = @('zh-Hans', 'zh-Hant', 'en', 'ja')
 $script:prefFile = Join-Path (Split-Path -Parent $Cli) 'data\panel.json'
 $script:tabs = [ordered]@{ hk4e_global = 'TabGlobal'; hk4e_cn = 'TabCn' } # in the order shown; the first one opens until the user picks
 function Read-Pref {
@@ -60,22 +36,10 @@ function Read-Pref {
 }
 $script:pref = Read-Pref
 
-function Get-DefaultLang([string]$Name) {
-    if ($Name -match '^ja') { return 'ja' }
-    if ($Name -match '^zh-(Hant|TW|HK|MO)') { return 'zh-Hant' }
-    if ($Name -match '^zh') { return 'zh-Hans' }
-    return 'en'
-}
 if ($script:langs -contains $Lang) { $script:lang = $Lang }
 elseif ($script:pref.lang) { $script:lang = $script:pref.lang }
 else { $script:lang = Get-DefaultLang ([Globalization.CultureInfo]::CurrentCulture.Name) }
 
-function T([string]$Key, [hashtable]$Vars = @{}) {
-    $s = $script:texts.($script:lang).$Key
-    if ($null -eq $s) { return $Key }
-    foreach ($k in $Vars.Keys) { $s = $s.Replace("{$k}", [string]$Vars[$k]) }
-    return $s
-}
 function Save-Pref {
     try {
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $script:prefFile))
@@ -86,14 +50,10 @@ function Save-Pref {
 
 # ---------- window ----------
 # Layout and styles: panel.xaml (window) and panel-card.xaml (one account)
-function Read-Xaml([string]$Name) { return [IO.File]::ReadAllText((Join-Path $PSScriptRoot $Name), [Text.Encoding]::UTF8) }
-$xaml = Read-Xaml 'panel.xaml'
-$cardXaml = Read-Xaml 'panel-card.xaml'
+$xaml = Read-Xaml (Join-Path $PSScriptRoot 'panel.xaml')
+$cardXaml = Read-Xaml (Join-Path $PSScriptRoot 'panel-card.xaml')
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
-try {
-    $ico = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'panel.ico')))
-    $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($ico, 'None', 'OnLoad')
-} catch { }
+Set-WindowIcon
 $ui = @{}
 foreach ($n in 'Main', 'TabCn', 'TabGlobal', 'LangBox', 'Banner', 'BannerText', 'BannerBtn', 'List', 'AddBtn', 'Bar', 'Status', 'Hint', 'UacRow', 'UacText', 'UacBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
     $ui[$n] = $window.FindName($n)
@@ -104,60 +64,11 @@ $script:uac = $null        # last "uac-free status"
 $script:busy = $false
 $script:gameOn = $false     # the region shown is running
 $script:otherOn = ''       # another region that is running: the game allows only one at a time
-$script:jobs = New-Object Collections.ArrayList
-$script:askActions = @()
 $script:lastRefresh = [DateTime]::MinValue
 $script:closeWarned = $false
 $script:lookedUnsaved = $false
 
-function Get-Brush([string]$Hex) { (New-Object Windows.Media.BrushConverter).ConvertFromString($Hex) }
-
-# ---------- running accounts.mjs without blocking the window ----------
-function ConvertTo-Arg([string]$s) {
-    if ($s -ne '' -and $s -notmatch '[\s"]') { return $s }
-    $r = [regex]::Replace($s, '(\\*)"', '$1$1\"')
-    $r = [regex]::Replace($r, '(\\+)$', '$1$1')
-    return '"' + $r + '"'
-}
-# $Then gets ($result, $ctx). $result.error is set when the command failed
-function Start-Cli([string[]]$CliArgs, $Ctx, [scriptblock]$Then) {
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = $Node
-    $psi.Arguments = (@($Cli) + $CliArgs | ForEach-Object { ConvertTo-Arg $_ }) -join ' '
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
-    $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
-    try { $p = [Diagnostics.Process]::Start($psi) } catch {
-        & $Then ([pscustomobject]@{ error = [pscustomobject]@{ code = 'NODE_MISSING'; message = $_.Exception.Message } }) $Ctx
-        return
-    }
-    [void]$script:jobs.Add(@{ Proc = $p; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadLineAsync(); Then = $Then; Ctx = $Ctx })
-}
-function Step-Jobs {
-    foreach ($job in @($script:jobs)) {
-        while ($job.Err -and $job.Err.IsCompleted) {
-            $line = $job.Err.Result
-            if ($null -eq $line) { $job.Err = $null; break }
-            if ($line -match '^progress:(\w+)$') { $ui.Status.Text = Get-StageText $Matches[1] }
-            $job.Err = $job.Proc.StandardError.ReadLineAsync()
-        }
-        if (-not $job.Out.IsCompleted) { continue }
-        $script:jobs.Remove($job)
-        $result = $null
-        try { $result = $job.Out.Result | ConvertFrom-Json } catch { }
-        if ($null -eq $result) { $result = [pscustomobject]@{ error = [pscustomobject]@{ code = 'NO_RESULT'; message = '' } } }
-        & $job.Then $result $job.Ctx
-    }
-}
-
 # ---------- state shown in the window ----------
-function Set-Status([string]$Text, [string]$Kind = 'info') {
-    $ui.Status.Text = $Text
-    $ui.Status.Foreground = Get-Brush $(switch ($Kind) { 'ok' { '#1F6B47' } 'bad' { '#B42F2F' } default { '#555D6B' } })
-}
 function Set-Busy([bool]$On, [string]$Text = '') {
     $script:busy = $On
     $script:closeWarned = $false
@@ -299,45 +210,6 @@ function Update-List([string]$Message = '', [string]$Kind = 'info') {
         Show-Accounts
         if (-not $c.Message) { Set-Status (Get-GameText) }
         Find-Unsaved
-    }
-}
-
-# ---------- questions (shown inside the window) ----------
-# $Buttons: @(text, style, scriptblock), ... ; the scriptblock gets ($ctx, $typedText)
-function Show-Ask([string]$Title, [string]$Text, $Ctx, [object[]]$Buttons, $InputText = $null) {
-    $ui.AskTitle.Text = $Title
-    $ui.AskText.Text = $Text
-    $ui.AskInput.Visibility = $(if ($null -eq $InputText) { 'Collapsed' } else { 'Visible' })
-    $ui.AskInput.Text = [string]$InputText
-    $ui.AskButtons.Children.Clear()
-    $script:askActions = $Buttons
-    $script:askCtx = $Ctx
-    for ($i = 0; $i -lt $Buttons.Count; $i++) {
-        $b = New-Object Windows.Controls.Button
-        $b.Content = $Buttons[$i][0]
-        $b.Style = $window.FindResource($Buttons[$i][1])
-        $b.Margin = '8,8,0,0'
-        $b.Padding = '11,7' # three buttons have to fit on one line in every language
-        $b.Tag = $i
-        $b.IsCancel = $null -eq $Buttons[$i][2]
-        $b.IsDefault = $i -eq ($Buttons.Count - 1) -and $Buttons[$i][1] -eq 'Primary'
-        $b.Add_Click({
-            $action = $script:askActions[$this.Tag][2]
-            $typed = $ui.AskInput.Text.Trim()
-            if ($action -and $ui.AskInput.Visibility -eq 'Visible' -and -not $typed) { [void]$ui.AskInput.Focus(); return }
-            $ui.Overlay.Visibility = 'Collapsed'
-            $ui.Main.IsEnabled = $true
-            if ($action) { & $action $script:askCtx $typed }
-        })
-        [void]$ui.AskButtons.Children.Add($b)
-    }
-    $ui.Main.IsEnabled = $false
-    $ui.Overlay.Visibility = 'Visible'
-    if ($null -ne $InputText) { [void]$ui.AskInput.Focus(); $ui.AskInput.SelectAll() }
-    else {
-        # Enter must not delete anything: with a red last button, start on the first one (cancel)
-        $last = $Buttons.Count - 1
-        [void]$ui.AskButtons.Children[$(if ($Buttons[$last][1] -eq 'Danger') { 0 } else { $last })].Focus()
     }
 }
 

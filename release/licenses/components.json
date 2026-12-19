@@ -47,7 +47,6 @@
   ],
   "ownNuget": ["^BetterGI\\."],
   "extra": [
-    { "name": ".NET 桌面运行时里的第三方代码（WPF、WinForms）", "license": "见原文", "source": "https://github.com/dotnet/wpf", "file": "dotnet-desktop-notices.txt" },
     { "name": "OpenCV 及其自带的图像库（编译在 OpenCvSharpExtern.dll 里）", "license": "Apache-2.0 等", "source": "https://github.com/opencv/opencv/tree/4.11.0", "file": "opencv-native.txt" },
     { "name": "PaddleOCR 文字识别模型（Assets/Model/PaddleOCR）", "license": "Apache-2.0", "source": "https://github.com/PaddlePaddle/PaddleOCR", "file": "PaddlePaddle.PaddleOCR.txt" },
     { "name": "Silero VAD 语音模型（Assets/Model/Vad）", "license": "MIT", "source": "https://github.com/snakers4/silero-vad", "note": "原文在 Assets/Model/Vad/LICENSE" },
@@ -60,6 +59,7 @@
     { "name": "MiSans 字体", "license": "小米 MiSans 字体知识产权许可协议", "source": "https://hyperos.mi.com/font/", "note": "本软件使用了 MiSans 字体" },
     { "name": "Deluge LED 字体", "license": "CC0（公有领域）", "source": "https://fontstruct.com/fontstructions/show/2021353/deluge-led", "note": "作者 weavermedia" },
     { "name": "Fgi-Regular 图标字体", "license": "字体内声明 Copyright (c) Font Awesome", "source": "https://fontawesome.com", "note": "随官方 BetterGI 源码带入" },
-    { "name": "Microsoft Visual C++ 运行库（msvcp140、vcruntime140）", "license": "微软可再分发组件", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "note": "经 BetterGI.VCRuntime 包带入" }
+    { "name": "Microsoft Visual C++ 运行库（msvcp140、vcruntime140）", "license": "微软可再分发组件", "source": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files", "note": "经 BetterGI.VCRuntime 包带入" },
+    { "name": "HDiffPatch v5.1.3 的 hpatchz.exe，及它用到的 zstd、zlib、libdeflate、bzip2、LZMA SDK、xxHash、libmd5（嵌在 BetterGI-MCP.update.exe 里）", "license": "MIT，其余见原文", "source": "https://github.com/sisong/HDiffPatch", "file": "HDiffPatch.txt" }
   ]
 }

@@ -1,0 +1,109 @@
+    <Style x:Key="Btn" TargetType="Button">
+      <Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#1F2430"/>
+      <Setter Property="BorderBrush" Value="#D5D9E0"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="14,7"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1D3F8A"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Btn}">
+      <Setter Property="Background" Value="#2F62C9"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#2F62C9"/>
+    </Style>
+    <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource Btn}">
+      <Setter Property="Background" Value="#C23B3B"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#C23B3B"/>
+    </Style>
+    <Style x:Key="Flat" TargetType="Button" BasedOn="{StaticResource Btn}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="10,6"/>
+    </Style>
+    <!-- Language list and the "..." menu: same flat look as the buttons instead of the classic Windows one -->
+    <Style x:Key="LangItem" TargetType="ComboBoxItem">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#1F2430"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+        <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="10,8" Margin="0,1">
+          <DockPanel>
+            <Path x:Name="check" DockPanel.Dock="Right" Data="M0,4 L3.5,7.5 L10,0.5" Stroke="#2F62C9" StrokeThickness="1.8" VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Hidden"/>
+            <ContentPresenter VerticalAlignment="Center"/>
+          </DockPanel></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#EEF1F6"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="check" Property="Visibility" Value="Visible"/><Setter Property="Foreground" Value="#234A9A"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Lang" TargetType="ComboBox">
+      <Setter Property="ItemContainerStyle" Value="{StaticResource LangItem}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#1F2430"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton x:Name="t" Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="b" CornerRadius="7" Background="#FFFFFF" BorderBrush="#D5D9E0" BorderThickness="1"/>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#F7F9FC"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#2F62C9"/></Trigger>
+                <Trigger Property="Tag" Value="focus"><Setter TargetName="b" Property="BorderBrush" Value="#1D3F8A"/></Trigger>
+              </ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <DockPanel IsHitTestVisible="False" Margin="11,7,11,7">
+            <Path DockPanel.Dock="Right" Data="M0,0 L4,4 L8,0" Stroke="#6B7280" StrokeThickness="1.5" VerticalAlignment="Center" Margin="9,1,0,0"/>
+            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" VerticalAlignment="Center"/>
+          </DockPanel>
+          <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" HorizontalOffset="-10" VerticalOffset="-6" PopupAnimation="Fade" Focusable="False"
+                 IsOpen="{TemplateBinding IsDropDownOpen}">
+            <Grid MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+              <Border CornerRadius="10" Margin="10" Background="#FFFFFF"><Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.2"/></Border.Effect></Border>
+              <Border CornerRadius="10" Margin="10" Background="#FFFFFF" BorderBrush="#E1E4EA" BorderThickness="1" Padding="5,4"><ItemsPresenter/></Border>
+            </Grid>
+          </Popup>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="t" Property="Tag" Value="focus"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Menu" TargetType="ContextMenu">
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, Yu Gothic UI"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#1F2430"/>
+      <Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
+        <Grid>
+          <Border CornerRadius="10" Margin="10" Background="#FFFFFF"><Border.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.2"/></Border.Effect></Border>
+          <Border CornerRadius="10" Margin="10" Background="#FFFFFF" BorderBrush="#E1E4EA" BorderThickness="1" Padding="5,4"><ItemsPresenter/></Border>
+        </Grid></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="MenuRow" TargetType="MenuItem">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+        <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="12,8" Margin="0,1" MinWidth="96"><ContentPresenter ContentSource="Header"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#EEF1F6"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#1F2430"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#1F2430"/><Setter Property="CaretBrush" Value="#1F2430"/>
+      <Setter Property="BorderBrush" Value="#D5D9E0"/><Setter Property="BorderThickness" Value="1"/><Setter Property="SelectionBrush" Value="#2F62C9"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="b" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+          <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#2F62C9"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.55"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ScrollThumb" TargetType="Thumb">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Margin="2" Background="#B4BAC6"/></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb Style="{StaticResource ScrollThumb}"/></Track.Thumb></Track></Grid>
+      </ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Width" Value="Auto"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="10"/><Setter Property="MinHeight" Value="10"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+          <Grid Background="Transparent"><Track x:Name="PART_Track"><Track.Thumb><Thumb Style="{StaticResource ScrollThumb}"/></Track.Thumb></Track></Grid>
+        </ControlTemplate></Setter.Value></Setter></Trigger></Style.Triggers>
+    </Style>

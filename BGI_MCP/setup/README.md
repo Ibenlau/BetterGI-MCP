@@ -14,25 +14,22 @@
 
 ## 最简单的用法：双击
 
-在 BetterGI 文件夹里双击 **`接入AI客户端.cmd`**（不是中文系统的话，双击 **`Connect-AI-Client.cmd`**，两个完全一样），会打开一个窗口，显示：
+在 BetterGI 文件夹里双击 **`接入AI客户端.cmd`**（不是中文系统的话，双击 **`Connect-AI-Client.cmd`**，两个完全一样），会打开设置窗口：
 
-```
-请选择要做什么：
-  1  接入：让已装的 Claude Desktop、Cursor、Antigravity 用上 BetterGI
-  2  体检：查一查哪里没配好
-  3  撤销接入：从这些客户端里删掉 bettergi 这一项
-  4  还原备份：把配置文件换回以前备份的样子
-  5  退出
-  6  切换语言（Language）
-```
+- 最上面一句话说清现在能不能用、还差什么，绿色就是都配好了。
+- **AI 客户端**：每个客户端一行，点“接入”；接好的点“⋯”可以撤销接入、还原备份。别的客户端点“复制配置”，自己粘贴。
+- **检查结果**：有问题的带橙色圆点，写着怎么改。没订阅采集路线只是提醒，不算没配好。
+- **原神账号**：打开切号小窗口，开关“允许 AI 切换账号”。
+- **点击保护**：“完全访问模式”，默认关闭。打开后 BetterGI 不再拦抽卡、充值、消耗这类点击，要先看红框警告、勾选确认；F12 急停、失焦抬键等照旧。开关存在 BetterGI 的 `User/mcp-access.json`，BetterGI 每次点击前现读，马上生效。只有这个窗口能开：`gui.mjs`、命令行菜单和 MCP 工具都不提供。
+- 最下面是使用说明和反馈问题。右上角换语言，和切号小窗口共用一个选择。
 
-输入数字后按回车。做完一项会回到这个菜单，选 5 退出，窗口会停住等你按任意键再关。选 6 可以换成别的语言，马上生效。
+说明：
 
-- 找不到 BetterGI 时，会请你把 `BetterGI.exe` 拖进窗口再按回车。
-- 撤销和还原都要再输入 `y` 确认（`yes` 也行；中文界面还认“是”，日文界面还认“はい”），直接回车就是取消。
+- 找不到 BetterGI 时，会请你选 `BetterGI.exe`。
+- 撤销、还原、开关 AI 切号都会先问一次。
 - 文件夹路径里有中文、空格、括号、`&` 都没关系。
 
-`接入AI客户端.cmd` 和 `Connect-AI-Client.cmd` 内容一字不差，只是文件名不同：中文文件名在没装中文的系统上可能显示成乱码，所以另备一个英文名的。它们用自己所在的位置找 `BGI_MCP\node\node.exe` 和 `BGI_MCP\setup\setup.mjs`，所以要和 `BGI_MCP` 文件夹放在一起，不要单独挪走。源文件在 `BGI_MCP/setup/` 里，打包时复制到发布包最外层；直接在 `BGI_MCP\setup\` 里双击也能用，这时找不到自带的 `node.exe` 就用电脑上装的 Node。
+`接入AI客户端.cmd` 和 `Connect-AI-Client.cmd` 内容一字不差，只是文件名不同：中文文件名在没装中文的系统上可能显示成乱码，所以另备一个英文名的。它们用自己所在的位置找 `BGI_MCP\node\node.exe` 和 `BGI_MCP\setup\setup.mjs`，所以要和 `BGI_MCP` 文件夹放在一起，不要单独挪走。源文件在 `BGI_MCP/setup/` 里，打包时复制到发布包最外层；在命令行里带参数运行时不开窗口，例如 `接入AI客户端.cmd check`；`接入AI客户端.cmd menu` 是以前的数字菜单，窗口打不开时用它。直接在 `BGI_MCP\setup\` 里双击也能用，这时找不到自带的 `node.exe` 就用电脑上装的 Node。
 
 ## 用命令
 
@@ -50,9 +47,33 @@ node BGI_MCP\setup\setup.mjs check
 |---|---|
 | Node 版本 | 够不够新（要 18.17 以上） |
 | BetterGI.exe | 找没找到带 MCP 的这一份 BetterGI |
+| 有没有别的 BetterGI 开着 | 同一时间只能开一份，官方版开着要先退出（只在 Windows 上查） |
 | MCP 服务端 | 能不能启动，能不能列出工具 |
 | Claude Desktop、Cursor、Antigravity 的配置 | 有没有接入，接的是不是现在这一份。商店版和普通版都在时各列一行 |
 | 采集路线 | 有没有在 BetterGI 里订阅采集路线（不订阅也能用其他功能，只是不能自动采材料） |
+
+有问题的那一项后面带着编号，例如 `[E12]`。AI 操作时的报错和警告也用同一套编号，AI 看到就会一步步教用户改。
+
+| 编号 | 问题 |
+|---|---|
+| E01 | 游戏画面不是 1920×1080 窗口化 |
+| E02 | 开着另一份 BetterGI，多半是官方版 |
+| E03 | 连不上 BetterGI：没打开、还在启动，或开的是官方版 |
+| E04 | BetterGI 和 MCP 的版本对不上 |
+| E05 | Windows 不让 AI 客户端连接 BetterGI：两边不是同一个账户 |
+| E06 | BetterGI 还没连上游戏 |
+| E07 | 游戏窗口不在最前面 |
+| E08 | 游戏窗口最小化了 |
+| E09 | 游戏窗口被挡住，或有一部分在屏幕外 |
+| E10 | 用户按过急停，AI 不能再操控角色 |
+| E11 | BetterGI 里没有给这个动作设按键 |
+| E12 | 没订阅采集路线 |
+| E13 | 用的是云原神网页版 |
+| E14 | BetterGI 截不到游戏画面 |
+| E15 | AI 客户端没接入，或接的不是现在这一份 |
+| E16 | Node 或 MCP 服务端有问题：文件缺了、被杀毒软件拦了、版本太旧 |
+
+修法的四种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
 
 ### 第二步：接入
 
@@ -179,8 +200,11 @@ node BGI_MCP/setup/test.mjs
 |---|---|
 | `接入AI客户端.cmd` | 双击入口，打包时复制到发布包最外层 |
 | `Connect-AI-Client.cmd` | 和上面一字不差的英文名双击入口，给非中文系统用，打包时也复制到最外层 |
+| `反馈问题.cmd`、`Report-Problem.cmd` | 打开反馈窗口的双击入口，内容一样，打包时复制到最外层。窗口在 `BetterGI-MCP.update.exe` 里，源码在 `installer/` |
 | `setup.mjs` | 命令行入口和帮助 |
-| `menu.mjs` | 菜单（含切换语言） |
+| `panel.ps1`、`panel.xaml`、`panel-row.xaml`、`panel-lang.json` | 设置窗口：脚本、布局、四种语言的文字。和切号小窗口共用 `../accounts/panel-common.ps1`、`panel-styles.xaml`、`panel-dark.json` |
+| `gui.mjs` | 设置窗口的后台，每个操作调一次，输出 JSON |
+| `menu.mjs` | 数字菜单（含切换语言） |
 | `i18n.mjs` | 选语言、取文案、认确认词 |
 | `lang-zh-Hans.mjs`、`lang-zh-Hant.mjs`、`lang-en.mjs`、`lang-ja.mjs` | 各语言的文案。要平铺在这一层：打包脚本跳过子文件夹，也跳过 `test`、`fake-` 开头的文件 |
 | `clients.mjs` | 各客户端的配置文件位置和写法 |
@@ -188,5 +212,5 @@ node BGI_MCP/setup/test.mjs
 | `actions.mjs` | 接入、撤销、还原、找 BetterGI 目录 |
 | `checks.mjs` | 体检 |
 | `common.mjs` | 共用常量 |
-| `test.mjs` | 测试，不进发布包 |
+| `test.mjs`、`test-panel.ps1`、`test-panel-cli.mjs` | 测试，不进发布包。窗口测试会在屏幕外真的打开窗口逐个点按钮，计划任务是假的 |
 | `.gitattributes` | 让 `.cmd` 固定用 CRLF 换行，不进发布包 |

@@ -210,7 +210,7 @@
   <tr><td>採集路線（想讓 AI 採素材才需要）</td><td>開著 BetterGI，跟 AI 說「幫我訂閱採集路線」，它會替你下載好（約 70 MB，幾分鐘）。也可以自己來：打開 BetterGI 的「指令碼倉庫」，在「地图追踪」（地圖追蹤）裡訂閱「地方特产」（地方特產）、「矿物」（礦物）、「食材与炼金」（食材與鍊金）。這個頁面上的名稱是簡體字。不訂閱也能用其他功能，只是不能自動採素材。</td></tr>
 </table>
 
-<p><strong>不用另外安裝 .NET 和 Node.js</strong>，壓縮檔裡都附了。解壓縮後大約佔 920 MB。</p>
+<p><strong>不用另外安裝 Node.js</strong>，已經附了；.NET 8 由安裝程式替你裝。裝好後大約佔 800 MB。</p>
 
 <div class="box warn">
   <span class="title">電腦上還裝著官方 BetterGI？</span>
@@ -222,22 +222,22 @@
 
 <div class="step">
   <span class="num">1</span>
-  <h3>解壓縮</h3>
-  <p>把下載的壓縮檔解壓縮到一個資料夾，例如 <code>D:\BetterGI-MCP</code>。</p>
-  <p><strong>資料夾的完整路徑只用英文和數字。</strong>路徑裡有中文、日文等其他文字時，有些電腦會跳出「PaddleOcr 预热失败」（PaddleOCR 預熱失敗），讀不出遊戲裡的文字。系統不是簡體中文的電腦最容易遇到。</p>
-  <p>桌面和「下載」資料夾的路徑裡有你的 Windows 使用者名稱。使用者名稱不是英文的話，也不要解壓縮到那裡。</p>
-  <p>不要直接在壓縮檔裡點兩下執行。解壓縮之後，也不要單獨搬動裡面的資料夾。</p>
+  <h3>安裝</h3>
+  <p>下載 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，點兩下打開，按<strong>「安裝」</strong>。</p>
+  <div class="box warn">
+    <span class="title">第一次打開，跳出藍色的「Windows 已保護您的電腦」？</span>
+    <p>因為這個程式沒有購買數位簽章，Windows 不認得它。確認檔案是從<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我們的發布頁面</a>或 <code>dl.monodock.org</code> 下載的，再按<strong>「其他資訊」</strong>，然後按<strong>「仍要執行」</strong>。</p>
+    <p>從別的地方轉傳來的檔案，不要這樣放行。</p>
+  </div>
+  <p>它會下載約 550 MB。電腦上沒有 .NET 8 時，會先從微軟官網下載安裝，跳出「您是否要允許此 App 變更您的裝置?」時按「是」。中途斷網了，重新打開會接著下載。</p>
+  <p>安裝位置用預設的就好。想換的話，<strong>資料夾的完整路徑只用英文和數字。</strong>路徑裡有中文、日文等其他文字時，有些電腦會跳出「PaddleOcr 预热失败」（PaddleOCR 預熱失敗），讀不出遊戲裡的文字。系統不是簡體中文的電腦最容易遇到。</p>
+  <p>不想用安裝程式的話，到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">發布頁面</a>下載完整壓縮檔，解壓縮到一個資料夾，不要直接在壓縮檔裡點兩下執行。這樣要先自己裝好 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面執行階段</a>。</p>
 </div>
 
 <div class="step">
   <span class="num">2</span>
   <h3>啟動 BetterGI</h3>
-  <p>點兩下資料夾裡的 <strong>BetterGI.exe</strong>。跳出「您是否要允許此 App 變更您的裝置?」時按「是」，官方版也是這樣。</p>
-  <div class="box warn">
-    <span class="title">第一次打開，跳出藍色的「Windows 已保護您的電腦」？</span>
-    <p>因為這個程式沒有購買數位簽章，Windows 不認得它。確認壓縮檔是從<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我們的發布頁面</a>或 <code>dl.monodock.org</code> 下載的，再按<strong>「其他資訊」</strong>，然後按<strong>「仍要執行」</strong>。</p>
-    <p>從別的地方轉傳來的壓縮檔，不要這樣放行。</p>
-  </div>
+  <p>裝好後按<strong>「開啟 BetterGI」</strong>，以後點兩下桌面上的 <strong>BetterGI-MCP</strong>。用壓縮檔的話，點兩下資料夾裡的 <strong>BetterGI.exe</strong>。跳出「您是否要允許此 App 變更您的裝置?」時按「是」，官方版也是這樣。</p>
   <p>再打開原神就好，<strong>不用回來按「啟動」</strong>：AI 看畫面、操控角色，或者切換帳號時，BetterGI 會自己連上遊戲。</p>
   <p>你自己在 BetterGI 裡按過「停止」的話，它就不會自動連，要在首頁按一次<strong>「啟動」</strong>。不用 AI、只用 BetterGI 自己的功能時，也一樣要按「啟動」。</p>
 </div>
@@ -245,18 +245,10 @@
 <div class="step">
   <span class="num">3</span>
   <h3>連接 AI 軟體</h3>
-  <p>點兩下資料夾裡的 <strong>Connect-AI-Client.cmd</strong>。如果跳出「開啟檔案 - 安全性警告」，按<strong>「執行」</strong>（原因和上一步一樣）。接著會出現一個黑色視窗和下面的選單：</p>
-  <table>
-    <tr><th>輸入</th><th>做什麼</th></tr>
-    <tr><td><kbd>1</kbd></td><td><strong>連接</strong>：把 BetterGI 加進 AI 軟體。第一次用就選這個。</td></tr>
-    <tr><td><kbd>2</kbd></td><td><strong>檢查</strong>：一項一項看哪裡沒設定好，並告訴你下一步怎麼做。</td></tr>
-    <tr><td><kbd>3</kbd></td><td><strong>取消連接</strong>：從 AI 軟體裡刪掉 BetterGI 這一項，其他設定不動。</td></tr>
-    <tr><td><kbd>4</kbd></td><td><strong>還原備份</strong>：把 AI 軟體的設定換回連接之前的樣子。</td></tr>
-    <tr><td><kbd>5</kbd></td><td>結束。</td></tr>
-    <tr><td><kbd>6</kbd></td><td>切換語言（Language）：簡中、繁中、英文、日文。</td></tr>
-    <tr><td><kbd>7</kbd></td><td><strong>多帳號切換</strong>（選用）：有好幾個原神帳號才用得到，見<a href="#accounts">第 6 節</a>。</td></tr>
-  </table>
-  <p>輸入 <kbd>1</kbd>，按 Enter。</p>
+  <p>在 BetterGI 左側欄下面按 <strong>「MCP」</strong>，再按<strong>「打开设置窗口」</strong>（打開設定視窗）。AI 連上了沒有、切換帳號、回報問題也都在這一頁。</p>
+  <p>不開 BetterGI 也行：點兩下安裝資料夾裡的 <strong>Connect-AI-Client.cmd</strong>，打開的是同一個視窗。如果跳出「開啟檔案 - 安全性警告」，按<strong>「執行」</strong>（原因和上一步一樣）。接著會打開設定視窗。</p>
+  <p>在「AI 用戶端」下面找到你用的那個，按<strong>「連接」</strong>。視窗最上面變成綠色的「都設定好了」就行；哪裡沒設定好，它會用橘色圓點標出來，並寫清楚怎麼改。</p>
+  <p>用的是別的 AI 軟體，按「其他 AI 用戶端」那一行的<strong>「複製設定」</strong>，貼到它的 MCP 設定裡。</p>
   <p>然後<strong>把 AI 軟體完全關閉，再重新打開</strong>。只關視窗不算：Claude Desktop 在螢幕右下角的系統匣裡還有圖示，在它上面按右鍵，選「結束」（英文介面是 Quit）。</p>
 </div>
 
@@ -305,8 +297,8 @@
 
 <h3>緊急停止後怎麼恢復</h3>
 <p>緊急停止後，AI 不能自己恢復操作，這是刻意的設計。</p>
-<p>要讓它繼續，打開 BetterGI <strong>首頁</strong>，把<strong>「允許 MCP 操控角色」</strong>重新打開。</p>
-<p>這個開關只有在 AI 操控過角色以後才會出現。重新啟動 BetterGI 後，也會恢復成允許。</p>
+<p>要讓它繼續，打開 BetterGI 左側的 <strong>「MCP」</strong>頁，把<strong>「允許 MCP 操控角色」</strong>重新打開。</p>
+<p>首頁上也會出現同一個開關。不想讓 AI 操控時，也可以在這裡先關掉。重新啟動 BetterGI 後，也會恢復成允許。</p>
 
 <h3>AI 操作時要注意</h3>
 <ul>
@@ -314,6 +306,7 @@
   <li><strong>原神視窗要留在最前面。</strong>傳完訊息給 AI 之後，點一下遊戲視窗。</li>
   <li>想切到別的視窗，按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 或 <kbd>Win</kbd> 鍵。遊戲會鎖住滑鼠，直接點別的視窗點不到。一切換出去，AI 正在做的動作就會停下。</li>
   <li>祈願、儲值、強化、分解這類會花資源的按鈕，AI 會被擋下，要你自己按。阻擋是靠辨識文字，<strong>不保證每次都擋得住</strong>，所以請在旁邊看著。</li>
+  <li>想讓 AI 連這些按鈕也能點：在「MCP」頁打開設定視窗，在最下面開啟「完全存取模式」。花掉的東西找不回來，用完記得關掉。F12 緊急停止始終有效。</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -323,14 +316,14 @@
 
 <h3>用小視窗切換（不需要 AI）</h3>
 <ol>
-  <li>點兩下資料夾裡的 <strong>Switch-Account.cmd</strong>。視窗左上角選 HoYoverse 或米哈遊，右上角換語言。</li>
+  <li>在 BetterGI 的「MCP」頁按<strong>「打开切号窗口」</strong>（打開切換帳號視窗），或點兩下資料夾裡的 <strong>Switch-Account.cmd</strong>。視窗左上角選 HoYoverse 或米哈遊，右上角換語言。</li>
   <li>第一次打開時，如果有登入著、還沒存過的帳號，它會問你。按<strong>「存下來」</strong>就好。</li>
   <li>要存別的帳號，按<strong>「加新帳號」</strong>，照視窗裡的提示在遊戲裡登入。進到大世界後，會自動存好。</li>
   <li>以後按帳號旁邊的<strong>「切換」</strong>，它就會換好帳號並啟動遊戲。遊戲開著時，會先問你再關。</li>
 </ol>
 
 <h3>讓 AI 切換</h3>
-<p><strong>預設是關著的</strong>，要用再開：點兩下 Connect-AI-Client.cmd，輸入 <kbd>7</kbd>，再輸入 <kbd>1</kbd>，照提示輸入 <kbd>y</kbd>。AI 軟體是從 Microsoft Store 安裝的（例如 Claude Desktop），問你要不要啟用「帳號執行器」時，也輸入 <kbd>y</kbd>。做完後，把 AI 軟體完全關閉再打開。想關掉，再輸入一次 <kbd>7</kbd>、<kbd>1</kbd>。</p>
+<p><strong>預設是關著的</strong>，要用再開：點兩下 Connect-AI-Client.cmd，在「允許 AI 切換帳號」那一行按<strong>「開啟」</strong>。做完後，把 AI 軟體完全關閉再打開。想關掉，在同一行按「關閉」。</p>
 <p>開好以後，就可以這樣說：</p>
 <div class="say"><q>我存了哪些帳號？現在登入的是哪個？</q></div>
 <div class="say"><q>切到「小號」，啟動遊戲。</q>
@@ -355,7 +348,7 @@
 <ol>
   <li>連接以後，AI 軟體有沒有<strong>完全關閉再打開</strong>？系統匣裡的圖示也要結束。</li>
   <li>開著的是不是這個增強版？如果開的是官方 BetterGI，請把它關閉，再打開這個資料夾裡的 BetterGI.exe。</li>
-  <li>點兩下 Connect-AI-Client.cmd，輸入 <kbd>2</kbd> 做檢查。哪一項「有問題」，就照它寫的「下一步」去做，做完再檢查一次。</li>
+  <li>點兩下 Connect-AI-Client.cmd，看有沒有橘色圓點的項目。照它寫的做，做完按「重新檢查」。</li>
   <li>檢查結果說伺服器沒有回應的話，可能是防毒軟體擋住了。把整個 BetterGI 資料夾加進防毒軟體的信任清單再試。</li>
 </ol>
 
@@ -382,33 +375,42 @@
 <p>它說找不到的話，可以直接把素材的簡體中文名稱告訴它。</p>
 
 <h3>怎麼更新</h3>
-<p>已經裝過的，下載<strong>升級包</strong>就行，檔名裡有 <code>upgrade</code>，比完整包小得多。你的設定、腳本和存過的帳號都會留著，也不用重新連接 AI 軟體。</p>
+<p>只下載有變動的部分。你的設定、腳本和存過的帳號都會留著，也不用重新連接 AI 軟體。</p>
 <ol>
-  <li>BetterGI 提示有新版本時，按「是」，瀏覽器會開始下載，或打開下載頁面。也可以自己到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">發布頁面</a>下載。BetterGI 不會自己替換檔案。</li>
-  <li>關閉 BetterGI 和切換帳號的小視窗，把 AI 軟體完全關閉。</li>
-  <li>解壓縮升級包，把裡面的<strong>所有檔案</strong>複製到舊資料夾裡（有 <strong>BetterGI.exe</strong> 的那一層），選<strong>「取代目的地中的檔案」</strong>。</li>
-  <li>重新打開 BetterGI 和 AI 軟體。</li>
+  <li>BetterGI 提示有新版本時，按「是」，它會關閉，更新完再自己打開。也可以點兩下資料夾裡的 <strong>BetterGI-MCP.update.exe</strong>。</li>
+  <li>把 AI 軟體完全關閉，再打開。</li>
 </ol>
-<p>升級包裡只有改過的檔案，不能單獨執行，一定要覆蓋到舊資料夾裡。</p>
+<p><strong>v0.4 和更早的版本</strong>沒有這個更新程式，按「是」後瀏覽器會下載 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，也可以點這裡的連結自己下載。關閉 BetterGI，點兩下它。視窗標題是「更新」就按「更新」；是「安裝」的話，按「瀏覽」選舊資料夾（有 <strong>BetterGI.exe</strong> 的那一層），再按「安裝」。</p>
+<p>更新時 AI 軟體可以開著。更新完要把它<strong>完全關閉再打開</strong>，才會用上新版。</p>
+<p>更新到一半斷網或關機了，再打開一次 BetterGI-MCP.update.exe 就好，它會先恢復原樣，再接著更新。</p>
 
-<h3>升級包不能用，怎麼換完整包</h3>
+<h3>更新程式不能用，怎麼換完整包</h3>
 <ol>
-  <li>發布頁面寫著這一版要用完整包，或者覆蓋後打不開時，下載完整包，解壓縮到一個<strong>新的資料夾</strong>。</li>
+  <li>到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">發布頁面</a>下載完整壓縮檔，解壓縮到一個<strong>新的資料夾</strong>。沒裝過 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面執行階段</a>的話，先裝上。</li>
   <li>把舊資料夾裡的 <strong>User</strong> 資料夾複製到新資料夾裡，你的設定和訂閱的腳本都在裡面。如果平時使用外語介面，複製前先刪掉舊 User 裡的 <strong>I18n</strong> 資料夾，免得舊譯文蓋掉新譯文。</li>
   <li>存過遊戲帳號的話，把舊資料夾裡的 <code>BGI_MCP\accounts\data</code> 也複製到新資料夾的相同位置，不然要重新存一遍。</li>
-  <li>在新資料夾裡點兩下 Connect-AI-Client.cmd，輸入 <kbd>1</kbd>。資料夾換了位置，要重新連接一次。啟用過「帳號執行器」或「免 UAC」的話，再輸入 <kbd>7</kbd> 重新啟用一次。</li>
+  <li>在新資料夾裡點兩下 Connect-AI-Client.cmd，按「重新連接」。資料夾換了位置，要重新連接一次。開啟過「允許 AI 切換帳號」的話，那一行有「修復」就按一下；啟用過免權限視窗的話，打開「切換帳號」視窗，在最下面重新啟用。</li>
   <li>把 AI 軟體完全關閉，再打開。</li>
 </ol>
 
 <h3>怎麼解除安裝</h3>
 <ol>
-  <li>點兩下 Connect-AI-Client.cmd，輸入 <kbd>3</kbd> 取消連接。啟用過「帳號執行器」或「免 UAC」的話，先輸入 <kbd>7</kbd> 把它們關掉。</li>
+  <li>點兩下 Connect-AI-Client.cmd，按用戶端右邊的「⋯」，選「取消連接」。開啟過「允許 AI 切換帳號」的話，也在這裡關掉；啟用過免權限視窗的話，在「切換帳號」視窗最下面停用。</li>
   <li>把 AI 軟體完全關閉，再打開。</li>
-  <li>關閉 BetterGI，刪掉整個資料夾。想留著設定的話，先把 User 資料夾另外存一份。</li>
+  <li>關閉 BetterGI。用安裝程式裝的，在 Windows 的「設定 → 應用程式」裡解除安裝 BetterGI-MCP；你的 User 資料夾和存過的帳號會留在原處，不要了再自己刪。用壓縮檔的，直接刪掉整個資料夾，想留著設定的話，先把 User 資料夾另外存一份。</li>
 </ol>
 
+<h3>問題解決不了，怎麼回報</h3>
+<p>AI 或檢查結果提到「環境問題 E01」這類編號時，是電腦上有個設定要改，不是程式壞了。照它說的步驟改；看不懂就把編號告訴 AI，讓它一步步教你。改好就不用回報了。</p>
+<p>在 BetterGI 的「MCP」頁按<strong>「反馈」</strong>（回報），或點兩下資料夾裡的 <strong>Report-Problem.cmd</strong>，寫一句遇到了什麼，按「送出」。不用註冊帳號，記錄檔會自動附上，不用自己找。送出後會給你一個編號，問進度時報這個編號就行。BetterGI 的「設定」最下面也有「反馈问题」（回報問題）。</p>
+<ul>
+  <li><strong>會送出</strong>：版本、系統、檢查結果、最近的記錄。使用者名稱、檔案路徑、UID、信箱、兌換碼、登入資訊會先在你的電腦上去掉。想先看一眼，按「看看會送出什麼」。</li>
+  <li><strong>不會送出</strong>：你的設定、存過的帳號、腳本內容、和 AI 的對話、截圖。</li>
+  <li>只有開發者看得到。你寫的話會原樣送出，不要寫密碼。</li>
+</ul>
+
 <h3>連接之後，AI 軟體的設定被弄亂了</h3>
-<p>連接前會自動備份。點兩下 Connect-AI-Client.cmd，輸入 <kbd>4</kbd> 還原備份，然後把 AI 軟體完全關閉再打開。</p>
+<p>連接前會自動備份。點兩下 Connect-AI-Client.cmd，按用戶端右邊的「⋯」，選「還原備份」，然後把 AI 軟體完全關閉再打開。</p>
 
 </div>
 
@@ -452,7 +454,7 @@
   <li>本軟體的介面使用了 MiSans 字型。</li>
 </ul>
 
-<p>完整原始碼：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 伺服器和工具</a>。回報問題也請到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">這裡</a>，不要打擾官方 BetterGI。</p>
+<p>完整原始碼：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 伺服器和工具</a>。遇到問題請點兩下 Report-Problem.cmd，也可以到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">這裡</a>（所有人可見），不要打擾官方 BetterGI。</p>
 
 <footer>
   本說明隨壓縮檔一起發布，不需要連網，可以直接列印。

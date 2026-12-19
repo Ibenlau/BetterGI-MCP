@@ -1,5 +1,9 @@
-// 不带参数运行时的菜单。双击“接入AI客户端.cmd”或“Connect-AI-Client.cmd”进的就是这里。文字跟着当前语言，菜单里能切换。
+// 不带参数运行时的菜单。双击入口打开的是设置窗口（panel.ps1），窗口打不开时用这个。文字跟着当前语言，菜单里能切换。
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { HERE } from "./common.mjs";
 import { LANGS, LANG_NAMES, isYes, setLang, t } from "./i18n.mjs";
 
 /**
@@ -58,6 +62,13 @@ async function pickLanguage({ ask, log }) {
   log(t("menu.langDone"));
 }
 
+/** 反馈窗口在更新程序里，放在发布包最外层，也就是本工具往上两层。窗口自己运行，不等它。 */
+export function openFeedback({ log, exe = join(HERE, "..", "..", "BetterGI-MCP.update.exe"), start = spawn }) {
+  if (!existsSync(exe)) { log(t("menu.feedbackMissing", { url: "https://github.com/Ibenlau/BetterGI-MCP/issues" })); return; }
+  start(exe, ["--feedback", "--from", "接入工具"], { detached: true, stdio: "ignore" }).unref();
+  log(t("menu.feedbackOpen"));
+}
+
 /**
  * 菜单循环，选 5 或输入结束才退出。main 是命令行入口，菜单里的每一项都转成对应的命令去跑，
  * 所以菜单和命令的行为完全一样。选项一律用数字，不依赖哪种语言的文字。
@@ -87,6 +98,8 @@ export async function menu({ main, ask, log, findRoot }) {
     } else if (a === "7") {
       const { accountsMenu } = await import("./accounts.mjs");
       await accountsMenu({ ask, log });
+    } else if (a === "8") {
+      openFeedback({ log });
     } else {
       log(t("menu.noSuch", { a }));
     }

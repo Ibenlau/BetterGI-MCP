@@ -10,13 +10,13 @@ export default {
   "unverified": " (this location is not verified)",
   "pkg.broken": "The package is incomplete. Please download and extract it again, and don't move the setup folder on its own.",
   "sendDev": "Please send these lines to the developer.",
-  "how.install": "Double-click \"Connect-AI-Client.cmd\" and choose 1, or run: node setup.mjs install --client {id}",
+  "how.install": "Open \"Connect-AI-Client.cmd\" and click Connect next to {name}. Or run: node setup.mjs install --client {id}",
   "crash": "Something went wrong: {msg}",
 
   // ---------- 命令行 ----------
   "help": `BetterGI MCP setup and check-up
 
-  node setup.mjs                           Menu (same as double-clicking "Connect-AI-Client.cmd")
+  node setup.mjs                           Menu (double-clicking "Connect-AI-Client.cmd" opens a window instead)
   node setup.mjs check                     Find what isn't set up right
   node setup.mjs install                   Connect Claude Desktop, Cursor, Antigravity (only the ones installed)
   node setup.mjs install --client cursor   Connect just one: claude, cursor or antigravity
@@ -55,10 +55,13 @@ What would you like to do?
   4  Restore a backup: put a config file back the way it was
   5  Exit
   6  Language
-  7  Multiple accounts (optional): account runner, no-UAC mode`,
+  7  Multiple accounts (optional): account runner, no-UAC mode
+  8  Report a problem: one sentence is enough, no account needed`,
   "menu.prompt": "\nType a number, then press Enter: ",
   "menu.bye": "Bye.",
-  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 7.",
+  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 8.",
+  "menu.feedbackOpen": "The report window is open.",
+  "menu.feedbackMissing": "BetterGI-MCP.update.exe is missing, so the installation is incomplete. You can report here instead: {url}",
   "menu.confirmUninstall": "Disconnect for sure? A backup is made first. Type y to go ahead, or just press Enter to cancel: ",
   "menu.dragExe": "{error}\nDrag BetterGI.exe from the BetterGI copy that has MCP into this window, then press Enter.",
   "menu.dragPrompt": "(just Enter to go back to the menu): ",
@@ -206,4 +209,34 @@ What would you like to do?
   "restore.done": "{name}: restored the backup from {when}. Checked after writing, all good. {at}",
   "restore.before": "\n  The file before restoring is backed up to: {before}",
   "restore.badBackup": "{name}: {message}, so it won't be used. The config file wasn't changed. Please pick another backup.",
+
+  // ---------- 环境问题的编号和修法。AI 的报错和体检共用，总表在 README.md ----------
+  "item.others": "Other BetterGI running",
+  "others.ok": "None",
+  "E01.what": "The game is not in a 1920×1080 window",
+  "E01.fix": "In the game, press Esc and open “Settings → Graphics”. Set the display mode to 1920×1080 Windowed. Pick the option that says windowed, not fullscreen. Then go back to the game",
+  "E02.what": "Another BetterGI is running, most likely the official version",
+  "E02.fix": "Only one can run at a time. Find the BetterGI icon in the tray at the bottom right of the screen, right-click it and exit. Then open the one with MCP (BetterGI-MCP on your desktop, or BetterGI.exe in its folder)",
+  "E03.what": "Can't connect to BetterGI",
+  "E03.fix": "1. Open the BetterGI with MCP (BetterGI-MCP on your desktop, or BetterGI.exe in its folder) and choose “Yes” when Windows asks for permission. 2. Wait about 15 seconds for it to open fully. 3. If it is already open and still won't connect, it is most likely the official version: exit it (from the tray icon too), then do step 1",
+  "E04.what": "The versions of BetterGI and MCP don't match",
+  "E04.fix": "Exit BetterGI and double-click BetterGI-MCP.update.exe in its folder to update. Then open BetterGI again, and fully quit and reopen your AI client",
+  "E05.what": "Windows won't let the AI client connect to BetterGI",
+  "E05.fix": "The AI client and BetterGI must be opened by the same Windows account. Exit both and reopen them from the account you normally use. Don't use “Run as different user”",
+  "E06.what": "BetterGI is not connected to the game yet",
+  "E06.fix": "1. Open Genshin Impact and wait until you are in the game. 2. On the BetterGI home page, click “Start”. If the button already says “Stop”, click “Stop” first, then “Start”",
+  "E07.what": "The game window is not in front",
+  "E07.fix": "Click the game window. Do this every time after you send the AI a message, so the game stays in front",
+  "E08.what": "The game window is minimized",
+  "E08.fix": "Click the Genshin Impact icon on the taskbar to bring the window back. Don't minimize it while the AI is playing",
+  "E09.what": "The game window is covered, or partly off the screen",
+  "E09.fix": "Move other windows out of the way, then drag the game window so that all of it is visible",
+  "E10.what": "You pressed the emergency stop (F12), so the AI can't control your character",
+  "E10.fix": "If you want the AI to continue, open the BetterGI home page and turn “Allow MCP to control your character” back on. The AI can't do this itself; that is on purpose",
+  "E11.what": "BetterGI has no key set for this action",
+  "E11.fix": "In BetterGI, open “Settings → Key Binding Settings” and set the same key for this action as in the game",
+  "E13.what": "You are using the cloud version of Genshin Impact",
+  "E13.fix": "The AI can only control the game installed on this PC. Open the PC version and try again",
+  "E14.what": "BetterGI can't capture the game screen",
+  "E14.fix": "1. On the BetterGI home page, click “Stop”, then “Start”. 2. If that doesn't help, change “Capture Mode” on the home page to another option, then click “Start”",
 };

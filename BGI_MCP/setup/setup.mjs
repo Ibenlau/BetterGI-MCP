@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // BetterGI MCP 接入和体检小工具。零第三方依赖，Node 18.17 以上。
-// 用法见 README.md，或运行：node setup.mjs --help。不带参数运行时显示菜单。
+// 用法见 README.md，或运行：node setup.mjs --help。不带参数运行时显示菜单，双击入口打开的是设置窗口（panel.ps1，后台是 gui.mjs）。
 // 界面语言：先看 --lang，没写就跟系统语言（见 i18n.mjs）。支持简中、繁中、英文、日文。
 //
 // 只做这几件事：把 bettergi 这一项写进 AI 客户端的配置、撤销这一项、从备份还原、检查哪里没配好。
 // 不启动 BetterGI 和游戏，不改注册表，不要管理员权限，不联网。
 // 例外是菜单第 7 项（accounts.mjs，用户自己选才做）：多账号切换的执行器和免 UAC 会加计划任务，免 UAC 启用、卸载各弹一次权限框。
+// 第 8 项只是打开反馈窗口（BetterGI-MCP.update.exe --feedback），联网提交由那个窗口做。
 // 客户端配置里可能有别的服务的密钥，所以除了 bettergi 这一项，配置内容一律不打印。
 //
 // 按子域分在几个文件里：
@@ -62,7 +63,7 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   const { lang, rest: argv } = takeLang(rawArgv);
   if (lang === null) { log(t("arg.bad", { msg: t("arg.noLang"), help: t("help") })); return 2; }
   if (lang !== undefined) setLang(pickLang(lang));
-  if (!argv.length) {
+  if (!argv.length || (argv.length === 1 && argv[0] === "menu")) {
     const reader = ask ? null : lineReader();
     try { return await menu({ main: (a, o) => main(a, { ctx, ...o }), ask: ask ?? reader.ask, log, findRoot: findBgiRoot }); }
     finally { reader?.close(); }

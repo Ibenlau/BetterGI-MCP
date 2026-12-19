@@ -10,13 +10,13 @@ export default {
   "unverified": "（这个位置未核实）",
   "pkg.broken": "发布包不完整，请重新下载解压，不要单独挪动 setup 文件夹。",
   "sendDev": "请把这几行发给开发者。",
-  "how.install": "双击“接入AI客户端.cmd”选 1 接入，或运行：node setup.mjs install --client {id}",
+  "how.install": "打开“接入AI客户端.cmd”，在 {name} 那一行点“接入”。也可以运行：node setup.mjs install --client {id}",
   "crash": "出错了：{msg}",
 
   // ---------- 命令行 ----------
   "help": `BetterGI MCP 接入和体检
 
-  node setup.mjs                           中文菜单（双击“接入AI客户端.cmd”也是这个）
+  node setup.mjs                           中文菜单（双击“接入AI客户端.cmd”打开的是窗口）
   node setup.mjs check                     检查哪里没配好
   node setup.mjs install                   接入 Claude Desktop、Cursor、Antigravity（只接已装的）
   node setup.mjs install --client cursor   只接入一个：claude、cursor 或 antigravity
@@ -55,10 +55,13 @@ export default {
   4  还原备份：把配置文件换回以前备份的样子
   5  退出
   6  切换语言（Language）
-  7  多账号切换（可选）：账号执行器、免 UAC`,
+  7  多账号切换（可选）：账号执行器、免 UAC
+  8  反馈问题：写一句话就能提交，不用注册账号`,
   "menu.prompt": "\n请输入数字，然后按回车：",
   "menu.bye": "已退出。",
-  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 7 之间的数字。",
+  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 8 之间的数字。",
+  "menu.feedbackOpen": "反馈窗口已打开。",
+  "menu.feedbackMissing": "没找到 BetterGI-MCP.update.exe，安装不完整。可以到这里反馈：{url}",
   "menu.confirmUninstall": "确定要撤销接入吗？改之前会先备份。输入 y 确定，直接回车取消：",
   "menu.dragExe": "{error}\n请把带 MCP 的这一份 BetterGI 的 BetterGI.exe 拖进这个窗口，然后按回车。",
   "menu.dragPrompt": "（直接回车返回菜单）：",
@@ -206,4 +209,34 @@ export default {
   "restore.done": "{name}：已用 {when} 的备份还原，读回核对无误。{at}",
   "restore.before": "\n  还原前的文件已备份到：{before}",
   "restore.badBackup": "{name}：{message}，不用它还原，配置文件没有改动。请换一个备份。",
+
+  // ---------- 环境问题的编号和修法。AI 的报错和体检共用，总表在 README.md ----------
+  "item.others": "有没有别的 BetterGI 开着",
+  "others.ok": "没有",
+  "E01.what": "游戏画面不是 1920×1080 窗口化",
+  "E01.fix": "在游戏里按 Esc，打开“设置 → 图像”，把“显示模式”改成“1920×1080 窗口”。要选带“窗口”的那一项，不要选全屏。改完回到游戏就行",
+  "E02.what": "开着另一份 BetterGI，多半是官方版",
+  "E02.fix": "两份不能同时开。在屏幕右下角的托盘里找到 BetterGI 图标，点右键退出，再打开带 MCP 的这一份（桌面上的 BetterGI-MCP，或文件夹里的 BetterGI.exe）",
+  "E03.what": "连不上 BetterGI",
+  "E03.fix": "1. 打开带 MCP 的这一份 BetterGI（桌面上的 BetterGI-MCP，或文件夹里的 BetterGI.exe），弹出“是否允许更改”时点“是”。2. 等十几秒，让它完全打开。3. 已经开着还连不上，那它多半是官方版，先退出它（右下角托盘图标也要退出），再做第 1 步",
+  "E04.what": "BetterGI 和 MCP 的版本对不上",
+  "E04.fix": "退出 BetterGI，双击文件夹里的 BetterGI-MCP.update.exe 更新到最新版，再打开 BetterGI，并完全退出、重新打开 AI 客户端",
+  "E05.what": "Windows 不让 AI 客户端连接 BetterGI",
+  "E05.fix": "AI 客户端和 BetterGI 要用同一个 Windows 账户打开。两个都退出，用平时登录的账户重新打开；不要用“以其他用户身份运行”",
+  "E06.what": "BetterGI 还没连上游戏",
+  "E06.fix": "1. 打开原神，等进到游戏里。2. 在 BetterGI 首页点“启动”；如果按钮已经是“停止”，先点“停止”，再点“启动”",
+  "E07.what": "游戏窗口不在最前面",
+  "E07.fix": "点一下游戏窗口。每次给 AI 发完消息，都要点一下游戏窗口，让它留在最前面",
+  "E08.what": "游戏窗口最小化了",
+  "E08.fix": "点任务栏上的原神图标，把窗口还原。AI 操作期间不要最小化",
+  "E09.what": "游戏窗口被挡住，或有一部分在屏幕外",
+  "E09.fix": "把挡在前面的窗口移开，再把游戏窗口拖到屏幕里，整个露出来",
+  "E10.what": "你按过急停（F12），AI 不能再操控角色",
+  "E10.fix": "想让 AI 继续的话，打开 BetterGI 首页，把“允许 MCP 操控角色”重新打开。AI 自己打不开，这是故意的",
+  "E11.what": "BetterGI 里没有给这个动作设按键",
+  "E11.fix": "在 BetterGI 的“设置 → 按键绑定设置”里，给这个动作选上和游戏里一样的按键",
+  "E13.what": "用的是云原神网页版",
+  "E13.fix": "AI 只能操作装在这台电脑上的原神。请打开电脑版游戏再试",
+  "E14.what": "BetterGI 截不到游戏画面",
+  "E14.fix": "1. 在 BetterGI 首页点“停止”，再点“启动”。2. 还不行就把首页的“截图模式”换成另一种，再点“启动”",
 };

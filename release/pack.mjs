@@ -22,11 +22,13 @@ export const NODE = {
 
 // 上游源码编译不出、要从官方 0.68.0 包里补的两个文件
 const FROM_OFFICIAL = ['Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html'];
-// SelfContained 编译才有的 5 个 WPF 原生库
-const COR3_DLLS = ['D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll',
-  'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll'];
+// 编译时带了 SelfContained=true 才会有的 WPF 原生库。v0.5 起不再自带 .NET，见到就说明编译参数不对
+const isRuntimeDll = (rel) => /^[^/]+_cor3\.dll$/i.test(rel);
+// 在线安装、更新、卸载用的程序，由 installer/build.mjs 编译。BetterGI 按这个名字找它
+const UPDATER = 'BetterGI-MCP.update.exe';
 // 双击入口：值是源文件在 BGI_MCP/ 下的哪个文件夹，打包时放到最外层。英文名的给非中文系统用，两个行为一样
-const ENTRY_CMDS = { '接入AI客户端.cmd': 'setup', 'Connect-AI-Client.cmd': 'setup', '切换账号.cmd': 'accounts', 'Switch-Account.cmd': 'accounts' };
+const ENTRY_CMDS = { '接入AI客户端.cmd': 'setup', 'Connect-AI-Client.cmd': 'setup', '反馈问题.cmd': 'setup', 'Report-Problem.cmd': 'setup',
+  '切换账号.cmd': 'accounts', 'Switch-Account.cmd': 'accounts' };
 // 使用说明：源文件在 docs/，放到最外层，文件名不变。简中是正本，另三份是译本
 const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
 const TEXT_EXTS = new Set(['.json', '.js', '.mjs', '.cjs', '.html', '.htm', '.txt', '.md', '.ini', '.xml',
@@ -53,7 +55,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 function usage() {
   return `用法：
-  node release/pack.mjs --publish <Release 产物目录> --deps <BetterGI.deps.json> --official <官方 0.68.0 目录>
+  node release/pack.mjs --publish <Release 产物目录> --deps <BetterGI.deps.json> --updater <BetterGI-MCP.update.exe> --official <官方 0.68.0 目录>
     --node <node.exe> --node-license <Node 许可证> --bgi-license <BetterGI 许可证>
     --source-url <源码地址> --version <版本号> --out <输出目录> [--zip]
 
@@ -65,7 +67,7 @@ function usage() {
 
 export function parseArgs(argv) {
   const known = new Set(['publish', 'official', 'node', 'node-license', 'bgi-license', 'source-url',
-    'version', 'out', 'repo', 'deps', 'nuget']);
+    'version', 'out', 'repo', 'deps', 'nuget', 'updater']);
   const opts = { zip: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -133,7 +135,7 @@ function forbiddenReason(rel) {
   if (segs[0] === 'user' && ['jsscript', 'autopathing', 'keymousescript', 'scriptgroup'].includes(segs[1]) && segs.length > 2) {
     return '用户下载或录制的脚本';
   }
-  if (segs.length === 1 && [...Object.keys(ENTRY_CMDS), ...GUIDES, 'SHA256SUMS.txt'].map(lower).includes(r)) return '和发布包自己的文件重名';
+  if (segs.length === 1 && [...Object.keys(ENTRY_CMDS), ...GUIDES, UPDATER, 'SHA256SUMS.txt'].map(lower).includes(r)) return '和发布包自己的文件重名';
   if (segs[0] === 'licenses' && segs.length > 1) return '和发布包自己的 LICENSES 文件夹重名';
   return null;
 }
@@ -230,7 +232,7 @@ function mcpFileReason(name) {
 export function pack(opts, log = console.log, testing = {}) {
   const problems = [];
   const need = (cond, msg) => { if (!cond) problems.push(msg); return cond; };
-  const names = { publish: 'Release 产物目录', deps: 'BetterGI.deps.json', official: '官方 0.68.0 目录', node: 'node.exe',
+  const names = { publish: 'Release 产物目录', deps: 'BetterGI.deps.json', updater: UPDATER, official: '官方 0.68.0 目录', node: 'node.exe',
     'node-license': 'Node 许可证', 'bgi-license': 'BetterGI 许可证', 'source-url': '源码地址',
     version: '版本号', out: '输出目录' };
   for (const [k, label] of Object.entries(names)) need(opts[k], `缺参数 --${k}（${label}）`);
@@ -278,8 +280,13 @@ export function pack(opts, log = console.log, testing = {}) {
   const have = new Set(publishFiles.map(lower));
   need(have.has('bettergi.exe'), `Release 产物里没有 BetterGI.exe：${dirs.publish}`);
   need(publishFiles.some((f) => lower(f).startsWith('assets/')), 'Release 产物里没有 Assets 文件夹');
-  const missingCor3 = COR3_DLLS.filter((d) => !have.has(lower(d)));
-  need(!missingCor3.length, `Release 产物里缺 ${missingCor3.join('、')}，编译时要带 -p:SelfContained=true`);
+  const runtimeDlls = publishFiles.filter(isRuntimeDll);
+  need(!runtimeDlls.length, `Release 产物里有 ${runtimeDlls.join('、')}，说明把 .NET 打进去了，编译时要带 -p:SelfContained=false`);
+
+  const updaterSrc = path.resolve(opts.updater);
+  if (need(fs.existsSync(updaterSrc) && fs.statSync(updaterSrc).isFile(), `找不到 ${UPDATER}：${updaterSrc}`)) {
+    plan.push({ rel: UPDATER, src: updaterSrc, from: 'installer' });
+  }
 
   // 2. 官方包里补的两个网页
   for (const rel of FROM_OFFICIAL) {
@@ -338,7 +345,8 @@ export function pack(opts, log = console.log, testing = {}) {
   need(plan.some((p) => p.rel === 'BGI_MCP/server/server.mjs'), '仓库里缺 BGI_MCP/server/server.mjs');
   need(plan.some((p) => p.rel === 'BGI_MCP/setup/setup.mjs'), '仓库里缺 BGI_MCP/setup/setup.mjs');
   need(plan.some((p) => p.rel === 'BGI_MCP/accounts/service.mjs'), '仓库里缺 BGI_MCP/accounts/service.mjs');
-  for (const f of ['panel.ps1', 'panel.xaml', 'panel-card.xaml', 'panel.ico', 'panel-lang.json']) need(plan.some((p) => p.rel === `BGI_MCP/accounts/${f}`), `仓库里缺切号窗口 BGI_MCP/accounts/${f}`);
+  for (const f of ['accounts/panel.ps1', 'accounts/panel.xaml', 'accounts/panel-card.xaml', 'accounts/panel.ico', 'accounts/panel-lang.json', 'accounts/panel-common.ps1', 'accounts/panel-styles.xaml', 'accounts/panel-dark.json',
+    'setup/panel.ps1', 'setup/panel.xaml', 'setup/panel-row.xaml', 'setup/panel-lang.json', 'setup/gui.mjs']) need(plan.some((p) => p.rel === `BGI_MCP/${f}`), `仓库里缺窗口文件 BGI_MCP/${f}`);
   for (const [cmd, sub] of Object.entries(ENTRY_CMDS)) {
     const cmdSrc = path.join(repo, 'BGI_MCP', sub, cmd);
     if (!need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/${sub}/${cmd}`)) continue;
@@ -370,7 +378,7 @@ export function pack(opts, log = console.log, testing = {}) {
     const home = homePatterns();
     const versionPats = [Buffer.from(opts.version, 'utf16le'), Buffer.from(opts.version, 'utf8')];
     for (const p of plan) {
-      const isExe = lower(p.rel) === 'bettergi.exe';
+      const isExe = ['bettergi.exe', lower(UPDATER)].includes(lower(p.rel));
       const r = p.data
         ? scanBuffer(p.data, home)
         : scanFile(p.src, p.rel, home, isExe ? versionPats : []);
@@ -378,7 +386,7 @@ export function pack(opts, log = console.log, testing = {}) {
       p.size = r.size;
       for (const msg of r.problems) problems.push(`${p.rel}（来自${p.from}）${msg}`);
       if (isExe && !versionPats.some((v) => r.hits.has(v))) {
-        warnings.push(`BetterGI.exe 里没找到版本号 ${opts.version}，确认编译时带了 -p:Version=${opts.version}`);
+        warnings.push(`${p.rel} 里没找到版本号 ${opts.version}，确认编译时给的是这个版本号`);
       }
     }
   }

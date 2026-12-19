@@ -83,6 +83,7 @@ try {
   mkdirSync(join(tmp, "other", "log"), { recursive: true });
   cpSync(join(tmp, "BetterGI.exe"), join(tmp, "other", "BetterGI.exe"));
   cpSync(here, srv, { recursive: true });
+  cpSync(join(here, "..", "setup"), join(tmp, "setup"), { recursive: true }); // 修法的四语文案在那边
   const helper = readFileSync(join(srv, "win.ps1"), "utf8");
   assert.ok(helper.includes(" -Verb RunAs"));
   writeFileSync(join(srv, "win.ps1"), helper.replace(" -Verb RunAs", ""));
@@ -124,7 +125,10 @@ try {
   assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--startGroups|沉默组|--lab", "开发模式冷启动必须带 --lab");
 
   // --- 没有控制口（官方版）：能看状态，但不能在运行中启动或取消 ---
-  assert.match((await call("observe")).content[0].text, /连不上 BetterGI/);
+  const unreachable = await call("observe");
+  assert.match(unreachable.content[0].text, /连不上 BetterGI/);
+  assert.match(unreachable.content[1].text, /^环境问题 E03：/, "报错要带编号和修法");
+  assert.match(data(await call("bgi_status")).problem, /E03/);
   const official = data(await call("bgi_status"));
   assert.match(official.betterGI.control, /不可用：.*没有 MCP 控制口/);
   assert.match((await call("bgi_start_group", { name: "测试组" })).content[0].text, /无法让它启动配置组/);
@@ -207,6 +211,7 @@ try {
   const sequence = JSON.parse((await call("observe_sequence", { seconds: 1, frames: 2, region: [0, 100, 500, 600], grid: false })).content[1].text);
   assert.deepEqual(state.frameRequest, { grid: false, maxWidth: 1920, frames: 2, seconds: 1, region: [0, 100, 500, 600] });
   assert.deepEqual([sequence.frameSeconds, sequence.region, sequence.yawDeg, sequence.warnings.length], [[0, 1], [0, 100, 500, 600], null, 3]);
+  assert.match(sequence.warnings.join(), /E07.*E01/s, "窗口不在前台、分辨率不对都带编号");
   // 动作和截图的参数由控制口检查，这里只提醒写错的参数名；控制口的提醒也要带回来
   state.frame.warnings = ["maxWidth 已改成 1920"];
   const odd = await call("observe", { gird: true });

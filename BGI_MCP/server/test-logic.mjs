@@ -12,6 +12,7 @@ import { describeRun } from "./aiscripts.mjs";
 import { withAttach } from "./account-tools.mjs";
 import { attachGame } from "./attach.mjs";
 import { ControlError } from "./control.mjs";
+import { fixFor, howToFix, tag } from "./problems.mjs";
 
 // --- 日志解析 ---
 const L = (pid, m) => `[10:00:00.000] [INF] [Primary:S1:P${pid}:T1] A.B.TaskRunner\r\n${m}\r\n\r\n`;
@@ -21,6 +22,16 @@ assert.deepEqual([st(start).running, st(start).group], [true, "甲"]);
 assert.equal(st(start + L(1, '任务中断:"取消自动任务"') + L(1, '→ "任务结束"')).running, false);
 assert.equal(st(start + L(2, '→ "任务结束"')).running, true, "别的进程的日志不能影响状态");
 assert.equal(st(start + L(1, '→ "任务结束"') + L(1, '→ "任务启动！"')).group, null, "一条龙任务不能沿用旧组名");
+
+// 环境问题：报错码对得上编号，不是环境问题的不带；警告里修法只说一次
+assert.match(fixFor(new ControlError("game_minimized", "x")), /^环境问题 E08：.+修法：.+/);
+assert.equal(fixFor(new ControlError("needs_user", "x")), null);
+assert.equal(fixFor(new Error("x")), null);
+assert.ok(tag("E01").includes(howToFix("E01")));
+assert.equal(tag("E01"), "（环境问题 E01）");
+const listed = readFileSync(new URL("../setup/README.md", import.meta.url), "utf8");
+const numbers = [...new Set([..."problems.mjs bgi.mjs scripts.mjs ../setup/checks.mjs".split(" ").flatMap((f) => readFileSync(new URL(f, import.meta.url), "utf8").match(/\bE\d\d\b/g))])];
+for (const id of numbers) assert.ok(listed.includes(`| ${id} |`), `${id} 没写进 setup/README.md 的总表`);
 
 // 启动确认：控制口优先，日志兜底
 const since = (...lines) => parseLog(lines.map((m) => L(1, m)).join(""));
@@ -96,7 +107,7 @@ assert.equal(refreshAt("每3天0点", at("2026-01-01T07:30:00+08:00"), 480), at(
 // --- 采集调度 ---
 // 假 BetterGI：每次运行在下一次查状态时结束（hold 时路线和 AI 脚本一直跑，直到取消）。bag 是背包，yields 是每条路线实际采到的。
 // AI 脚本：aiscript.save 只认 AI_KINDS 里的步骤，存进 root 下的 User/McpScripts；aiRun 是跑完时 status.run 里的结果，snaps 是截图
-const AI_KINDS = ["look", "move", "hold", "release", "wait_for", "repeat", "snap", "click_ui"];
+const AI_KINDS = ["look", "move", "hold", "release", "wait_for", "repeat", "snap", "click_ui", "path", "handoff"];
 function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, unreadable = [] }) {
   const game = { bag: { ...bag }, batches: [], ran: [], counts: 0, run: null, hold, aiRun: {}, snaps: {} };
   const reject = (code, message) => { throw Object.assign(new Error(message), { code }); };
@@ -112,6 +123,7 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, 
       case "inventory.count":
         return begin("inventory", () => { game.counts++; return { account: "AAA", items: data.names.map((name) => unreadable.includes(game.counts) ? { name, status: "unreadable" } : name in game.bag ? { name, count: game.bag[name], status: "counted" } : { name, status: "not_found" }) }; });
       case "aiscript.save": {
+        game.saved = data;
         const bad = data.steps.findIndex((x) => !AI_KINDS.includes(x.kind));
         if (bad >= 0) reject("invalid_request", `第 ${bad + 1} 步：${data.steps[bad].kind} 不能用在 AI 脚本里`);
         const file = join(game.root, "User", "McpScripts", `${data.name}.json`), replaced = existsSync(file);
@@ -263,6 +275,26 @@ try {
   assert.deepEqual(t.game.request, { aiScript: "赛道" });
   assert.match(got.reason, /跑完了.*12\.5 秒.*要看 snaps/);
 
+  // 脚本包：路线先换成完整路径再交给 BetterGI；停在交接处时说清做什么、从哪接着跑
+  const pack = { name: "支线", description: "接支线", steps: [{ kind: "path", file: "去" }, { kind: "handoff", message: "解开机关" }, { kind: "snap" }] };
+  await assert.rejects(t.scripts.saveScript({ ...pack, paths: { 去: "没有的" } }), /没有安装路线“没有的”/);
+  await t.scripts.saveScript({ ...pack, paths: { 去: "赛道" }, images: { 按钮: [1, 2, 30, 40] } });
+  assert.deepEqual([t.game.saved.paths, t.game.saved.images], [{ 去: LANE }, { 按钮: [1, 2, 30, 40] }]);
+  const folder = join(t.game.root, "User", "McpScripts", "别人的包");
+  mkdirSync(join(folder, "commands"), { recursive: true });
+  writeFileSync(join(folder, "process.json"), JSON.stringify({ format: "bettergi-ai-script/1", description: "别人写的", steps }));
+  writeFileSync(join(folder, "commands", "对话.json"), "{}");
+  assert.deepEqual((await t.scripts.find({ query: "别人的包" })).aiScripts, [{ name: "别人的包", run: "ai:别人的包", generatedBy: "别人做的脚本包", description: "别人写的", steps: 3, package: { commands: ["对话"] } }]);
+  t.game.aiRun = { results: [{ name: "支线", status: "handoff" }], stopReason: "handoff", resumeFrom: 3, steps: [{ step: "1", kind: "path", completed: true }, { step: "2", kind: "handoff", completed: true, stopReason: "handoff", message: "解开机关" }] };
+  await t.scripts.startScript({ name: "ai:支线" });
+  got = await settle(t.scripts);
+  assert.deepEqual([got.state, got.resumeFrom], ["handoff", 3]);
+  assert.match(got.reason, /第 2 步.*解开机关.*fromStep: 3 接着跑/);
+  await t.scripts.startScript({ name: "ai:支线", fromStep: 3 });
+  await settle(t.scripts);
+  assert.deepEqual(t.game.request, { aiScript: "支线", fromStep: 3 });
+  assert.throws(() => t.scripts.startScript({ name: "bgi:赛道", fromStep: 2 }), /只能用在 AI 脚本/);
+
   // 中途停下：reason 说清停在哪一步、为什么；太长时只留出事那一步前后和最后几步
   const many = Array.from({ length: 50 }, (_, i) => ({ step: `5#${i + 1}.1`, kind: "click_ui", t: i, completed: i !== 20, ...(i === 20 && { stopReason: "step_rejected", problem: "点到了祈愿，已拦下" }) }));
   t.game.aiRun = { results: [{ name: "赛道", status: "failed" }], stopReason: "step_rejected", currentStep: "5#21.1", steps: many.slice(0, 21) };
@@ -276,9 +308,10 @@ try {
   assert.equal(got.steps.filter((x) => x.omitted).reduce((a, x) => a + x.omitted, 0) + got.steps.filter((x) => !x.omitted).length, 50, "要说明省略了多少");
   assert.equal(describeRun({ running: false, cancelled: true, stopReason: "user_stop", steps: many.slice(0, 3) }).state, "cancelled", "急停算取消，不算失败");
   // 红线拦下要交给用户，失焦不是脚本的错，都不能叫模型改脚本；原因末尾不重复句号
-  const blocked = describeRun({ running: false, stopReason: "step_rejected", steps: [{ step: "4", kind: "click_ui", completed: false, stopReason: "step_rejected", code: "needs_user", problem: "这里涉及“祈愿”。" }] });
+  const blocked = describeRun({ running: false, stopReason: "step_rejected", resumeFrom: 4, steps: [{ step: "4", kind: "click_ui", completed: false, stopReason: "step_rejected", code: "needs_user", problem: "这里涉及“祈愿”。" }] });
   assert.match(blocked.reason, /不要改脚本绕过/);
-  assert.doesNotMatch(blocked.reason, /save_script|。。/);
+  assert.doesNotMatch(blocked.reason, /save_script|。。|fromStep: 4/, "不能叫模型从被拦的那一步重跑");
+  assert.equal(blocked.resumeFrom, undefined);
   assert.doesNotMatch(describeRun({ running: false, stopReason: "focus_lost", steps: many.slice(0, 1) }).reason, /save_script/);
   assert.match(describeRun({ running: false, stopReason: "wait_timeout", steps: many.slice(0, 1) }).reason, /save_script 同名再存/);
 

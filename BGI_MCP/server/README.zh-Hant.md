@@ -1,4 +1,4 @@
-# BetterGI MCP 伺服端 0.10.0（BetterGI 0.68.0）
+# BetterGI MCP 伺服端 0.11.0（BetterGI 0.68.0）
 
 [简体中文](README.md) | **繁體中文** | [English](README.en.md) | [日本語](README.ja.md)
 
@@ -111,11 +111,13 @@ Claude Code 放在專案根目錄的 `.mcp.json`（可從 `.mcp.example.json` �
 
 起因：限時競速、駕駛這類要邊走邊轉向的段落，模型一步一看跟不上。設計見[需求與架構](../../docs/需求与架构.md)（簡體中文）4.7 節。
 
-- 是 JSON，不是程式碼。每一步是已有的動作，另有背景按住（`hold`）、按時刻執行（`at`）、等畫面（`wait_for`）、重複（`repeat`）、截圖（`snap`），由 BetterGI 執行，紅線和直接呼叫動作時一樣。不能用 `fight`、`teleport`、`set_time`、`look_around`。
+- 是 JSON，不是程式碼。每一步是已有的動作，另有背景按住（`hold`）、按時刻執行（`at`）、等畫面（`wait_for`）、重複（`repeat`）、截圖（`snap`），由 BetterGI 執行，紅線和直接呼叫動作時一樣。另有點按字母數字鍵（`press`）、停下來交接（`handoff`）。不能用 `set_time`、`look_around`。
 - 模型的流程：`find_scripts` 查有沒有現成的 → `save_script` 存 → `run_script` 跑（`ai:名稱`）→ `script_status` 看每步結果和截圖 → 改好同名再存。同一個腳本改了 3 次還跑不通就停手，請使用者接手。
 - 存在 BetterGI 的 `User/McpScripts/名稱.json`。伺服端只讀這個目錄，儲存一律交給 BetterGI 檢查後寫入。
+- 要連著走路線、對話、點圖示時，存成**腳本包**：`User/McpScripts/名稱/` 資料夾，`process.json` 是步驟，`commands/` 是帶參數的自訂指令，`paths/` 是路線，`templates/` 是辨識圖。拷走整個資料夾就能給別人用；別人給的放進 `User/McpScripts/` 就能查到。資料夾裡只能有 JSON、PNG 和 txt、md 說明，有別的檔案就不執行。
+- 停在 `handoff` 或中途失敗後，`run_script` 的 `fromStep` 可以從那一步接著跑。
 - 和路線、JS 腳本同名時，`run_script` 不猜，要寫 `ai:名稱` 或 `bgi:名稱` 指明。
-- 整個腳本最長 10 分鐘。F12、取消任務、`release_all`、遊戲失焦都會停下整個腳本並放開所有按鍵。不能用 `pause_script` 暫停；用戶端斷開後腳本照常跑完。
+- 整個腳本最長 10 分鐘，帶路線的 60 分鐘。F12、取消任務、`release_all`、遊戲失焦都會停下整個腳本並放開所有按鍵。不能用 `pause_script` 暫停；用戶端斷開後腳本照常跑完。
 - `script_status` 的 `steps` 太長時只留開頭、出問題那一步前後和最後幾步，`omitted` 是省掉的步數。截圖一次只附一張，用 `snap` 參數指定編號。
 
 ## 看遊戲畫面
@@ -131,7 +133,7 @@ Claude Code 放在專案根目錄的 `.mcp.json`（可從 `.mcp.example.json` �
 - **急停按 F12**，或 BetterGI 裡設定的取消快速鍵。急停後 MCP 不能再操控，要在 BetterGI 首頁打開「允许 MCP 操控角色」（允許 MCP 操控角色）才恢復。
 - 用戶端結束、取消請求、切走遊戲視窗時，動作立即停止，按鍵放開。
 - 場景、互動提示等自動辨識可能出錯，所以只在結果的 `warnings` 裡提醒，不阻擋。
-- 涉及祈願、儲值、消耗素材、刪除的點擊會被拒絕，要使用者自己點。這靠文字辨識，不保證全部擋住。
+- 涉及祈願、儲值、消耗素材、刪除的點擊會被拒絕，要使用者自己點。這靠文字辨識，不保證全部擋住。使用者可以在設定視窗開啟「完全存取模式」，開啟後不再攔，其餘保護照舊；MCP 沒有開啟它的工具，`bgi_status` 的 `fullAccess` 只能看。
 - 每個動作都附新畫面。`completed` 只表示按鍵已送出，有沒有生效要看畫面。
 
 ## 安全
@@ -155,4 +157,4 @@ BetterGI 這邊由分支裡 `ServiceTests/Control/` 和 `GameTaskTests/ActionTes
 
 已實機驗證：一般權限連接真 BetterGI 的控制口，查狀態、閒置時取消、結束、啟動調度組；米哈遊版 `observe`、`observe_sequence` 和全部操控角色的工具。
 
-未經實機驗證：0.8.1、0.9.0、0.10.0 的改動（AI 腳本整套）、用 `run_script` 帶參數跑 JS 腳本、HoYoverse 版（初步試過看畫面、調時間和點擊攔截，傳送只試過日文介面，其餘沒試）、取消正在執行的設定組、對官方版提權停止、原神視窗截圖。
+未經實機驗證：0.8.1、0.9.0、0.10.0、0.11.0 的改動（AI 腳本整套）、用 `run_script` 帶參數跑 JS 腳本、HoYoverse 版（初步試過看畫面、調時間和點擊攔截，傳送只試過日文介面，其餘沒試）、取消正在執行的設定組、對官方版提權停止、原神視窗截圖。

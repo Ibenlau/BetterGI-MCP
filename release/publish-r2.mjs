@@ -1,13 +1,14 @@
 // 把发布包传到国内能直连的下载站（Cloudflare R2），并更新客户端查的 latest.json。
-//   node release/publish-r2.mjs --zip <完整包.zip> [--upgrade <升级包.zip>] --version <版本号>   只生成清单给你看，不联网
-//   node --env-file=release/.env release/publish-r2.mjs --zip … --upgrade … --version … --upload   真的上传
-// 会查 latest.json 的都是已经装了的人，所以有升级包时清单指向升级包，完整包写在 full 里。
+//   node release/publish-r2.mjs --zip <完整包.zip> --installer <BetterGI-MCP.update.exe> --online <online.mjs 的输出目录> --version <版本号>
+//   node --env-file=release/.env release/publish-r2.mjs …同上… --upload
+// 不带 --upload 只列出要传什么，不联网。清单 latest.json 指向在线安装程序：v0.4 及更早的版本发现新版时用浏览器打开它。
 // 凭据只从环境变量读：R2_ENDPOINT、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY。零依赖。
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -64,71 +65,91 @@ async function put(env, key, body, headers) {
   if (res.status !== 200) throw new Error(`上传 ${key} 失败：HTTP ${res.status} ${res.text.match(/<Code>(\w+)/)?.[1] ?? ''}`);
 }
 
-async function describe(file, name) {
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+async function describe(file, name, type, cache = IMMUTABLE) {
   const hash = crypto.createHash('sha256');
   await pipeline(fs.createReadStream(file), hash);
-  return { url: PUBLIC_BASE + name, size: fs.statSync(file).size, sha256: hash.digest('hex') };
+  return { file, name, url: PUBLIC_BASE + name, size: fs.statSync(file).size, sha256: hash.digest('hex'), type, cache };
 }
 
-export async function makeManifest(zip, version, upgrade) {
+/** 要传的文件，按上传顺序。名字固定的两个（安装程序、online.json）每版都会换，所以不让缓存，放在最后 */
+export async function makePlan({ zip, installer, online, version }) {
   if (!VERSION.test(version)) throw new Error(`版本号要写成 0.68.0+mcp.20261213 这样：${version}`);
+  const list = JSON.parse(fs.readFileSync(path.join(online, 'online.json'), 'utf8'));
+  if (list.version !== version) throw new Error(`online.json 是 ${list.version} 的，不是 ${version}`);
   // 网址里的加号有的下载工具会当成空格，和 GitHub 上的附件名一样换成减号
   const tag = version.replace('+', '-');
-  const full = await describe(zip, `BetterGI-MCP-${tag}.zip`);
-  return upgrade ? { version, ...await describe(upgrade, `BetterGI-MCP-upgrade-${tag}.zip`), full } : { version, ...full };
+  const pack = `pack-${tag}.bin`;
+  const files = [
+    await describe(zip, `BetterGI-MCP-${tag}.zip`, 'application/zip'),
+    await describe(path.join(online, pack), `online/${pack}`, 'application/octet-stream'),
+    await describe(installer, 'BetterGI-MCP.OnlineInst.exe', 'application/octet-stream', 'no-cache'),
+    await describe(path.join(online, 'online.json'), 'online/online.json', 'application/json; charset=utf-8', 'no-cache'),
+  ];
+  const brief = ({ url, size, sha256: hash }) => ({ url, size, sha256: hash });
+  return { files, olderPacks: list.packs.filter((p) => p.name !== pack), latest: { version, ...brief(files[2]), full: brief(files[0]) } };
 }
 
-export async function upload(zip, upgrade, manifest, env, { fetch = globalThis.fetch, log = console.log } = {}) {
+export async function upload({ files, olderPacks, latest }, env, { fetch = globalThis.fetch, log = console.log } = {}) {
   const missing = ['R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`缺环境变量：${missing.join('、')}，写法见 release/README.md`);
   const endpoint = new URL(env.R2_ENDPOINT);
   if (endpoint.protocol !== 'https:' && endpoint.hostname !== '127.0.0.1') throw new Error('R2_ENDPOINT 要用 https://');
 
-  // 两边必须是同一个文件，所以先发 GitHub Release，再传这里
-  const files = upgrade ? [{ file: zip, ...manifest.full }, { file: upgrade, ...manifest }] : [{ file: zip, ...manifest }];
-  const res = await fetch(RELEASE_API + encodeURIComponent(`v${manifest.version}`), { headers: { 'user-agent': 'BetterGI-MCP-release' } });
-  if (!res.ok) throw new Error(`GitHub 上查不到 v${manifest.version} 的 Release（HTTP ${res.status}），先发那边`);
+  // 两边必须是同一批文件（客户端连不上下载站会换 GitHub），所以先发 GitHub Release，再传这里
+  const res = await fetch(RELEASE_API + encodeURIComponent(`v${latest.version}`), { headers: { 'user-agent': 'BetterGI-MCP-release' } });
+  if (!res.ok) throw new Error(`GitHub 上查不到 v${latest.version} 的 Release（HTTP ${res.status}），先发那边`);
   const { assets } = await res.json();
   for (const f of files) {
-    f.name = f.url.slice(PUBLIC_BASE.length);
-    if (assets.find((a) => a.name === f.name)?.digest !== `sha256:${f.sha256}`) throw new Error(`GitHub Release 里的 ${f.name} 和本机这份不一样，或者没有这个附件`);
+    const asset = path.posix.basename(f.name);
+    if (assets.find((a) => a.name === asset)?.digest !== `sha256:${f.sha256}`) throw new Error(`GitHub Release 里的 ${asset} 和本机这份不一样，或者没有这个附件`);
   }
+  // 没变的内容引用以前的 pack，少一个客户端就装不上
+  for (const p of olderPacks) await checkPublic(fetch, `${PUBLIC_BASE}online/${p.name}`, p.size);
   for (const f of files) await uploadFile(env, f, fetch, log);
 
-  // 清单最后才换：前面任何一步失败，用户看到的还是上一版
-  await put(env, `${PREFIX}latest.json`, Buffer.from(JSON.stringify(manifest, null, 2) + '\n'), {
+  // latest.json 最后才换：前面任何一步失败，用户都不会收到新版提醒
+  await put(env, `${PREFIX}latest.json`, Buffer.from(JSON.stringify(latest, null, 2) + '\n'), {
     'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache',
   });
   const live = await fetch(`${PUBLIC_BASE}latest.json`, { cache: 'no-store' });
-  if (!live.ok || (await live.json()).sha256 !== manifest.sha256) throw new Error('latest.json 传上去了，但公开地址读到的不是这一版，过一分钟再看');
-  log(`完成：${PUBLIC_BASE}latest.json 已指向 ${manifest.version}`);
+  if (!live.ok || (await live.json()).sha256 !== latest.sha256) throw new Error('latest.json 传上去了，但公开地址读到的不是这一版，过一分钟再看');
+  log(`完成：${PUBLIC_BASE}latest.json 已指向 ${latest.version}`);
 }
 
-async function uploadFile(env, { file, name, url, size, sha256: hash }, fetch, log) {
+async function checkPublic(fetch, url, size) {
+  const head = await fetch(url, { method: 'HEAD' });
+  if (!head.ok || Number(head.headers.get('content-length')) !== size) throw new Error(`${url} 下载不了或大小不对（HTTP ${head.status}），没有更新 latest.json`);
+}
+
+async function uploadFile(env, { file, name, url, size, sha256: hash, type, cache }, fetch, log) {
   const key = PREFIX + name;
   const old = await r2(env, 'HEAD', key);
+  if (![200, 404].includes(old.status)) throw new Error(`查询下载站失败：HTTP ${old.status}，检查凭据和 R2_ENDPOINT`);
   if (old.status === 200 && old.headers['x-amz-meta-sha256'] === hash) log(`${name} 已经传过，跳过`);
-  else if (old.status === 200) throw new Error(`下载站上已有同名但内容不同的 ${name}，不覆盖`);
-  else if (old.status !== 404) throw new Error(`查询下载站失败：HTTP ${old.status}，检查凭据和 R2_ENDPOINT`);
+  else if (old.status === 200 && cache === IMMUTABLE) throw new Error(`下载站上已有同名但内容不同的 ${name}，不覆盖`);
   else {
-    log(`正在上传 ${name}（${(size / 1e6).toFixed(0)} MB）…`);
-    await put(env, key, { file, size, sha256: hash }, {
-      'content-type': 'application/zip', 'cache-control': 'public, max-age=31536000, immutable', 'x-amz-meta-sha256': hash,
-    });
+    log(`正在上传 ${name}（${(size / 1e6).toFixed(1)} MB）…`);
+    await put(env, key, { file, size, sha256: hash }, { 'content-type': type, 'cache-control': cache, 'x-amz-meta-sha256': hash });
   }
 
-  const head = await fetch(url, { method: 'HEAD' });
-  if (!head.ok || Number(head.headers.get('content-length')) !== size) throw new Error(`${url} 还下载不了或大小不对（HTTP ${head.status}），没有更新 latest.json`);
+  // 清单会被压缩传输，拿不到原始大小，读回来比内容
+  if (!name.endsWith('.json')) return checkPublic(fetch, url, size);
+  const live = await fetch(url, { cache: 'no-store' });
+  if (!live.ok || sha256(Buffer.from(await live.arrayBuffer())) !== hash) throw new Error(`${url} 读到的不是这一版，没有更新 latest.json`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const opts = { zip: arg('--zip'), installer: arg('--installer'), online: arg('--online'), version: arg('--version') };
   try {
-    if (!arg('--zip') || !arg('--version')) throw new Error('用法：node release/publish-r2.mjs --zip <完整包.zip> [--upgrade <升级包.zip>] --version <版本号> [--upload]');
-    const manifest = await makeManifest(arg('--zip'), arg('--version'), arg('--upgrade'));
-    console.log(JSON.stringify(manifest, null, 2));
-    if (args.includes('--upload')) await upload(arg('--zip'), arg('--upgrade'), manifest, process.env);
+    if (Object.values(opts).some((v) => !v)) throw new Error('用法：node release/publish-r2.mjs --zip <完整包.zip> --installer <BetterGI-MCP.update.exe> --online <目录> --version <版本号> [--upload]');
+    const plan = await makePlan(opts);
+    for (const f of plan.files) console.log(`${f.name}  ${f.size} 字节  ${f.sha256}`);
+    console.log(JSON.stringify(plan.latest, null, 2));
+    if (args.includes('--upload')) await upload(plan, process.env);
     else console.log('只是预览，没有上传。确认后加 --upload');
   } catch (e) {
     console.error(`✗ ${e.message}`);

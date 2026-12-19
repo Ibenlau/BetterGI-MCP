@@ -210,7 +210,7 @@
   <tr><td>Gathering routes (only if you want the AI to gather materials)</td><td>With BetterGI running, tell the AI “subscribe to the gathering routes for me”, and it will download them (about 70 MB, a few minutes). You can also do it yourself: open BetterGI's “Script Repo”. In the “地图追踪” (Map Tracking) section, subscribe to “地方特产” (Local Specialties), “矿物” (Ores) and “食材与炼金” (Ingredients &amp; Alchemy). These names are shown in Chinese on that page. Without them, other features still work. The AI just can't gather materials for you.</td></tr>
 </table>
 
-<p><strong>You don't need to install .NET or Node.js separately.</strong> They come in the package. It takes about 920 MB after unzipping.</p>
+<p><strong>You don't need to install Node.js.</strong> It's included, and the installer sets up .NET 8 for you. Once installed, it takes about 800 MB.</p>
 
 <div class="box warn">
   <span class="title">Still have the official BetterGI installed?</span>
@@ -222,22 +222,22 @@
 
 <div class="step">
   <span class="num">1</span>
-  <h3>Unzip</h3>
-  <p>Unzip the package into a folder, for example <code>D:\BetterGI-MCP</code>.</p>
-  <p><strong>Use only English letters and numbers in the full folder path.</strong> If the path has Chinese, Japanese or other characters, some PCs show a “PaddleOcr 预热失败” (PaddleOCR warm-up failed) message, and text in the game can't be read. This happens most on PCs whose Windows isn't in Simplified Chinese.</p>
-  <p>The paths of your Desktop and Downloads folders include your Windows user name. If your user name isn't in English letters, don't unzip there either.</p>
-  <p>Don't run it by double-clicking inside the zip file. After unzipping, don't move any folder inside it on its own.</p>
+  <h3>Install</h3>
+  <p>Download <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>, double-click it, and click <strong>“Install”</strong>.</p>
+  <div class="box warn">
+    <span class="title">On first launch, a blue “Windows protected your PC” screen appears?</span>
+    <p>That's because this program has no paid digital signature, so Windows doesn't know it. Make sure the file came from <a href="https://github.com/Ibenlau/BetterGI-MCP/releases">our releases page</a> or <code>dl.monodock.org</code>. Then click <strong>“More info”</strong>, and then <strong>“Run anyway”</strong>.</p>
+    <p>Don't do this for a file someone passed to you from somewhere else.</p>
+  </div>
+  <p>It downloads about 550 MB. If .NET 8 is missing, it installs that from Microsoft first; click “Yes” when Windows asks for permission. If the connection drops, open it again and it picks up where it left off.</p>
+  <p>The default location is fine. If you change it, <strong>use only English letters and numbers in the full folder path.</strong> If the path has Chinese, Japanese or other characters, some PCs show a “PaddleOcr 预热失败” (PaddleOCR warm-up failed) message, and text in the game can't be read. This happens most on PCs whose Windows isn't in Simplified Chinese.</p>
+  <p>Prefer not to use the installer? Get the full zip from the <a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">releases page</a> and unzip it into a folder; don't run it from inside the zip. You'll need to install the <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 Desktop Runtime</a> yourself first.</p>
 </div>
 
 <div class="step">
   <span class="num">2</span>
   <h3>Start BetterGI</h3>
-  <p>Double-click <strong>BetterGI.exe</strong> in the folder. When Windows asks “Do you want to allow this app to make changes to your device?”, click “Yes”. The official version does this too.</p>
-  <div class="box warn">
-    <span class="title">On first launch, a blue “Windows protected your PC” screen appears?</span>
-    <p>That's because this program has no paid digital signature, so Windows doesn't know it. Make sure the zip came from <a href="https://github.com/Ibenlau/BetterGI-MCP/releases">our releases page</a> or <code>dl.monodock.org</code>. Then click <strong>“More info”</strong>, and then <strong>“Run anyway”</strong>.</p>
-    <p>Don't do this for a zip someone passed to you from somewhere else.</p>
-  </div>
+  <p>Click <strong>“Open BetterGI”</strong> when the install finishes. Later, double-click <strong>BetterGI-MCP</strong> on your desktop. If you used the zip, double-click <strong>BetterGI.exe</strong> in the folder. When Windows asks “Do you want to allow this app to make changes to your device?”, click “Yes”. The official version does this too.</p>
   <p>Then just open Genshin Impact. <strong>You don't need to come back and click “Start”</strong>: BetterGI connects to the game by itself when the AI looks at the screen, controls your character, or an account is switched.</p>
   <p>If you clicked “Stop” in BetterGI yourself, it won't connect on its own. Click <strong>“Start”</strong> once on the home page. You also still need “Start” when you use BetterGI's own features without the AI.</p>
 </div>
@@ -245,18 +245,10 @@
 <div class="step">
   <span class="num">3</span>
   <h3>Connect your AI app</h3>
-  <p>Double-click <strong>Connect-AI-Client.cmd</strong> in the folder. If “Open File - Security Warning” appears, click <strong>“Run”</strong> (same reason as the last step). A black window then opens with this menu:</p>
-  <table>
-    <tr><th>Type</th><th>What it does</th></tr>
-    <tr><td><kbd>1</kbd></td><td><strong>Connect</strong>: add BetterGI to your AI app. Pick this the first time.</td></tr>
-    <tr><td><kbd>2</kbd></td><td><strong>Check-up</strong>: check each item to find what isn't set up, and tell you what to do next.</td></tr>
-    <tr><td><kbd>3</kbd></td><td><strong>Disconnect</strong>: remove BetterGI from your AI app. Other settings stay as they are.</td></tr>
-    <tr><td><kbd>4</kbd></td><td><strong>Restore a backup</strong>: put your AI app's settings back the way they were before you connected.</td></tr>
-    <tr><td><kbd>5</kbd></td><td>Exit.</td></tr>
-    <tr><td><kbd>6</kbd></td><td>Language: Simplified Chinese, Traditional Chinese, English or Japanese.</td></tr>
-    <tr><td><kbd>7</kbd></td><td><strong>Multiple accounts</strong> (optional): only if you have more than one Genshin Impact account. See <a href="#accounts">section 6</a>.</td></tr>
-  </table>
-  <p>Type <kbd>1</kbd> and press Enter.</p>
+  <p>In BetterGI, click <strong>“MCP”</strong> near the bottom of the left sidebar, then <strong>“Open setup window”</strong>. This page also shows whether the AI is connected, and lets you switch accounts and report problems.</p>
+  <p>You can also do this without BetterGI: double-click <strong>Connect-AI-Client.cmd</strong> in the install folder to open the same window. If “Open File - Security Warning” appears, click <strong>“Run”</strong> (same reason as the last step). The setup window then opens.</p>
+  <p>Under “AI clients”, find the one you use and click <strong>“Connect”</strong>. You're done when the top of the window turns green and says “Everything is ready”. Anything that isn't set up gets an orange dot and a note on how to fix it.</p>
+  <p>Using a different AI app? Click <strong>“Copy config”</strong> next to “Other AI clients” and paste it into that app's MCP settings.</p>
   <p>Then <strong>fully quit your AI app and open it again</strong>. Closing the window isn't enough: Claude Desktop still has an icon in the tray at the bottom right of the screen. Right-click it and choose “Quit”.</p>
 </div>
 
@@ -305,8 +297,8 @@
 
 <h3>How to resume after an emergency stop</h3>
 <p>After an emergency stop, the AI can't resume control by itself. This is on purpose.</p>
-<p>To let it continue, open the BetterGI <strong>home page</strong> and turn <strong>“Allow MCP to control your character”</strong> back on.</p>
-<p>This switch only appears after the AI has controlled your character. It also goes back to allowed when you restart BetterGI.</p>
+<p>To let it continue, open the <strong>“MCP”</strong> page in BetterGI's left sidebar and turn <strong>“Allow MCP to control your character”</strong> back on.</p>
+<p>The same switch also appears on the home page. You can turn it off here in advance if you don't want the AI to act. It also goes back to allowed when you restart BetterGI.</p>
 
 <h3>While the AI is playing</h3>
 <ul>
@@ -314,6 +306,7 @@
   <li><strong>Keep the Genshin Impact window in front.</strong> After sending a message to the AI, click the game window once.</li>
   <li>To switch to another window, press <kbd>Alt</kbd>+<kbd>Tab</kbd> or the <kbd>Win</kbd> key. The game locks the mouse, so clicking another window won't work. As soon as you switch away, what the AI is doing stops.</li>
   <li>Buttons that spend resources, like Wish, top-up, Enhance and Salvage, are blocked for the AI. You have to click them yourself. Blocking relies on reading text, so <strong>it's not guaranteed to catch every time</strong>. Please stay and watch.</li>
+  <li>To let the AI click those buttons too, open the setup window from the “MCP” page and turn on “Full access mode” at the bottom. What is spent cannot be recovered, so turn it off when you are done. The F12 emergency stop always works.</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -323,14 +316,14 @@
 
 <h3>With the small window (no AI needed)</h3>
 <ol>
-  <li>Double-click <strong>Switch-Account.cmd</strong> in the folder. Choose HoYoverse or miHoYo at the top left, and the language at the top right.</li>
+  <li>Click <strong>“Open account window”</strong> on the “MCP” page in BetterGI, or double-click <strong>Switch-Account.cmd</strong> in the folder. Choose HoYoverse or miHoYo at the top left, and the language at the top right.</li>
   <li>The first time, if an account is signed in but not saved yet, it asks you about it. Click <strong>“Save”</strong>.</li>
   <li>To save another account, click <strong>“Add account”</strong> and follow the steps shown to sign in inside the game. Once you enter the open world, it is saved automatically.</li>
   <li>From then on, click <strong>“Switch”</strong> next to an account. It changes the account and starts the game. If the game is running, it asks you before closing it.</li>
 </ol>
 
 <h3>With the AI</h3>
-<p><strong>This is off by default.</strong> To turn it on, double-click Connect-AI-Client.cmd, type <kbd>7</kbd>, then <kbd>1</kbd>, and type <kbd>y</kbd> to confirm. If your AI app came from the Microsoft Store (such as Claude Desktop), also type <kbd>y</kbd> when asked about the “account runner”. Then fully quit your AI app and open it again. To turn it off, type <kbd>7</kbd> and <kbd>1</kbd> once more.</p>
+<p><strong>This is off by default.</strong> To turn it on, double-click Connect-AI-Client.cmd and click <strong>“Turn on”</strong> next to “Let the AI switch accounts”. Then fully quit your AI app and open it again. To turn it off, click “Turn off” in the same place.</p>
 <p>After that, you can say things like:</p>
 <div class="say"><q>Which accounts have I saved? Which one is signed in now?</q></div>
 <div class="say"><q>Switch to “Alt” and start the game.</q>
@@ -355,7 +348,7 @@
 <ol>
   <li>After connecting, did you <strong>fully quit your AI app and open it again</strong>? Quit the tray icon too.</li>
   <li>Is it this enhanced edition that's open? If the official BetterGI is open, quit it, then open BetterGI.exe in this folder.</li>
-  <li>Double-click Connect-AI-Client.cmd and type <kbd>2</kbd> for a check-up. For any item marked as a problem, follow its “next step”, then run the check-up again.</li>
+  <li>Double-click Connect-AI-Client.cmd and look for items with an orange dot. Do what they say, then click “Check again”.</li>
   <li>If the check-up says the server didn't respond, your antivirus may be blocking it. Add the whole BetterGI folder to your antivirus's trusted list and try again.</li>
 </ol>
 
@@ -382,33 +375,42 @@
 <p>If it says it can't find it, you can give it the material's Chinese name directly.</p>
 
 <h3>How to update</h3>
-<p>Already installed? Get the <strong>upgrade zip</strong>. It has <code>upgrade</code> in its name and is much smaller than the full one. Your settings, scripts and saved accounts stay, and you don't need to connect your AI app again.</p>
+<p>Only the changed parts are downloaded. Your settings, scripts and saved accounts stay, and you don't need to connect your AI app again.</p>
 <ol>
-  <li>When BetterGI says there's a new version, choose Yes (是). Your browser starts the download or opens the download page. You can also get it from the <a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">releases page</a>. BetterGI won't replace files by itself.</li>
-  <li>Close BetterGI and the account switching window, and fully quit your AI app.</li>
-  <li>Unzip the upgrade zip and copy <strong>everything in it</strong> into your old folder, right where <strong>BetterGI.exe</strong> is. Choose <strong>“Replace the files in the destination”</strong>.</li>
-  <li>Open BetterGI and your AI app again.</li>
+  <li>When BetterGI says there's a new version, choose Yes (是). It closes, updates, and opens again. You can also double-click <strong>BetterGI-MCP.update.exe</strong> in the folder.</li>
+  <li>Fully quit your AI app, then open it again.</li>
 </ol>
-<p>The upgrade zip only has the files that changed. It can't run on its own, so always copy it over your old folder.</p>
+<p><strong>v0.4 and earlier</strong> don't have this updater. When you choose Yes, your browser downloads <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>; you can also get it from this link. Quit BetterGI and double-click it. If the window title says “Update”, click “Update”. If it says “Install”, click “Browse”, pick your old folder (the one with <strong>BetterGI.exe</strong> in it), and click “Install”.</p>
+<p>Your AI app can stay open during the update. Afterwards, <strong>fully quit it and open it again</strong> so that it uses the new version.</p>
+<p>If the connection drops or the PC shuts down halfway, open BetterGI-MCP.update.exe again. It puts things back first, then continues.</p>
 
-<h3>If the upgrade zip doesn't work, use the full one</h3>
+<h3>If the updater doesn't work, use the full zip</h3>
 <ol>
-  <li>If the releases page says this version needs the full zip, or BetterGI won't open after copying, download the full zip and unzip it into a <strong>new folder</strong>.</li>
+  <li>Download the full zip from the <a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">releases page</a> and unzip it into a <strong>new folder</strong>. If you don't have the <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 Desktop Runtime</a>, install it first.</li>
   <li>Copy the <strong>User</strong> folder from the old folder into the new one. Your settings and subscribed scripts are in it. If you use BetterGI in a language other than Chinese, delete the <strong>I18n</strong> folder inside the old User folder before copying, so that old translations do not replace the new ones.</li>
   <li>If you saved any game accounts, also copy <code>BGI_MCP\accounts\data</code> from the old folder to the same place in the new one. Otherwise you'll have to save them again.</li>
-  <li>In the new folder, double-click Connect-AI-Client.cmd and type <kbd>1</kbd>. The folder moved, so you need to connect again. If you turned on the account runner or no-UAC mode, also type <kbd>7</kbd> and turn it on again.</li>
+  <li>In the new folder, double-click Connect-AI-Client.cmd and click “Reconnect”. The folder moved, so you need to connect again. If you let the AI switch accounts, click “Fix” on that row if it is there. If you turned off the Windows permission prompts, open the “Switch accounts” window and turn that on again at the bottom.</li>
   <li>Fully quit your AI app, then open it again.</li>
 </ol>
 
 <h3>How to uninstall</h3>
 <ol>
-  <li>Double-click Connect-AI-Client.cmd and type <kbd>3</kbd> to disconnect. If you turned on the account runner or no-UAC mode, type <kbd>7</kbd> first and turn it off.</li>
+  <li>Double-click Connect-AI-Client.cmd, click “⋯” next to your AI app and choose “Disconnect”. If you let the AI switch accounts, turn that off here too. If you turned off the Windows permission prompts, undo it at the bottom of the “Switch accounts” window.</li>
   <li>Fully quit your AI app, then open it again.</li>
-  <li>Quit BetterGI and delete the whole folder. To keep your settings, save a copy of the User folder first.</li>
+  <li>Quit BetterGI. If you used the installer, uninstall BetterGI-MCP in Windows under “Settings → Apps”. Your User folder and saved accounts stay where they were; delete them yourself if you no longer need them. If you used the zip, just delete the whole folder. To keep your settings, save a copy of the User folder first.</li>
 </ol>
 
+<h3>I can't solve a problem. How do I report it?</h3>
+<p>If the AI or the check-up mentions a number like “E01”, a setting on your PC needs changing; nothing is broken. Follow the steps it gives. If they aren't clear, tell the AI the number and ask it to walk you through them. Once it's fixed, there's nothing to report.</p>
+<p>Click <strong>“Report”</strong> on the “MCP” page in BetterGI, or double-click <strong>Report-Problem.cmd</strong> in the folder. Write one sentence about what went wrong, and click “Send”. You don't need an account, and the logs are attached for you. You'll get a report number, which you can mention if you ask about it later. There's also a “Report a problem” entry at the bottom of BetterGI's settings.</p>
+<ul>
+  <li><strong>What is sent</strong>: versions, system info, check-up results and recent logs. User names, file paths, UIDs, email addresses, redemption codes and login details are removed on your PC first. Click “See what will be sent” to look before sending.</li>
+  <li><strong>What is never sent</strong>: your settings, saved accounts, script contents, chats with the AI, and screenshots.</li>
+  <li>Only the developers can see it. What you type is sent as written, so don't include passwords.</li>
+</ul>
+
 <h3>Connecting messed up my AI app's settings</h3>
-<p>A backup is made automatically before connecting. Double-click Connect-AI-Client.cmd, type <kbd>4</kbd> to restore the backup, then fully quit your AI app and open it again.</p>
+<p>A backup is made automatically before connecting. Double-click Connect-AI-Client.cmd, click “⋯” next to your AI app and choose “Restore a backup”, then fully quit your AI app and open it again.</p>
 
 </div>
 
@@ -452,7 +454,7 @@
   <li>This software's interface uses the MiSans font.</li>
 </ul>
 
-<p>Full source code: <a href="https://github.com/Ibenlau/BetterGI-MCP-source">modified BetterGI</a>, <a href="https://github.com/Ibenlau/BetterGI-MCP">MCP server and tools</a>. Please report problems <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a> too, and don't bother the official BetterGI team.</p>
+<p>Full source code: <a href="https://github.com/Ibenlau/BetterGI-MCP-source">modified BetterGI</a>, <a href="https://github.com/Ibenlau/BetterGI-MCP">MCP server and tools</a>. If something goes wrong, double-click Report-Problem.cmd, or post <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a> (visible to everyone). Please don't bother the official BetterGI team.</p>
 
 <footer>
   This guide comes with the package, works offline, and can be printed as is.

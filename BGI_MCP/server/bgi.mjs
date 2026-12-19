@@ -6,6 +6,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, s
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attachGame } from "./attach.mjs";
+import { howToFix, tag } from "./problems.mjs";
 import { ControlError, controlPipe, controlRequest } from "./control.mjs";
 import { createScripts } from "./scripts.mjs";
 
@@ -114,8 +115,8 @@ export function startEvidence(name, entries, state) {
 
 /** 动作提前停止时告诉模型发生了什么。所有按键此时都已抬起。 */
 const STOP_NOTES = {
-  focus_lost: "游戏窗口失去焦点，动作已中止。请让用户点一下游戏窗口",
-  user_stop: "用户按了急停，不要再操控。只有用户能在 BetterGI 首页重新打开",
+  focus_lost: "游戏窗口失去焦点，动作已中止。请让用户点一下游戏窗口（环境问题 E07）",
+  user_stop: "用户按了急停，不要再操控。只有用户能在 BetterGI 首页重新打开（环境问题 E10）",
   task_resumed: "脚本已经继续运行（多半是用户按了暂停键），动作已中止，不要再操控",
   released: "动作被 release_all 或取消任务中止",
   timeout: "动作超时，已中止",
@@ -208,15 +209,19 @@ export function createBgi(root, { lab = false } = {}) {
 
   async function status(seen) {
     const { p, c, main, task } = seen ?? await inspect();
+    const problem = p.otherBgi.length ? "E02" : main && !c.request ? "E03" : c.state?.actionsAllowed === false ? "E10" : null;
     return {
       bgiRoot: root,
       betterGI: main ? { running: true, pid: main.pid, startedAt: main.startedAt, control: c.request ? "可用" : `不可用：${c.reason}` } : { running: false },
       game: p.game.length ? { running: true, pid: p.game[0].pid, process: p.game[0].name } : { running: false },
       // 急停后为 false，只有用户能在 BetterGI 首页重新打开
       ...(c.state?.actionsAllowed !== undefined && { actionsAllowed: c.state.actionsAllowed }),
+      // 用户在设置窗口打开的，这里只能看
+      ...(c.state?.fullAccess !== undefined && { fullAccess: c.state.fullAccess }),
       task: task && { ...task, progress: task.running ? progress(new Date(main.startedAt)) : null },
       // 不在本目录、或无法核实路径的 BetterGI 进程；本服务不会操作它们
       ...(p.otherBgi.length && { otherInstances: p.otherBgi.map((x) => x.pid) }),
+      ...(problem && { problem: howToFix(problem) }),
     };
   }
 
@@ -253,7 +258,7 @@ export function createBgi(root, { lab = false } = {}) {
     const seen = await inspect();
     const before = await status(seen);
     // 同一用户下 BetterGI 只有一个根实例：这里若不拦，请求会被转发给另一份 BetterGI。
-    if (before.otherInstances) throw new Error(`另一份 BetterGI 正在运行（PID ${before.otherInstances.join(", ")}），两份不能同时操作游戏，已拒绝。请先由用户手动退出那一份`);
+    if (before.otherInstances) throw new ControlError("other_instance", `另一份 BetterGI 正在运行（PID ${before.otherInstances.join(", ")}），两份不能同时操作游戏，已拒绝。请先由用户手动退出那一份`);
     // 官方版收到转发的 --startGroups 只会弹出窗口，不会执行配置组
     if (before.betterGI.running && !seen.c.request) throw new Error(`BetterGI 已在运行，但无法让它启动配置组：${seen.c.reason}。请先退出 BetterGI 再启动`);
 
@@ -363,7 +368,7 @@ export function createBgi(root, { lab = false } = {}) {
       // 先核对是不是本目录这份 BetterGI；核对结果按进程号缓存，避免每次截图都去枚举进程
       const { processId } = await controlRequest(pipe, "status");
       if (processId !== verifiedPid) {
-        if (!(await processes()).bgi.some((x) => x.pid === processId)) throw new Error("正在运行的是另一份 BetterGI，不是本服务对应的这一份");
+        if (!(await processes()).bgi.some((x) => x.pid === processId)) throw new ControlError("other_instance", "正在运行的是另一份 BetterGI，不是本服务对应的这一份");
         // BetterGI 重启后帧号重新计数，旧帧号没有意义
         if (verifiedPid !== null) { lastFrameId = undefined; delete data?.frameId; }
         verifiedPid = processId;
@@ -388,8 +393,8 @@ export function createBgi(root, { lab = false } = {}) {
     const { image, mimeType, state, ageMs, frameId, foreground, taskRunning, gameWidth, gameHeight, frameSeconds } = r;
     const warnings = [...(r.warnings ?? [])];
     if (state.blank) warnings.push("画面几乎是纯色，可能在加载或转场，也可能没有截到内容，不要据此判断");
-    if (!foreground) warnings.push("游戏窗口不在前台");
-    if (gameWidth !== 1920 || gameHeight !== 1080) warnings.push(`游戏画面是 ${gameWidth}x${gameHeight}，不是 1920x1080，状态识别可能不准`);
+    if (!foreground) warnings.push(`游戏窗口不在前台${tag("E07")}`);
+    if (gameWidth !== 1920 || gameHeight !== 1080) warnings.push(`游戏画面是 ${gameWidth}x${gameHeight}，不是 1920x1080，状态识别可能不准${tag("E01")}`);
     return {
       image, mimeType,
       info: {

@@ -1,4 +1,4 @@
-# BetterGI MCP server 0.10.0 (BetterGI 0.68.0)
+# BetterGI MCP server 0.11.0 (BetterGI 0.68.0)
 
 [简体中文](README.md) | [繁體中文](README.zh-Hant.md) | **English** | [日本語](README.ja.md)
 
@@ -111,11 +111,13 @@ Tool descriptions and the text returned to the model are in Simplified Chinese, 
 
 Why: in timed races and driving sections you have to steer while moving, and a model that looks once per step can't keep up. Design: section 4.7 of [requirements and architecture](../../docs/需求与架构.md) (Chinese).
 
-- JSON, not code. Each step is an existing action, plus holding keys in the background (`hold`), running at a set time (`at`), waiting for the screen (`wait_for`), repeating (`repeat`) and taking a screenshot (`snap`). BetterGI runs it, with the same safety limits as calling the actions directly. `fight`, `teleport`, `set_time` and `look_around` are not allowed.
+- JSON, not code. Each step is an existing action, plus holding keys in the background (`hold`), running at a set time (`at`), waiting for the screen (`wait_for`), repeating (`repeat`) and taking a screenshot (`snap`). BetterGI runs it, with the same safety limits as calling the actions directly. It can also tap a letter or digit key (`press`) and stop to hand over (`handoff`). `set_time` and `look_around` are not allowed.
 - The model's loop: `find_scripts` to check for an existing one → `save_script` → `run_script` (`ai:name`) → `script_status` for each step's result and the screenshots → fix it and save under the same name. If the same script still fails after 3 changes, stop and ask the user to take over.
 - Saved in BetterGI's `User/McpScripts/name.json`. The server only reads this folder; every save goes through BetterGI's check.
+- To chain routes, dialogue and icon clicks, save a **script package**: a folder `User/McpScripts/name/` with the steps in `process.json`, custom commands with parameters in `commands/`, routes in `paths/` and images to look for in `templates/`. Copy the folder to share it; put one you were given into `User/McpScripts/` and it can be found. Only JSON, PNG and txt or md notes are allowed. With any other file in it, the package won't run.
+- After a `handoff` or a failure, `fromStep` of `run_script` continues from that step.
 - If an AI script has the same name as a route or JS script, `run_script` doesn't guess: write `ai:name` or `bgi:name`.
-- A script runs for at most 10 minutes. F12, cancelling the task, `release_all` or the game losing focus stop the whole script and release every key. `pause_script` can't pause it; if the client disconnects, the script still runs to the end.
+- A script runs for at most 10 minutes, or 60 with routes. F12, cancelling the task, `release_all` or the game losing focus stop the whole script and release every key. `pause_script` can't pause it; if the client disconnects, the script still runs to the end.
 - When `steps` in `script_status` is long, only the start, the steps around the problem and the last few are kept; `omitted` is how many were left out. Screenshots come one at a time: give the number in the `snap` parameter.
 
 ## Looking at the game screen
@@ -131,7 +133,7 @@ Why: in timed races and driving sections you have to steer while moving, and a m
 - **Emergency stop: press F12**, or the cancel hotkey set in BetterGI. After an emergency stop MCP can no longer control the character until "允许 MCP 操控角色" (Allow MCP to control the character) is turned back on on BetterGI's home page.
 - When the client quits, a request is canceled, or the game window loses focus, actions stop at once and keys are released.
 - Automatic recognition of the scene, interaction prompts and so on can be wrong, so it only warns in the result's `warnings` and never blocks.
-- Clicks that involve wishes, top-ups, spending materials or deleting are refused; the user has to click them. This relies on text recognition and is not guaranteed to catch everything.
+- Clicks that involve wishes, top-ups, spending materials or deleting are refused; the user has to click them. This relies on text recognition and is not guaranteed to catch everything. The user can turn on "Full access mode" in the setup window; then nothing is blocked, and all other protections stay. MCP has no tool to turn it on; `fullAccess` in `bgi_status` is read-only.
 - Every action comes with a fresh screenshot. `completed` only means the keys were sent; whether they worked is shown on screen.
 
 ## Security
@@ -155,4 +157,4 @@ The BetterGI side is covered by the tests in `ServiceTests/Control/` and `GameTa
 
 Verified on real hardware: connecting to the real BetterGI control channel with normal permissions, checking status, canceling while idle, quitting, starting a script group; `observe`, `observe_sequence` and every character-control tool on the miHoYo version.
 
-Not verified on real hardware: the changes in 0.8.1, 0.9.0 and 0.10.0 (all of AI scripts), running JS scripts with arguments via `run_script`, the HoYoverse version (seeing the screen, changing the time and click blocking had a first try; teleport was only tried in the Japanese UI; the rest was not tried), canceling a running script group, elevated stop of the official build, screenshots of the Genshin Impact window.
+Not verified on real hardware: the changes in 0.8.1, 0.9.0, 0.10.0 and 0.11.0 (all of AI scripts), running JS scripts with arguments via `run_script`, the HoYoverse version (seeing the screen, changing the time and click blocking had a first try; teleport was only tried in the Japanese UI; the rest was not tried), canceling a running script group, elevated stop of the official build, screenshots of the Genshin Impact window.

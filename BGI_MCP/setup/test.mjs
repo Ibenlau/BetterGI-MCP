@@ -146,7 +146,7 @@ try {
   mkdirSync(empty);
   writeFileSync(join(empty, "BetterGI.exe"), "");
   r = run("check", "--client", "cursor", "--bgi-root", empty);
-  assert.match(r.out, /✘ 采集路线：有问题。还没有订阅采集路线/);
+  assert.match(r.out, /✘ 采集路线：有问题。还没有订阅采集路线 \[E12\]/);
   assert.match(r.out, /✘ Cursor 配置：有问题/, "现在这份是另一个目录，配置要报不一致");
   ok("体检：没订阅路线时说清去哪订阅");
 
@@ -308,6 +308,20 @@ try {
   assert.match(code, /^pause\r$/m);
   ok("双击入口：两个文件一样，ASCII、CRLF、路径都带引号、结束时停住");
 
+  // --- 反馈入口：双击文件和菜单第 8 项都打开更新程序里的反馈窗口 ---
+  const fb = readFileSync(join(HERE, "反馈问题.cmd")), fbText = fb.toString("latin1");
+  assert.ok(readFileSync(join(HERE, "Report-Problem.cmd")).equals(fb), "两个反馈入口要完全一样");
+  assert.ok(fb.every((b) => b < 0x80) && fbText.endsWith("\r\n") && !/[^\r]\n/.test(fbText), "只用 ASCII，CRLF 换行");
+  assert.match(fbText, /^start "" "%EXE%" --feedback\r$/m);
+  const { openFeedback } = await import("./menu.mjs");
+  const started = [], logs = [];
+  const start = (exe, args) => { started.push([exe, args]); return { unref() {} }; };
+  openFeedback({ log: (s) => logs.push(s), exe: process.execPath, start });
+  assert.deepEqual(started, [[process.execPath, ["--feedback", "--from", "接入工具"]]]);
+  openFeedback({ log: (s) => logs.push(s), exe: join(HERE, "没有.exe"), start });
+  assert.ok(started.length === 1 && logs[1].includes("github.com/Ibenlau/BetterGI-MCP/issues"));
+  ok("反馈入口：打开反馈窗口，没有更新程序时给出网址");
+
   // --- 四种语言：条目和占位符一致；语言文件平铺在本目录，打包脚本不会跳过 ---
   const keys = Object.keys(setup.MESSAGES["zh-Hans"]).sort();
   for (const lang of setup.LANGS) {
@@ -375,7 +389,7 @@ try {
     const { setLang } = await import("./i18n.mjs"), { accountsMenu } = await import("./accounts.mjs");
     setLang("zh-Hans");
     const pkg = join(tmp, "ai-switch"), file = join(pkg, "accounts", "data", "ai-switch.json");
-    cpSync(join(HERE, "..", "server"), join(pkg, "server"), { recursive: true });
+    for (const part of ["server", "setup"]) cpSync(join(HERE, "..", part), join(pkg, part), { recursive: true });
     const rpc = (id, method, params = {}) => JSON.stringify({ jsonrpc: "2.0", id, method, params });
     const serverSays = () => {
       const r = spawnSync(process.execPath, [join(pkg, "server", "server.mjs"), "--bgi-root", pkg], { input: `${rpc(1, "initialize")}\n${rpc(2, "tools/list")}\n`, encoding: "utf8", timeout: 30000 });
@@ -395,6 +409,33 @@ try {
     assert.match(await go("1"), /允许 AI 切换账号：已启用[\s\S]*已关闭/);
     assert.deepEqual(serverSays().tools, []);
     ok("菜单 7：AI 切号默认关闭，确认后才开，再选一次关掉");
+  }
+
+  // --- 设置窗口：四种语言一致；Windows 上在屏幕外打开真窗口逐个点按钮，后台是真的 gui.mjs，用户目录在临时文件夹里 ---
+  {
+    const texts = JSON.parse(readFileSync(join(HERE, "panel-lang.json"), "utf8"));
+    const shape = (o) => Object.entries(o).map(([k, v]) => `${k}:${(v.match(/\{\w+\}/g) ?? []).sort().join()}`).sort();
+    for (const lang of ["zh-Hant", "en", "ja"]) assert.deepEqual(shape(texts[lang]), shape(texts["zh-Hans"]), lang);
+    const ps = readFileSync(join(HERE, "panel.ps1"), "latin1");
+    assert.ok(!/[^\x00-\x7f]/.test(ps), "panel.ps1 只用 ASCII");
+    for (const [, k] of ps.matchAll(/\bT '([\w.]+)'/g)) assert.ok(texts.en[k], `缺文案 ${k}`);
+    for (const f of ["setup/gui.mjs", "setup/setup.mjs", "server/server.mjs", "server/bgi.mjs"]) assert.ok(!readFileSync(join(HERE, "..", f), "utf8").includes("mcp-access"), `${f}：完全访问模式只能在窗口里由人打开`);
+    ok("设置窗口：四种语言的条目和占位符一致，用到的文案都有");
+    if (process.platform === "win32") {
+      const dir = join(tmp, "panel 窗口"), root = join(dir, "pkg"), home = join(dir, "home");
+      for (const part of ["server", "setup"]) cpSync(join(HERE, "..", part), join(root, "BGI_MCP", part), { recursive: true });
+      cpSync(join(HERE, "..", "accounts"), join(root, "BGI_MCP", "accounts"), { recursive: true, filter: (s) => !/[/\\]data$/.test(s) });
+      writeFileSync(join(root, "BetterGI.exe"), "");
+      mkdirSync(join(root, "User", "AutoPathing"), { recursive: true });
+      writeFileSync(join(root, "User", "AutoPathing", "a.json"), "{}");
+      mkdirSync(join(home, "AppData", "Local", "Claude-Data", "claude_test"), { recursive: true });
+      mkdirSync(join(home, ".cursor"), { recursive: true });
+      const shots = process.env.BGI_SHOTS ? ["-Shots", process.env.BGI_SHOTS] : [];
+      const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local") };
+      const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", join(root, "BGI_MCP", "setup", "test-panel.ps1"), "-Node", process.execPath, "-Dir", dir, ...shots], { encoding: "utf8", timeout: 180_000, env });
+      assert.equal(r.stdout.match(/^PASS /gm)?.length, 7, r.stdout + r.stderr);
+      ok("设置窗口：接入、撤销、还原、配置坏了、指向别处、AI 切号、完全访问模式、四种语言");
+    }
   }
 
   console.log(`\n全部通过，共 ${passed} 组`);

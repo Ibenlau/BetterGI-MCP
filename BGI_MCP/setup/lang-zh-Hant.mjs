@@ -10,13 +10,13 @@ export default {
   "unverified": "（這個位置未確認）",
   "pkg.broken": "下載的檔案不完整，請重新下載並解壓縮，不要單獨移動 setup 資料夾。",
   "sendDev": "請把這幾行傳給開發者。",
-  "how.install": "點兩下「Connect-AI-Client.cmd」選 1 連接，或執行：node setup.mjs install --client {id}",
+  "how.install": "打開「Connect-AI-Client.cmd」，在 {name} 那一行按「連接」。也可以執行：node setup.mjs install --client {id}",
   "crash": "發生錯誤：{msg}",
 
   // ---------- 命令行 ----------
   "help": `BetterGI MCP 連接與檢查
 
-  node setup.mjs                           選單（點兩下「Connect-AI-Client.cmd」也是這個）
+  node setup.mjs                           選單（點兩下「Connect-AI-Client.cmd」打開的是視窗）
   node setup.mjs check                     檢查哪裡沒設定好
   node setup.mjs install                   連接 Claude Desktop、Cursor、Antigravity（只連已安裝的）
   node setup.mjs install --client cursor   只連接一個：claude、cursor 或 antigravity
@@ -55,10 +55,13 @@ export default {
   4  還原備份：把設定檔換回以前備份的樣子
   5  結束
   6  切換語言（Language）
-  7  多帳號切換（選用）：帳號執行器、免 UAC`,
+  7  多帳號切換（選用）：帳號執行器、免 UAC
+  8  回報問題：寫一句話就能送出，不用註冊帳號`,
   "menu.prompt": "\n請輸入數字，然後按 Enter：",
   "menu.bye": "已結束。",
-  "menu.noSuch": "沒有「{a}」這一項，請輸入 1 到 7 之間的數字。",
+  "menu.noSuch": "沒有「{a}」這一項，請輸入 1 到 8 之間的數字。",
+  "menu.feedbackOpen": "回報視窗已開啟。",
+  "menu.feedbackMissing": "沒找到 BetterGI-MCP.update.exe，安裝不完整。可以到這裡回報：{url}",
   "menu.confirmUninstall": "確定要取消連接嗎？改之前會先備份。輸入 y 確定，直接按 Enter 取消：",
   "menu.dragExe": "{error}\n請把有 MCP 的這一份 BetterGI 的 BetterGI.exe 拖進這個視窗，然後按 Enter。",
   "menu.dragPrompt": "（直接按 Enter 回到選單）：",
@@ -206,4 +209,34 @@ export default {
   "restore.done": "{name}：已用 {when} 的備份還原，讀回檢查無誤。{at}",
   "restore.before": "\n  還原前的檔案已備份到：{before}",
   "restore.badBackup": "{name}：{message}，不會用它還原，設定檔沒有修改。請換一個備份。",
+
+  // ---------- 环境问题的编号和修法。AI 的报错和体检共用，总表在 README.md ----------
+  "item.others": "有沒有別的 BetterGI 開著",
+  "others.ok": "沒有",
+  "E01.what": "遊戲畫面不是 1920×1080 視窗模式",
+  "E01.fix": "在遊戲裡按 Esc，打開「設定」的圖像（畫面）頁，把顯示模式改成 1920×1080 的視窗模式。要選帶「視窗」的那一項，不要選全螢幕。改完回到遊戲就行",
+  "E02.what": "開著另一份 BetterGI，多半是官方版",
+  "E02.fix": "兩份不能同時開。在螢幕右下角的系統匣找到 BetterGI 圖示，按右鍵結束，再打開帶 MCP 的這一份（桌面上的 BetterGI-MCP，或資料夾裡的 BetterGI.exe）",
+  "E03.what": "連不上 BetterGI",
+  "E03.fix": "1. 打開帶 MCP 的這一份 BetterGI（桌面上的 BetterGI-MCP，或資料夾裡的 BetterGI.exe），跳出是否允許變更的視窗時按「是」。2. 等十幾秒，讓它完全打開。3. 已經開著還連不上，那它多半是官方版，先結束它（右下角系統匣圖示也要結束），再做第 1 步",
+  "E04.what": "BetterGI 和 MCP 的版本對不上",
+  "E04.fix": "結束 BetterGI，點兩下資料夾裡的 BetterGI-MCP.update.exe 更新到最新版，再打開 BetterGI，並完全結束、重新打開 AI 用戶端",
+  "E05.what": "Windows 不讓 AI 用戶端連接 BetterGI",
+  "E05.fix": "AI 用戶端和 BetterGI 要用同一個 Windows 帳戶打開。兩個都結束，用平常登入的帳戶重新打開；不要用「以其他使用者身分執行」",
+  "E06.what": "BetterGI 還沒連上遊戲",
+  "E06.fix": "1. 打開原神，等進到遊戲裡。2. 在 BetterGI 首頁按「啟動」；如果按鈕已經是「停止」，先按「停止」，再按「啟動」",
+  "E07.what": "遊戲視窗不在最前面",
+  "E07.fix": "點一下遊戲視窗。每次傳完訊息給 AI，都要點一下遊戲視窗，讓它留在最前面",
+  "E08.what": "遊戲視窗最小化了",
+  "E08.fix": "點工作列上的原神圖示，把視窗還原。AI 操作期間不要最小化",
+  "E09.what": "遊戲視窗被擋住，或有一部分在螢幕外",
+  "E09.fix": "把擋在前面的視窗移開，再把遊戲視窗拖到螢幕裡，整個露出來",
+  "E10.what": "你按過緊急停止（F12），AI 不能再操控角色",
+  "E10.fix": "想讓 AI 繼續的話，打開 BetterGI 首頁，把「允許 MCP 操控角色」重新打開。AI 自己打不開，這是刻意的設計",
+  "E11.what": "BetterGI 裡沒有給這個動作設按鍵",
+  "E11.fix": "打開 BetterGI 的「設定」，在設定按鍵的那一區，給這個動作選上和遊戲裡一樣的按鍵",
+  "E13.what": "用的是雲端版原神",
+  "E13.fix": "AI 只能操作裝在這台電腦上的原神。請打開電腦版遊戲再試",
+  "E14.what": "BetterGI 截不到遊戲畫面",
+  "E14.fix": "1. 在 BetterGI 首頁按「停止」，再按「啟動」。2. 還不行就把首頁的截圖模式換成另一種，再按「啟動」",
 };

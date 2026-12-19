@@ -6,16 +6,20 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { makeManifest, sign, upload } from './publish-r2.mjs';
+import { makePlan, sign, upload } from './publish-r2.mjs';
 
 const VERSION = '0.68.0+mcp.20261220';
 const NAME = 'BetterGI-MCP-0.68.0-mcp.20261220.zip';
-const UP = 'BetterGI-MCP-upgrade-0.68.0-mcp.20261220.zip';
+const PACK = 'pack-0.68.0-mcp.20261220.bin';
+const INST = 'BetterGI-MCP.OnlineInst.exe';
+const OLD = { name: 'pack-0.68.0-mcp.20261219.bin', size: 5 };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-r2-test-'));
 const zip = path.join(dir, 'a.zip');
-const up = path.join(dir, 'b.zip');
+const installer = path.join(dir, 'BetterGI-MCP.update.exe');
 fs.writeFileSync(zip, crypto.randomBytes(300_000));
-fs.writeFileSync(up, crypto.randomBytes(50_000));
+fs.writeFileSync(installer, crypto.randomBytes(50_000));
+fs.writeFileSync(path.join(dir, PACK), crypto.randomBytes(80_000));
+fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify({ version: VERSION, packs: [OLD, { name: PACK, size: 80_000 }] }));
 
 // 假 R2：存进内存，并核对正文和声明的哈希一致
 const store = new Map();
@@ -36,6 +40,7 @@ await new Promise((resolve, reject) => server.once('error', reject).listen(18990
 let passed = 0;
 async function test(name, fn) {
   store.clear();
+  store.set(`bettergi-mcp/online/${OLD.name}`, { body: Buffer.from('12345'), headers: {} });
   await fn();
   passed++;
   console.log(`✓ ${name}`);
@@ -43,13 +48,14 @@ async function test(name, fn) {
 
 try {
   const env = { R2_ENDPOINT: 'http://127.0.0.1:18990', R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
-  const manifest = await makeManifest(zip, VERSION, up);
+  const opts = { zip, installer, online: dir, version: VERSION };
+  const plan = await makePlan(opts);
   const quiet = () => {};
   // 假的公网：GitHub 接口，和直接读假 R2 的下载域名
-  const net = (digest = `sha256:${manifest.full.sha256}`) => async (url) => {
+  const net = (digest) => async (url) => {
     if (url.startsWith('https://api.github.com/')) {
       assert.ok(url.endsWith('/v0.68.0%2Bmcp.20261220'));
-      return Response.json({ assets: [{ name: NAME, digest }, { name: UP, digest: `sha256:${manifest.sha256}` }] });
+      return Response.json({ assets: plan.files.map((f) => ({ name: path.basename(f.name), digest: digest ?? `sha256:${f.sha256}` })) });
     }
     const hit = store.get(url.replace('https://dl.monodock.org/', ''));
     return hit ? new Response(hit.body, { headers: { 'content-length': String(hit.body.length) } }) : new Response('', { status: 404 });
@@ -65,38 +71,45 @@ try {
     assert.ok(auth.endsWith('Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41'), auth);
   });
 
-  await test('上传两个包和清单，清单指向升级包，再跑一次会跳过', async () => {
-    await upload(zip, up, manifest, env, { fetch: net(), log: quiet });
+  await test('四个文件都传上去，latest.json 指向安装程序，再跑一次会跳过', async () => {
+    await upload(plan, env, { fetch: net(), log: quiet });
     assert.deepEqual(store.get(`bettergi-mcp/${NAME}`).body, fs.readFileSync(zip));
-    const live = JSON.parse(store.get('bettergi-mcp/latest.json').body);
-    assert.deepEqual(store.get(`bettergi-mcp/${UP}`).body, fs.readFileSync(up));
-    assert.deepEqual(live, { version: VERSION, url: `https://dl.monodock.org/bettergi-mcp/${UP}`, size: 50_000, sha256: manifest.sha256,
-      full: { url: `https://dl.monodock.org/bettergi-mcp/${NAME}`, size: 300_000, sha256: manifest.full.sha256 } });
+    assert.deepEqual(store.get(`bettergi-mcp/online/${PACK}`).body, fs.readFileSync(path.join(dir, PACK)));
+    assert.deepEqual(store.get('bettergi-mcp/online/online.json').body, fs.readFileSync(path.join(dir, 'online.json')));
+    const [full, , inst] = plan.files;
+    assert.deepEqual(JSON.parse(store.get('bettergi-mcp/latest.json').body), { version: VERSION,
+      url: `https://dl.monodock.org/bettergi-mcp/${INST}`, size: 50_000, sha256: inst.sha256,
+      full: { url: `https://dl.monodock.org/bettergi-mcp/${NAME}`, size: 300_000, sha256: full.sha256 } });
     const lines = [];
-    await upload(zip, up, manifest, env, { fetch: net(), log: (l) => lines.push(l) });
-    assert.equal(lines.filter((l) => /跳过/.test(l)).length, 2);
+    await upload(plan, env, { fetch: net(), log: (l) => lines.push(l) });
+    assert.equal(lines.filter((l) => /跳过/.test(l)).length, 4);
   });
 
-  await test('没有升级包时清单指向完整包', async () => {
-    const only = await makeManifest(zip, VERSION);
-    await upload(zip, undefined, only, env, { fetch: net(), log: quiet });
-    assert.equal(JSON.parse(store.get('bettergi-mcp/latest.json').body).url, `https://dl.monodock.org/bettergi-mcp/${NAME}`);
+  await test('安装程序和清单每版同名，可以换成新的，而且不让缓存', async () => {
+    for (const k of [INST, 'online/online.json']) store.set(`bettergi-mcp/${k}`, { body: Buffer.from('旧'), headers: { 'x-amz-meta-sha256': 'old' } });
+    await upload(plan, env, { fetch: net(), log: quiet });
+    const inst = store.get(`bettergi-mcp/${INST}`);
+    assert.deepEqual(inst.body, fs.readFileSync(installer));
+    assert.equal(inst.headers['cache-control'], 'no-cache');
   });
 
-  await test('和 GitHub 上的不是同一个文件时不上传', async () => {
-    await assert.rejects(upload(zip, up, manifest, env, { fetch: net('sha256:00'), log: quiet }), /不一样/);
+  await test('和 GitHub 上的不是同一批文件，或缺以前的 pack，都不上传', async () => {
+    await assert.rejects(upload(plan, env, { fetch: net('sha256:00'), log: quiet }), /不一样/);
+    store.clear();
+    await assert.rejects(upload(plan, env, { fetch: net(), log: quiet }), /pack-0\.68\.0-mcp\.20261219\.bin 下载不了/);
     assert.equal(store.size, 0);
   });
 
-  await test('同名不同内容不覆盖，清单不动', async () => {
+  await test('带版本号的文件同名不同内容不覆盖，latest.json 不动', async () => {
     store.set(`bettergi-mcp/${NAME}`, { body: Buffer.from('旧'), headers: { 'x-amz-meta-sha256': 'old' } });
-    await assert.rejects(upload(zip, up, manifest, env, { fetch: net(), log: quiet }), /不覆盖/);
-    assert.ok(!store.has('bettergi-mcp/latest.json'));
+    await assert.rejects(upload(plan, env, { fetch: net(), log: quiet }), /不覆盖/);
+    assert.ok(!store.has('bettergi-mcp/latest.json') && !store.has('bettergi-mcp/online/online.json'));
   });
 
   await test('版本号写错、缺凭据会停', async () => {
-    await assert.rejects(makeManifest(zip, '0.68.0-mcp.1'), /版本号/);
-    await assert.rejects(upload(zip, up, manifest, {}, { fetch: net(), log: quiet }), /R2_ENDPOINT/);
+    await assert.rejects(makePlan({ ...opts, version: '0.68.0-mcp.1' }), /版本号/);
+    await assert.rejects(makePlan({ ...opts, version: '0.68.0+mcp.20261221' }), /online\.json 是/);
+    await assert.rejects(upload(plan, {}, { fetch: net(), log: quiet }), /R2_ENDPOINT/);
   });
   console.log(`全部通过：${passed} 项`);
 } finally {

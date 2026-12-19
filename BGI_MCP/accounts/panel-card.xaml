@@ -1,5 +1,5 @@
 <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        CornerRadius="10" Background="White" BorderBrush="#E1E4EA" BorderThickness="1" Padding="14,12" Margin="0,0,0,8">
+        CornerRadius="10" Background="#FFFFFF" BorderBrush="#E1E4EA" BorderThickness="1" Padding="14,12" Margin="0,0,0,8">
   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Border x:Name="Avatar" Width="40" Height="40" CornerRadius="20"><TextBlock x:Name="Letter" Foreground="White" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
     <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">

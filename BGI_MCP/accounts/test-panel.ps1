@@ -206,7 +206,11 @@ try {
     Click-Menu 1 2
     Assert (-not $ui.AskButtons.Children[1].IsDefault -and [Windows.Input.FocusManager]::GetFocusedElement($window) -eq $ui.AskButtons.Children[0]) 'Enter does not delete'
     Save-Shot '7-delete-question'
-    Click-Answer 0
+    Assert (-not @($ui.AskButtons.Children | Where-Object { $_.IsCancel }).Count) 'cancel does not close the window'
+    $esc = New-Object Windows.Input.KeyEventArgs ([Windows.Input.Keyboard]::PrimaryDevice), ([Windows.PresentationSource]::FromVisual($window)), 0, 'Escape'
+    $esc.RoutedEvent = [Windows.Input.Keyboard]::PreviewKeyDownEvent
+    $window.RaiseEvent($esc)
+    Assert ($ui.Overlay.Visibility -eq 'Collapsed' -and $ui.Main.IsEnabled) 'Esc cancels'
     Assert ((Get-Calls)[-1] -notmatch 'remove') 'cancel keeps it'
     Click-Menu 1 2; Click-Answer 1; Wait-Idle 'delete'
     Assert ($ui.List.Children.Count -eq 2) 'deleted'

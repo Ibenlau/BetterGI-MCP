@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// 总开关：默认关，AI 看不到这些工具。接入工具菜单 7 里开关，服务端启动时读一次。切号小窗口和命令行不受它影响
+// 总开关：默认关，AI 看不到这些工具。接入工具（设置窗口）里开关，服务端启动时读一次。切号小窗口和命令行不受它影响
 const SWITCH_FILE = fileURLToPath(new URL("../accounts/data/ai-switch.json", import.meta.url));
 export const aiSwitchOn = (file = SWITCH_FILE) => { try { return JSON.parse(readFileSync(file, "utf8")).enabled === true; } catch { return false; } };
 export const setAiSwitch = (enabled, file = SWITCH_FILE) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ enabled })); };

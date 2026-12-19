@@ -1,4 +1,4 @@
-# BetterGI MCP 服务端 0.10.0（BetterGI 0.68.0）
+# BetterGI MCP 服务端 0.11.0（BetterGI 0.68.0）
 
 **简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
 
@@ -111,11 +111,13 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 
 起因：限时竞速、驾驶这类要边走边转向的段落，模型一步一看跟不上。设计见 [需求与架构](../../docs/需求与架构.md) 4.7 节。
 
-- 是 JSON，不是代码。每一步是已有的动作，另有后台按住（`hold`）、按时刻执行（`at`）、等画面（`wait_for`）、重复（`repeat`）、截图（`snap`），由 BetterGI 执行，红线和直接调动作时一样。不能用 `fight`、`teleport`、`set_time`、`look_around`。
+- 是 JSON，不是代码。每一步是已有的动作，另有后台按住（`hold`）、按时刻执行（`at`）、等画面（`wait_for`）、重复（`repeat`）、截图（`snap`），由 BetterGI 执行，红线和直接调动作时一样。另有点按字母数字键（`press`）、停下来交接（`handoff`）。不能用 `set_time`、`look_around`。
 - 模型的流程：`find_scripts` 查有没有现成的 → `save_script` 存 → `run_script` 跑（`ai:名称`）→ `script_status` 看每步结果和截图 → 改好同名再存。同一个脚本改了 3 次还跑不通就停手，请用户接管。
 - 存在 BetterGI 的 `User/McpScripts/名称.json`。服务端只读这个目录，保存一律交给 BetterGI 检查后写入。
+- 要连着走路线、对话、点图标时，存成**脚本包**：`User/McpScripts/名称/` 文件夹，`process.json` 是步骤，`commands/` 是带参数的自定义指令，`paths/` 是路线，`templates/` 是识别图。拷走整个文件夹就能给别人用；别人给的放进 `User/McpScripts/` 就能查到。文件夹里只能有 JSON、PNG 和 txt、md 说明，有别的文件就不运行。
+- 停在 `handoff` 或中途失败后，`run_script` 的 `fromStep` 可以从那一步接着跑。
 - 和路线、JS 脚本重名时，`run_script` 不猜，要写 `ai:名称` 或 `bgi:名称` 指明。
-- 整个脚本最长 10 分钟。F12、取消任务、`release_all`、游戏失焦都会停下整个脚本并抬起所有键。不能用 `pause_script` 暂停；客户端断开后脚本照常跑完。
+- 整个脚本最长 10 分钟，带路线的 60 分钟。F12、取消任务、`release_all`、游戏失焦都会停下整个脚本并抬起所有键。不能用 `pause_script` 暂停；客户端断开后脚本照常跑完。
 - `script_status` 的 `steps` 太长时只留开头、出问题那一步前后和最后几步，`omitted` 是省掉的步数。截图一次只附一张，用 `snap` 参数指定编号。
 
 ## 看游戏画面
@@ -131,7 +133,7 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 - **急停按 F12**，或 BetterGI 里设置的取消热键。急停后 MCP 不能再操控，要在 BetterGI 首页打开“允许 MCP 操控角色”才恢复。
 - 客户端退出、取消请求、切走游戏窗口时，动作立即停止，按键抬起。
 - 场景、交互提示等自动识别可能出错，所以只在结果的 `warnings` 里提醒，不阻拦。
-- 涉及抽卡、充值、消耗材料、删除的点击会被拒绝，要用户自己点。这靠文字识别，不保证全部拦住。
+- 涉及抽卡、充值、消耗材料、删除的点击会被拒绝，要用户自己点。这靠文字识别，不保证全部拦住。用户可以在设置窗口打开“完全访问模式”，打开后不再拦，其余保护照旧；MCP 没有打开它的工具，`bgi_status` 的 `fullAccess` 只能看。
 - 每个动作都附新画面。`completed` 只表示按键已发出，有没有生效要看画面。
 
 ## 安全
@@ -155,4 +157,4 @@ BetterGI 侧由分支里 `ServiceTests/Control/` 和 `GameTaskTests/ActionTests/
 
 已实机验证：普通权限连接真 BetterGI 的控制口，查状态、空闲时取消、退出、启动调度组；米哈游版 `observe`、`observe_sequence` 和全部操控角色的工具。
 
-未经实机验证：0.8.1、0.9.0、0.10.0 的改动（AI 脚本整套）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，传送只试过日语界面，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。
+未经实机验证：0.8.1、0.9.0、0.10.0、0.11.0 的改动（AI 脚本整套）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，传送只试过日语界面，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。

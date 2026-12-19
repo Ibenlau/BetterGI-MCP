@@ -6,7 +6,7 @@ import { confirm } from "./menu.mjs";
 import { t } from "./i18n.mjs";
 import { aiSwitchOn, setAiSwitch } from "../server/account-tools.mjs";
 
-const load = async () => {
+export const loadAccounts = async () => {
   const [{ createService }, win] = await Promise.all([import("../accounts/service.mjs"), import("../accounts/win.mjs")]);
   return createService({ win });
 };
@@ -67,7 +67,7 @@ const gameLines = (games) => games.map((g) => `    ${t(`acc.${g.game_biz ?? g.bi
 // svc、file 只给测试换成假的
 export async function accountsMenu({ ask, log }, { svc, file } = {}) {
   if (!svc && process.platform !== "win32") { log(t("acc.notWindows")); return; }
-  svc ??= await load();
+  svc ??= await loadAccounts();
   log(t("acc.title", await statusLine(svc, file)));
   const a = await ask(t("acc.prompt"));
   if (!a) return;

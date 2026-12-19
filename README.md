@@ -16,9 +16,9 @@
 
 ## 怎么用
 
-到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下载压缩包，解压后打开里面的 `使用说明.html`，照着三步做就行。接入 AI 客户端时，双击包里的 `接入AI客户端.cmd`。不用装 .NET 和 Node.js。先打开 BetterGI，再打开原神，AI 要看画面或操控时会自动连上游戏。不下载也可以先看[使用说明](docs/使用说明.html)。每个版本改了什么，见[更新日志](CHANGELOG.md)。
+双击运行 [BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe)（不到 1 MB），点“安装”就行。它会下载约 550 MB；电脑上没有 .NET 8 时，会先从微软官网下载安装。装好后打开安装文件夹里的 `使用说明.html`，照着三步做。接入 AI 客户端时，双击文件夹里的 `接入AI客户端.cmd`。先打开 BetterGI，再打开原神，AI 要看画面或操控时会自动连上游戏。不下载也可以先看[使用说明](docs/使用说明.html)。每个版本改了什么，见[更新日志](CHANGELOG.md)。
 
-Releases 里有两个压缩包：第一次用，下 `BetterGI-MCP-版本号.zip`；已经装过旧版的，下文件名带 `upgrade` 的升级包，覆盖旧文件夹就行。GitHub 打不开或太慢时，用直连下载：[完整包](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-0.68.0-mcp.20261219.zip)（v0.4，约 612 MB）、[升级包](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip)（约 108 MB），和 Releases 里的是同样的文件。
+已经装过的，也运行它，只下载变了的部分，设置和存过的账号都会留着。想要离线压缩包，到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下载 `BetterGI-MCP-版本号.zip`，解压就能用，但要先自己装好 [.NET 8 桌面运行时](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe)。
 
 要求：64 位 Windows；原神 1920×1080 窗口化；游戏语言是简体中文、繁體中文、English、日本語、Français、Italiano 之一；用的模型要能看图片。
 
@@ -58,6 +58,7 @@ BetterGI 的“设置 → 原神游戏语言”要和游戏里选的语言一致
 | `BGI_MCP/setup/` | 一键接入 AI 客户端和体检的工具 |
 | `BGI_MCP/accounts/` | 多账号切换和切号小窗口，见[它的说明](BGI_MCP/accounts/README.md) |
 | `release/` | 打发布包的脚本 |
+| `installer/` | 在线安装、更新、卸载程序 |
 | `docs/` | 给用户的使用说明、给开发者的[需求与架构](docs/需求与架构.md) |
 
 修改版 BetterGI 的 C# 源码在 [BetterGI-MCP-source](https://github.com/Ibenlau/BetterGI-MCP-source)，标签和本仓库的 Release 一一对应。
@@ -76,5 +77,5 @@ node release/test.mjs
 
 本仓库使用 [GPL-3.0](LICENSE)。发布包里其他组件的许可证见包内的 `LICENSES` 文件夹。
 
-- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本项目的基础。本项目不是官方版本，使用中的问题请提到本仓库，不要打扰官方。
+- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本项目的基础。本项目不是官方版本，使用中的问题请双击文件夹里的“反馈问题.cmd”（不用账号），或提到本仓库，不要打扰官方。
 - 社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）：采集用的刷新时间表和角色对照表取自它。

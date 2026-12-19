@@ -16,9 +16,9 @@ AI アシスタントで [BetterGI](https://github.com/babalae/better-genshin-im
 
 ## 使い方
 
-[Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) から zip をダウンロードして展開し、中にある `guide.ja.html` を開いて 3 つの手順どおりに進めてください。AI クライアントへの接続は、パッケージ内の `Connect-AI-Client.cmd` をダブルクリックします。.NET や Node.js のインストールは不要です。BetterGI、原神の順に起動すれば、AI が画面を見たり操作したりするときに自動でゲームへ接続します。ダウンロードする前に[説明書](docs/guide.ja.html)を読むこともできます。各バージョンの変更点は[更新履歴](CHANGELOG.md)（中国語）にあります。
+[BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe)（1 MB 未満）を実行し、「インストール」を押してください。約 550 MB をダウンロードします。.NET 8 がない場合は、先に Microsoft から入手してインストールします。終わったら、インストール先の `guide.ja.html` を開いて 3 つの手順どおりに進めてください。AI クライアントへの接続は、同じフォルダーの `Connect-AI-Client.cmd` をダブルクリックします。BetterGI、原神の順に起動すれば、AI が画面を見たり操作したりするときに自動でゲームへ接続します。ダウンロードする前に[説明書](docs/guide.ja.html)を読むこともできます。各バージョンの変更点は[更新履歴](CHANGELOG.md)（中国語）にあります。
 
-Releases には zip が 2 つあります。初めての場合は `BetterGI-MCP-バージョン.zip` を、すでに使っている場合はファイル名に `upgrade` が付いたアップグレード用をダウンロードし、古いフォルダーに上書きしてください。GitHub が開けない、または遅いときは、直接ダウンロードできます：[完全版](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-0.68.0-mcp.20261219.zip)（v0.4、約 612 MB）、[アップグレード用](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip)（約 108 MB）。Releases と同じファイルです。
+すでに使っている場合も、これを実行してください。変わった部分だけをダウンロードし、設定や保存したアカウントは残ります。オフライン用の zip は [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) の `BetterGI-MCP-バージョン.zip` です。解凍すれば使えますが、先に [.NET 8 デスクトップ ランタイム](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe)を自分でインストールしてください。
 
 動作条件：64 ビット版 Windows。「原神」は 1920×1080 のウィンドウモード。ゲームの言語は 简体中文、繁體中文、English、日本語、Français、Italiano のいずれか。画像を読めるモデルを使うこと。
 
@@ -58,6 +58,7 @@ BetterGI の「設定 → 原神のゲーム言語」は、ゲーム内で選ん
 | `BGI_MCP/setup/` | AI クライアントへのワンクリック接続と、設定チェックのツール |
 | `BGI_MCP/accounts/` | アカウントの切り替えと、そのための小さなウィンドウ。[その README](BGI_MCP/accounts/README.md)（中国語）を参照 |
 | `release/` | リリースパッケージを作るスクリプト |
+| `installer/` | オンラインインストール、更新、アンインストール用プログラム |
 | `docs/` | 利用者向けの説明書と、開発者向けの[要件と設計](docs/需求与架构.md)（中国語） |
 
 改造版 BetterGI の C# ソースは [BetterGI-MCP-source](https://github.com/Ibenlau/BetterGI-MCP-source) にあります。タグは本リポジトリの Release と 1 対 1 で対応しています。
@@ -76,5 +77,5 @@ node release/test.mjs
 
 本リポジトリは [GPL-3.0](LICENSE) です。リリースパッケージに含まれる他のコンポーネントのライセンスは、パッケージ内の `LICENSES` フォルダーにあります。
 
-- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本プロジェクトの土台です。本プロジェクトは公式版ではありません。問題は本リポジトリに報告し、公式チームには問い合わせないでください。
+- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本プロジェクトの土台です。本プロジェクトは公式版ではありません。問題はフォルダーの Report-Problem.cmd（アカウント不要）か本リポジトリで報告し、公式チームには問い合わせないでください。
 - コミュニティのスクリプト「带CD管理和目标设定的自动采集」（CD 管理と目標設定つきの自動採集、作者 Ayaka-Main）：採集に使う素材の復活時刻の表とキャラクター対応表は、ここから取っています。

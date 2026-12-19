@@ -1,0 +1,27 @@
+{
+  "version": "0.68.0+mcp.20261220",
+  "zh-Hans": [
+    "更新不用再手动覆盖：BetterGI 提示有新版时点“是”，它自己换好再打开",
+    "BetterGI 左侧栏多了“MCP”页：看 AI 连没连上，打开设置、切号、反馈窗口",
+    "遇到问题写一句话就能反馈，诊断日志自动带上，不用注册账号",
+    "AI 能把走路线、对话、打怪存成一整段脚本，以后直接跑"
+  ],
+  "zh-Hant": [
+    "更新不用再手動覆蓋：BetterGI 提示有新版時按「是」，它會自己換好再打開",
+    "BetterGI 左側欄多了「MCP」頁：看 AI 有沒有連上，打開設定、切換帳號、回報問題的視窗",
+    "遇到問題寫一句話就能回報，診斷日誌會自動附上，不用註冊帳號",
+    "AI 能把走路線、對話、打怪存成一整段腳本，以後直接執行"
+  ],
+  "en": [
+    "No more copying files by hand: click “Yes” when BetterGI offers a new version and it updates and reopens itself",
+    "A new “MCP” page in BetterGI's sidebar shows whether your AI is connected and opens the setup, account and feedback windows",
+    "Report a problem in one sentence. Diagnostic logs are attached for you and no account is needed",
+    "Your AI can save routes, dialogue and fights as one script and run it again later"
+  ],
+  "ja": [
+    "手作業の上書きは不要に。BetterGI が新しいバージョンを知らせたら「はい」を押すだけで、更新して開き直します",
+    "BetterGI の左側に「MCP」ページを追加。AI の接続状態の確認と、設定・アカウント切り替え・報告の画面を開けます",
+    "困ったときは一言書くだけで報告できます。診断ログは自動で付き、アカウント登録は不要です",
+    "ルート移動・会話・戦闘をひとまとめのスクリプトとして AI が保存し、次からそのまま実行できます"
+  ]
+}

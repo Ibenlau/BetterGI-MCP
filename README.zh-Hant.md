@@ -16,9 +16,9 @@
 
 ## 怎麼用
 
-到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下載壓縮檔，解壓縮後打開裡面的 `guide.zh-Hant.html`，照著三個步驟做就好。連接 AI 用戶端時，點兩下資料夾裡的 `Connect-AI-Client.cmd`。不用安裝 .NET 和 Node.js。先打開 BetterGI，再打開原神，AI 要看畫面或操控時會自動連上遊戲。不下載也可以先看[使用說明](docs/guide.zh-Hant.html)。每個版本改了什麼，見[更新日誌](CHANGELOG.md)（簡體中文）。
+點兩下執行 [BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe)（不到 1 MB），按「安裝」就好。它會下載約 550 MB；電腦上沒有 .NET 8 時，會先從微軟官網下載安裝。裝好後打開安裝資料夾裡的 `guide.zh-Hant.html`，照著三個步驟做。連接 AI 用戶端時，點兩下資料夾裡的 `Connect-AI-Client.cmd`。先打開 BetterGI，再打開原神，AI 要看畫面或操控時會自動連上遊戲。不下載也可以先看[使用說明](docs/guide.zh-Hant.html)。每個版本改了什麼，見[更新日誌](CHANGELOG.md)（簡體中文）。
 
-Releases 裡有兩個壓縮檔：第一次用，下載 `BetterGI-MCP-版本號.zip`；已經裝過舊版的，下載檔名裡有 `upgrade` 的升級包，覆蓋舊資料夾就行。GitHub 打不開或太慢時，用直連下載：[完整包](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-0.68.0-mcp.20261219.zip)（v0.4，約 612 MB）、[升級包](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip)（約 108 MB），和 Releases 裡的是同樣的檔案。
+已經裝過的，也執行它，只下載有變動的部分，設定和存過的帳號都會留著。想要離線壓縮檔，到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下載 `BetterGI-MCP-版本號.zip`，解壓縮就能用，但要先自己裝好 [.NET 8 桌面執行階段](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe)。
 
 需求：64 位元 Windows；《原神》1920×1080 視窗模式；遊戲語言是简体中文、繁體中文、English、日本語、Français、Italiano 其中之一；使用的模型要能看圖片。
 
@@ -58,6 +58,7 @@ BetterGI 的「設定 → 原神遊戲語言」要和遊戲裡選的語言一致
 | `BGI_MCP/setup/` | 一鍵連接 AI 用戶端、檢查設定的工具 |
 | `BGI_MCP/accounts/` | 多帳號切換和切換帳號的小視窗，見[它的說明](BGI_MCP/accounts/README.md)（簡體中文） |
 | `release/` | 打包發布檔的腳本 |
+| `installer/` | 線上安裝、更新、解除安裝程式 |
 | `docs/` | 給使用者的使用說明、給開發者的[需求與架構](docs/需求与架构.md)（簡體中文） |
 
 修改版 BetterGI 的 C# 原始碼在 [BetterGI-MCP-source](https://github.com/Ibenlau/BetterGI-MCP-source)，標籤和本儲存庫的 Release 一一對應。
@@ -76,5 +77,5 @@ node release/test.mjs
 
 本儲存庫採用 [GPL-3.0](LICENSE)。發布檔裡其他元件的授權條款，請見壓縮檔內的 `LICENSES` 資料夾。
 
-- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本專案的基礎。本專案不是官方版本，使用上的問題請回報到本儲存庫，不要打擾官方。
+- [BetterGI](https://github.com/babalae/better-genshin-impact)（GPL-3.0）：本專案的基礎。本專案不是官方版本，使用上的問題請點兩下資料夾裡的 Report-Problem.cmd（不用帳號），或回報到本儲存庫，不要打擾官方。
 - 社群腳本「带CD管理和目标设定的自动采集」（附 CD 管理和目標設定的自動採集，作者 Ayaka-Main）：採集用的刷新時間表和角色對照表取自它。

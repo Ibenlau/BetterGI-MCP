@@ -16,9 +16,9 @@ This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every offici
 
 ## How to use
 
-Download the zip from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest). Unzip it, open `guide.en.html` inside, and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the package. You don't need to install .NET or Node.js. Open BetterGI, then open the game; BetterGI connects by itself when the AI needs to see the screen or act. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
+Run [BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe) (under 1 MB) and click “Install”. It downloads about 550 MB, and installs .NET 8 from Microsoft first if you don't have it. Then open `guide.en.html` in the install folder and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the same folder. Open BetterGI, then open the game; BetterGI connects by itself when the AI needs to see the screen or act. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
 
-Releases has two zips. First time here? Get `BetterGI-MCP-<version>.zip`. Already installed? Get the one with `upgrade` in its name and copy it over your old folder. If GitHub is slow or won't open, use the direct downloads: [full zip](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-0.68.0-mcp.20261219.zip) (v0.4, about 612 MB) or [upgrade zip](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP-upgrade-0.68.0-mcp.20261219.zip) (about 108 MB). They are the same files as on Releases.
+Already installed? Run it too: it only downloads what changed, and keeps your settings and saved accounts. For an offline zip, get `BetterGI-MCP-<version>.zip` from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) and unzip it. You'll need to install the [.NET 8 Desktop Runtime](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe) yourself first.
 
 Requirements: 64-bit Windows; Genshin Impact at 1920×1080, windowed; game language set to one of 简体中文, 繁體中文, English, 日本語, Français or Italiano; a model that can read images.
 
@@ -58,6 +58,7 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 | `BGI_MCP/setup/` | One-click tool to connect AI clients and check the setup |
 | `BGI_MCP/accounts/` | Account switching and its small window. See [its README](BGI_MCP/accounts/README.md) (Chinese) |
 | `release/` | Scripts that build the release package |
+| `installer/` | Online installer, updater and uninstaller |
 | `docs/` | The user guide, and the [requirements and architecture](docs/需求与架构.md) doc for developers (Chinese) |
 
 The C# source of the modified BetterGI is in [BetterGI-MCP-source](https://github.com/Ibenlau/BetterGI-MCP-source). Its tags match this repository's releases one to one.
@@ -76,5 +77,5 @@ They all use temporary folders and fake programs. They never touch the real Bett
 
 This repository is licensed under [GPL-3.0](LICENSE). Licenses for other components in the release package are in its `LICENSES` folder.
 
-- [BetterGI](https://github.com/babalae/better-genshin-impact) (GPL-3.0): the base of this project. This project is not the official version. Please report problems to this repository, not to the official team.
+- [BetterGI](https://github.com/babalae/better-genshin-impact) (GPL-3.0): the base of this project. This project is not the official version. To report a problem, double-click Report-Problem.cmd in the folder (no account needed) or open an issue here. Please don't contact the official team.
 - Community script "带CD管理和目标设定的自动采集" (Auto Gathering with CD Management and Targets, by Ayaka-Main): the respawn timetable and character table used for gathering come from it.

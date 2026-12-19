@@ -1,4 +1,5 @@
 // AI 脚本：模型写的一串动作（JSON，不是代码），存在 BetterGI 的 User/McpScripts/名称.json，由 BetterGI 按时刻执行。
+// 带自定义指令、路线或识别图的是脚本包，是同一处的文件夹：process.json 加 commands、paths、templates。
 // 这里只读目录、把保存交给控制口、把运行结果整理成模型看得懂的样子。步骤由 BetterGI 的 aiscript.save 检查，这里不重复检查。
 // 协议见 docs/需求与架构.md 4.7 节。
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -13,8 +14,9 @@ const STOPS = {
   user_stop: "用户按了急停，不要再操控，只有用户能在 BetterGI 首页重新打开",
   focus_lost: "游戏窗口失去焦点，请让用户点一下游戏窗口",
   released: "被 release_all 或取消任务停下",
-  timeout: "跑满了 10 分钟上限",
+  timeout: "跑满了时间上限（10 分钟，带路线的 60 分钟）",
   step_rejected: "这一步碰到安全规则或做不到，原因在这一步的 problem",
+  handoff: "脚本写好在这里停下交接",
   wait_timeout: "等画面超时，条件一直没出现",
   scene_changed: "界面变了",
   game_unavailable: "与游戏的连接断开，或游戏窗口大小变了",
@@ -53,7 +55,7 @@ export function trimSteps(steps, focus) {
 
 /**
  * 把控制口 status.run 里 AI 脚本的运行结果整理成 script_status 的字段。
- * state：running、done、cancelled、failed；reason 说清停在哪一步、为什么。
+ * state：running、done、handoff（停下来等交接）、cancelled、failed；reason 说清停在哪一步、为什么。
  */
 export function describeRun(run) {
   const steps = (run.steps ?? []).map(compact);
@@ -72,10 +74,14 @@ export function describeRun(run) {
   const stop = run.stopReason ?? steps[at]?.stopReason;
   const why = [...new Set([stop && (STOPS[stop] ?? stop), steps[at]?.problem, run.problem].filter(Boolean).map((x) => String(x).replace(/。+$/, "")))].join("；");
   // 要用户自己做的、失焦、断开，都不是脚本写错了，不能让模型去改脚本绕过
-  const next = steps[at]?.code === "needs_user" ? "这一步要用户自己做，不要改脚本绕过，告诉用户"
+  const forUser = steps[at]?.code === "needs_user";
+  const next = forUser ? "这一步要用户自己做，不要改脚本绕过，告诉用户。用户做完后，要接着跑就用 fromStep 写这一步后面的步骤"
     : stop === "focus_lost" || stop === "game_unavailable" ? "不是脚本的问题，处理好再用 run_script 重跑"
       : "看这一步和前后几步的结果、截图，改好用 save_script 同名再存";
+  // 交接和失败都可以从某一步接着跑，不用从头来
+  const again = run.resumeFrom > 1 && !forUser ? `。${stop === "handoff" ? "做完以后" : "前面的步骤不用重做时，"}用 run_script 加 fromStep: ${run.resumeFrom} 接着跑` : "";
   const state = run.running ? "running"
+    : stop === "handoff" ? "handoff"
     : run.cancelled || stop === "released" || stop === "user_stop" ? "cancelled"
       : stopped ? "failed" : "done";
   const seconds = run.seconds !== undefined ? `，用时 ${run.seconds} 秒` : "";
@@ -83,11 +89,13 @@ export function describeRun(run) {
     running: where ? `正在做${where}` : "正在运行",
     done: `跑完了${seconds}。达没达到目的要看 snaps 截图或 observe 画面，不要只凭跑完了就说成功`,
     cancelled: `${where ? `停在${where}` : "已停下"}：${why || "已取消"}`,
-    failed: `${where ? `停在${where}` : "没跑完"}：${why || "原因用 bgi_log 查看"}。${next}`,
+    handoff: `脚本走到${where || "一步"}停下来交给你：${String(steps[at]?.message ?? "").replace(/。+$/, "")}。先看画面再做，你做不了的请用户做${again || "。这是最后一步，做完就结束了"}`,
+    failed: `${where ? `停在${where}` : "没跑完"}：${why || "原因用 bgi_log 查看"}。${next}${again}`,
   }[state];
   return {
     state, reason,
     ...(current !== null && { currentStep: current }),
+    ...(stopped && run.resumeFrom && !forUser && { resumeFrom: run.resumeFrom }),
     ...(run.seconds !== undefined && { seconds: run.seconds }),
     ...(steps.length && { steps: trimSteps(steps, at), ...(steps.length > MAX_STEPS && { stepsTotal: steps.length }) }),
     ...(run.unrecordedSteps && { unrecordedSteps: run.unrecordedSteps }),
@@ -98,34 +106,43 @@ export function describeRun(run) {
 
 /**
  * @param {string} root BetterGI 目录
- * @param {{ask: Function}} bgi 向 BetterGI 发请求
+ * @param {{ask: Function, findRoute: Function}} bgi 向 BetterGI 发请求；按名称找一条已安装的路线，返回相对路径
  */
-export function createAiScripts(root, { ask }) {
+export function createAiScripts(root, { ask, findRoute }) {
   const dir = join(root, "User", "McpScripts");
 
+  /** 脚本包里有哪些指令、路线、识别图。能不能用由 BetterGI 运行前检查，这里只列名称。 */
+  function parts(name) {
+    const names = (folder) => { try { return readdirSync(join(dir, name, folder)).filter((f) => /\.(json|png)$/i.test(f)).map((f) => f.replace(/\.\w+$/, "")); } catch { return []; } };
+    return Object.fromEntries([["commands", names("commands")], ["paths", names("paths")], ["images", names("templates")]].filter(([, v]) => v.length));
+  }
+
   /** 目录里的 AI 脚本。坏文件也列出来，免得模型以为没有、又用同名存不上。 */
-  const list = () => (existsSync(dir) ? readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".json")) : []).map((f) => {
-    const name = f.slice(0, -5);
+  const list = () => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).filter((e) => e.isDirectory() || e.name.toLowerCase().endsWith(".json")).map((e) => {
+    const isPackage = e.isDirectory(), name = isPackage ? e.name : e.name.slice(0, -5);
     try {
-      const { description = "", savedAt, steps } = readJson(join(dir, f));
-      return { name, description: String(description), steps: Array.isArray(steps) ? steps.length : null, savedAt };
-    } catch { return { name, problem: "文件读不出来，要重新用 save_script 保存" }; }
+      const { description = "", savedAt, steps, generatedBy } = readJson(isPackage ? join(dir, name, "process.json") : join(dir, e.name));
+      return { name, description: String(description), steps: Array.isArray(steps) ? steps.length : null, savedAt, ...(isPackage && { package: parts(name), byOthers: generatedBy !== "ai" }) };
+    } catch { return { name, problem: isPackage ? "脚本包里的 process.json 没有或读不出来" : "文件读不出来，要重新用 save_script 保存" }; }
   }).sort((a, b) => a.name.localeCompare(b.name, "zh", { numeric: true }));
 
   /** 按词查，与路线、JS 脚本的查法相同。 */
-  const find = (hit) => list().filter((s) => hit(`${s.name} ${s.description ?? ""}`)).map(({ name, description, steps, savedAt, problem }) => ({
-    name, run: AI_PREFIX + name, generatedBy: "由 AI 生成",
-    ...(description && { description: description.slice(0, 200) }), ...(steps !== undefined && { steps }), ...(savedAt && { savedAt }), ...(problem && { problem }),
+  const find = (hit) => list().filter((s) => hit(`${s.name} ${s.description ?? ""}`)).map(({ name, description, steps, savedAt, problem, package: pack, byOthers }) => ({
+    name, run: AI_PREFIX + name, generatedBy: byOthers ? "别人做的脚本包" : "由 AI 生成",
+    ...(description && { description: description.slice(0, 200) }), ...(steps !== undefined && { steps }), ...(savedAt && { savedAt }), ...(pack && { package: pack }), ...(problem && { problem }),
   }));
 
   /** 步骤原样交给 BetterGI 检查，检查过才存。notes 是它调整过的地方，原样带回。 */
-  async function save({ name, description, steps }) {
+  async function save({ name, description, steps, commands, paths, images }) {
     let r;
-    try { r = await ask("aiscript.save", { name, description, steps }, 15000); }
+    const routes = paths && Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, findRoute(String(v))]));
+    try { r = await ask("aiscript.save", { name, description, steps, ...(commands && { commands }), ...(routes && { paths: routes }), ...(images && { images }) }, 15000); }
     catch (e) { throw e.code === "invalid_request" ? new Error(`BetterGI 检查没通过，没有保存：${e.message}`) : e; }
     return {
       saved: true, name: r.name ?? name, replaced: !!r.replaced, steps: r.steps,
       ...(r.notes?.length && { notes: r.notes }),
+      ...(r.commands && { package: { commands: r.commands, paths: r.paths, images: r.images } }),
+      ...(r.preview && { preview: r.preview }),
       next: `用 run_script 运行，name 写 ${AI_PREFIX}${r.name ?? name}；跑完用 script_status 看每步结果`,
     };
   }

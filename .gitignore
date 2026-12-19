@@ -9,3 +9,9 @@ __pycache__/
 *.log
 .env
 .claude/settings.local.json
+
+# wrangler 的本机缓存，里面有 Cloudflare 账户 ID
+.wrangler/
+
+# 介绍网页的生成结果
+site/dist/
