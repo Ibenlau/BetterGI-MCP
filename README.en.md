@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [繁體中文](README.zh-Hant.md) | **English** | [日本語](README.ja.md)
 
-Let your AI assistant use [BetterGI](https://github.com/babalae/better-genshin-impact).
+Let your AI assistant use [BetterGI](https://github.com/babalae/better-genshin-impact). Overview and download: [bettergi.monodock.org](https://bettergi.monodock.org/en/)
 
 This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every official feature and adds MCP. With it, MCP clients such as Claude Desktop, Cursor and Antigravity can:
 
@@ -17,6 +17,11 @@ This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every offici
 ## How to use
 
 Run [BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe) (under 1 MB) and click “Install”. It downloads about 550 MB, and installs .NET 8 from Microsoft first if you don't have it. Then open `guide.en.html` in the install folder and follow the three steps. To connect your AI client, double-click `Connect-AI-Client.cmd` in the same folder. Open BetterGI, then open the game; BetterGI connects by itself when the AI needs to see the screen or act. You can also read the [guide](docs/guide.en.html) before downloading. See the [changelog](CHANGELOG.md) (Chinese) for what changed in each version.
+
+The program has no paid digital signature, so it may be stopped when you download it or first open it. Check that it came from the link above or this repository's releases, then let it through:
+
+- Edge says it “isn't commonly downloaded” and holds the download: point at it, click “⋯”, then “Keep”, then the small arrow next to “Delete”, and choose “Keep anyway”.
+- A blue “Windows protected your PC” screen appears when you open it: click “More info”, then “Run anyway”.
 
 Already installed? Run it too: it only downloads what changed, and keeps your settings and saved accounts. For an offline zip, get `BetterGI-MCP-<version>.zip` from [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) and unzip it. You'll need to install the [.NET 8 Desktop Runtime](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe) yourself first.
 

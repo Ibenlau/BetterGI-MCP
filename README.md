@@ -2,7 +2,7 @@
 
 **简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
 
-让你的 AI 助手用上 [BetterGI](https://github.com/babalae/better-genshin-impact)。
+让你的 AI 助手用上 [BetterGI](https://github.com/babalae/better-genshin-impact)。介绍和下载：[bettergi.monodock.org](https://bettergi.monodock.org/)
 
 这是 BetterGI 0.68.0 的非官方增强版：官方的功能全部保留，另外加了 MCP，Claude Desktop、Cursor、Antigravity 这类支持 MCP 的客户端可以：
 
@@ -17,6 +17,11 @@
 ## 怎么用
 
 双击运行 [BetterGI-MCP.OnlineInst.exe](https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe)（不到 1 MB），点“安装”就行。它会下载约 550 MB；电脑上没有 .NET 8 时，会先从微软官网下载安装。装好后打开安装文件夹里的 `使用说明.html`，照着三步做。接入 AI 客户端时，双击文件夹里的 `接入AI客户端.cmd`。先打开 BetterGI，再打开原神，AI 要看画面或操控时会自动连上游戏。不下载也可以先看[使用说明](docs/使用说明.html)。每个版本改了什么，见[更新日志](CHANGELOG.md)。
+
+程序没有购买数字签名，下载和第一次打开时可能被拦。先确认是从上面的网址或本仓库的发布页下载的，再放行：
+
+- Edge 提示“不常下载”、没让下载完：鼠标移到那一条上，点“⋯ → 保留”，再点“删除”旁边的小箭头，选“仍然保留”。
+- 打开时弹出蓝色的“Windows 已保护你的电脑”：点“更多信息”，再点“仍要运行”。
 
 已经装过的，也运行它，只下载变了的部分，设置和存过的账号都会留着。想要离线压缩包，到 [Releases](https://github.com/Ibenlau/BetterGI-MCP/releases/latest) 下载 `BetterGI-MCP-版本号.zip`，解压就能用，但要先自己装好 [.NET 8 桌面运行时](https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe)。
 
