@@ -1,6 +1,7 @@
 // 手动测截图工具的往返耗时（Windows，仓库根目录）：node bench/observe.mjs
 // 加 --wait 再测一次带 3 秒等待的序列。默认每组预热 2 次、测 30 次，等待共约 96 秒。
 // 试跑：node bench/observe.mjs --wait --samples 5。用相同的机器和 Node 版本比较，不设性能门槛。
+// 各组轮流先跑。最后一列是各轮扣除实际等待后的 p50 最小值和最大值，只有一轮时记为 n/a。
 // 真正的 MCP 服务端走 stdio 和命名管道。模拟端每次只回一张预生成的 PNG，
 // 计时包括模拟端序列化和客户端解析，不含游戏、截图、拼图、图像编码或模型耗时。
 import assert from "node:assert/strict";
@@ -23,6 +24,7 @@ const samples = Number(values.samples);
 assert(/^[1-9]\d*$/.test(values.samples) && samples <= 1000, "--samples must be an integer from 1 to 1000");
 assert.equal(process.platform, "win32", "Requires Windows named pipes and Windows PowerShell");
 const warmups = 2;
+const sequenceArgs = { grid: false, frames: 6, seconds: 3 };
 
 // 固定种子的 RGB 图，顶部纯色，其余噪声。生成和压缩都在计时之外。
 function png(width, height) {
@@ -138,47 +140,66 @@ async function benchmark() {
   assert(init.capabilities.tools);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
 
-  const rows = [];
+  const cases = [];
+  function add(name, bytes, wait = false) {
+    cases.push({ name, wait, pngBytes: bytes.length, image: bytes.toString("base64"),
+      totals: [], outside: [], medians: [] });
+  }
+  const medium = png(384, 216);
+  for (const bytes of [png(96, 54), medium, png(768, 432)]) {
+    add("observe", bytes);
+    add("observe_sequence", bytes);
+  }
+  if (values.wait) add("observe_sequence", medium, true);
+
+  const rank = (sorted, p) => sorted[Math.ceil(p * sorted.length) - 1];
+  const pair = (a, b) => a.toFixed(3) + " / " + b.toFixed(3);
   function percentiles(times) {
     times.sort((a, b) => a - b);
-    return [0.50, 0.95].map((p) => times[Math.ceil(p * times.length) - 1].toFixed(3)).join(" / ");
+    return pair(rank(times, 0.50), rank(times, 0.95));
   }
-  async function measure(name, bytes, wait = false) {
+  async function measure(test, count, warmup = false) {
+    const { name, image, wait, totals, outside, medians } = test;
     const sequence = name === "observe_sequence";
-    const expected = sequence ? { grid: false, maxWidth: 1920, frames: 6, seconds: 3 }
-      : { grid: false, maxWidth: 1536, frames: 1, seconds: 0 };
-    const image = bytes.toString("base64");
-    const totals = [], outside = [];
-    for (let i = 0; i < warmups + samples; i++) {
+    const args = sequence ? sequenceArgs : { grid: false };
+    const times = sequence ? Array.from({ length: args.frames }, (_, i) => i * args.seconds / (args.frames - 1)) : undefined;
+    for (let i = 0; i < count; i++) {
       trial = { id: id + 1, seen: [], image, wait, waitMs: 0 };
-      const { result, total } = await rpc("tools/call", { name, arguments: { grid: false } });
+      const { result, total } = await rpc("tools/call", { name, arguments: args });
       assert.deepEqual(trial.seen, ["status", "frame"]);
-      assert.deepEqual(trial.request, expected);
+      for (const [key, value] of Object.entries(args)) assert.equal(trial.request[key], value, key);
       assert.equal(result.content.length, 2);
       const [picture, metadata] = result.content;
       assert(picture.type === "image" && picture.mimeType === "image/png" && picture.data === image, "Unexpected image");
       assert.equal(metadata.type, "text");
       const info = JSON.parse(metadata.text);
       assert.equal(info.frameId, trial.id);
-      assert.deepEqual(info.frameSeconds, sequence ? [0, 0.6, 1.2, 1.8, 2.4, 3] : undefined);
+      assert.deepEqual(info.frameSeconds, times);
       // 检查模拟端确实等待了指定时长，允许系统定时器稍微提前唤醒。
-      if (wait) assert(trial.waitMs >= expected.seconds * 1000 - 50 && trial.waitMs <= total, "Invalid mock wait");
+      if (wait) assert(trial.waitMs >= args.seconds * 1000 - 50 && trial.waitMs <= total, "Invalid mock wait");
       else assert.equal(trial.waitMs, 0);
-      if (i < warmups) continue;
+      if (warmup) continue;
       totals.push(total);
       // 先逐次减去实际等待（含定时器偏差），再分别取分位数。
       outside.push(total - trial.waitMs);
     }
-    rows.push({ tool: name, pngBytes: bytes.length, timer: wait ? "3s" : "off",
-      "total p50 / p95": percentiles(totals), "outside wait p50 / p95": percentiles(outside) });
+    if (!warmup) medians.push(rank(outside.slice(-count).sort((a, b) => a - b), 0.50));
   }
-  const medium = png(384, 216);
-  for (const bytes of [png(96, 54), medium, png(768, 432)]) {
-    await measure("observe", bytes);
-    await measure("observe_sequence", bytes);
+
+  // 每组只预热一次。默认每组 6 轮 × 5 次，轮换起点，让各组在每个位置各跑一轮。
+  const rounds = Math.min(samples, cases.length);
+  console.log("Rounds =", rounds);
+  for (const test of cases) await measure(test, warmups, true);
+  for (let r = 0; r < rounds; r++) {
+    const count = Math.floor(samples / rounds) + (r < samples % rounds ? 1 : 0);
+    const start = Math.floor(r * cases.length / rounds);
+    for (let i = 0; i < cases.length; i++) await measure(cases[(start + i) % cases.length], count);
   }
-  if (values.wait) await measure("observe_sequence", medium, true);
-  return rows;
+  return cases.map(({ name, pngBytes, wait, totals, outside, medians }) => ({
+    tool: name, pngBytes, timer: wait ? sequenceArgs.seconds + "s" : "off",
+    "total p50 / p95": percentiles(totals), "outside wait p50 / p95": percentiles(outside),
+    "round p50 min / max (outside wait)": rounds === 1 ? "n/a" : pair(Math.min(...medians), Math.max(...medians)),
+  }));
 }
 
 // 只复制模块。临时 win.ps1 只报告模拟进程和随机管道，不枚举或操作真实进程。
@@ -211,7 +232,7 @@ try {
   child.on("error", fail);
   child.stdin.on("error", fail);
   console.log("Node", process.version, "| ms | samples per case =", samples, "| warm-ups =", warmups);
-  if (values.wait) console.log("Timer case adds about", (samples + warmups) * 3, "seconds.");
+  if (values.wait) console.log("Timer case adds about", (samples + warmups) * sequenceArgs.seconds, "seconds.");
   rows = await benchmark();
 } finally {
   if (child) {
