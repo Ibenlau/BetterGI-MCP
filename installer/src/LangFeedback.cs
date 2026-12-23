@@ -11,7 +11,7 @@ internal static partial class Lang
         ["fbAsk"] = new[]
         {
             "遇到了什么问题？写一句就行，比如“点了启动没反应”。", "遇到了什麼問題？寫一句就行，例如「點了啟動沒反應」。",
-            "What went wrong? One sentence is enough, e.g. \"Nothing happens when I click Start\".", "どんな問題がありましたか？「起動を押しても反応しない」のように一言で大丈夫です。",
+            "What went wrong? One sentence is enough, e.g. “Nothing happens when I click Start”.", "どんな問題がありましたか？「開始を押しても反応しない」のように一言で大丈夫です。",
         },
         ["fbNote"] = new[]
         {

@@ -10,73 +10,148 @@ namespace BetterGiMcp.Installer;
 
 /// <summary>
 /// 下载：先用国内能直连的下载站，不行再换 GitHub。
-/// 下载站每个 IP 每 10 秒最多 20 次请求，所以按大段下载、限制并发和频率；收到 429 就全体停下，等够时间再继续
+/// 下载站每个 IP 每 10 秒最多 40 次请求，所以按大段下载、限制并发和频率；收到 429 就全体停下，等够时间再继续
 /// </summary>
 internal sealed class Downloader
 {
     private const string Mirror = "https://dl.monodock.org/bettergi-mcp/online/";
     private const string GitHub = "https://github.com/Ibenlau/BetterGI-MCP/releases/";
     private const string ManifestName = "online.json";
-    private const long SegmentSize = 16L << 20;
+    /// <summary>
+    /// 和 <see cref="RequestsPerWindow"/> 一起决定最快能下多快：10 秒 30 段、每段 32 MB，约 96 MB/s。
+    /// 全新安装约 20 段，千兆宽带也不会用完次数停下来等。断了从已经下到的地方接着下，段大一些不会多下
+    /// </summary>
+    private const long SegmentSize = 32L << 20;
     /// <summary>两段之间隔得不远就一起下，省一次请求</summary>
     private const long MaxGap = 256 << 10;
     private const int Parallel = 4;
-    private const int RequestsPerWindow = 15;
+    /// <summary>清单这类要整个读进内存的，最多读这么多，见 <see cref="ReadAll"/></summary>
+    private const int MaxInMemory = 64 << 20;
+    /// <summary>比下载站的上限少留一些：同一个网络里可能还有别人在用</summary>
+    private const int RequestsPerWindow = 30;
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(10);
     private const int MaxRetries = 6;
     private const int MaxThrottled = 30;
+    /// <summary>有一边已经读到清单了，最多再等另一边这么久</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    private readonly string? _testSource;
+    private readonly IReadOnlyList<string> _testSources;
     private readonly CancellationToken _cancel;
     private readonly Queue<DateTime> _recent = new();
     private readonly object _gate = new();
     private DateTime _pausedUntil;
     private int _source;
 
-    /// <param name="testSource">只给测试用，入口已限定为本机地址</param>
+    /// <summary>有一边太慢、连不上或者清单不对，这次没能两边对照</summary>
+    internal bool MissedSource { get; private set; }
+
+    /// <param name="testSources">只给测试用，入口已限定为本机地址。给了就不去真的下载站和 GitHub</param>
     /// <param name="cancel">用户取消</param>
-    internal Downloader(string? testSource, CancellationToken cancel)
+    internal Downloader(IReadOnlyList<string> testSources, CancellationToken cancel)
     {
-        _testSource = testSource;
+        _testSources = testSources;
         _cancel = cancel;
         ServicePointManager.DefaultConnectionLimit = Parallel + 2;
     }
 
-    private int SourceCount => _testSource is null ? 2 : 1;
+    private int SourceCount => _testSources.Count > 0 ? _testSources.Count : 2;
 
-    private string ManifestUrl(int source) => _testSource is not null ? _testSource + ManifestName
+    private string ManifestUrl(int source) => _testSources.Count > 0 ? _testSources[source] + ManifestName
         : source == 0 ? Mirror + ManifestName : GitHub + "latest/download/" + ManifestName;
 
-    private string PackUrl(int source, Manifest.Pack pack) => _testSource is not null ? _testSource + pack.name
+    private string PackUrl(int source, Manifest.Pack pack) => _testSources.Count > 0 ? _testSources[source] + pack.name
         : source == 0 ? Mirror + pack.name : $"{GitHub}download/{Uri.EscapeDataString(pack.tag)}/{pack.name}";
 
+    /// <summary>
+    /// 几个来源同时读，签名对的里面用版本最新的那份，一样新就用排在前面的。
+    /// 这样有一边漏传、没更新时，用户照样收得到新版
+    /// </summary>
     internal Manifest GetManifest()
     {
-        Exception? last = null;
-        for (var source = 0; source < SourceCount; source++)
+        // 不等的那一边还会用到它，所以不释放
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_cancel);
+        var reads = Enumerable.Range(0, SourceCount)
+            .Select(source => Task.Factory.StartNew(() => ReadManifest(source, stop.Token), TaskCreationOptions.LongRunning)).ToArray();
+        DateTime? until = null;
+        while (reads.Any(r => !r.IsCompleted) && !(DateTime.UtcNow > until))
         {
-            try
+            Sleep(TimeSpan.FromMilliseconds(100));
+            if (until is null && reads.Any(r => r.IsCompleted && r.Result.Manifest is not null))
             {
-                var text = "";
-                Retry(() => Request(ManifestUrl(source), null, null, (stream, _) => text = new StreamReader(stream).ReadToEnd()), 2);
-                var manifest = Manifest.Parse(text);
-                _source = source;
-                return manifest;
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Log.Write($"来源 {source} 读不到清单：{e.Message}");
-                last = e;
+                until = DateTime.UtcNow + Patience;
             }
         }
 
-        throw new IOException(Lang.T("noNetwork"), last);
+        _cancel.ThrowIfCancellationRequested();
+        stop.Cancel();
+        Manifest? best = null;
+        Exception? wrong = null, failed = null;
+        for (var source = 0; source < reads.Length; source++)
+        {
+            if (!reads[source].IsCompleted)
+            {
+                MissedSource = true;
+                Log.Write($"来源 {source} 太慢，这次不等它了");
+                continue;
+            }
+
+            var (manifest, error) = reads[source].Result;
+            wrong ??= error as InvalidDataException;
+            failed ??= error;
+            MissedSource |= manifest is null;
+            if (manifest is not null && (best is null || Versions.IsNewer(manifest.version, best.version)))
+            {
+                best = manifest;
+                _source = source;
+            }
+        }
+
+        // 读到了却不对，比连不上更该让用户知道
+        return best ?? throw (wrong ?? new IOException(Lang.T("noNetwork"), failed));
+    }
+
+    private (Manifest? Manifest, Exception? Error) ReadManifest(int source, CancellationToken stop)
+    {
+        try
+        {
+            var bytes = Array.Empty<byte>();
+            Retry(() => Request(ManifestUrl(source), null, null, (stream, abort) => bytes = ReadAll(stream, abort), stop), 2, stop);
+            var manifest = Manifest.Parse(ManifestSignature.Open(bytes));
+            Log.Write($"来源 {source} 是 {manifest.version}");
+            return (manifest, null);
+        }
+        catch (Exception e)
+        {
+            Log.Write($"来源 {source} 读不到清单：{e.Message}");
+            return (null, e);
+        }
+    }
+
+    /// <summary>整个读进内存。读的时候还没验过签名，所以太大就停，不让对方撑爆内存。按解压后的大小算</summary>
+    private static byte[] ReadAll(Stream stream, Action abort)
+    {
+        using var memory = new MemoryStream();
+        var buffer = new byte[128 << 10];
+        int read;
+        while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (memory.Length + read > MaxInMemory)
+            {
+                // 不断开的话，关闭连接时还会接着收
+                abort();
+                throw new InvalidDataException(Lang.T("badManifest"));
+            }
+
+            memory.Write(buffer, 0, read);
+        }
+
+        return memory.ToArray();
     }
 
     internal string GetText(string url)
     {
         var text = "";
-        Retry(() => Request(url, null, null, (stream, _) => text = new StreamReader(stream).ReadToEnd()), MaxRetries);
+        Retry(() => Request(url, null, null, (stream, abort) => text = new StreamReader(new MemoryStream(ReadAll(stream, abort))).ReadToEnd()), MaxRetries);
         return text;
     }
 
@@ -241,11 +316,12 @@ internal sealed class Downloader
         }
     }
 
-    private void Retry(Action action, int retries)
+    private void Retry(Action action, int retries, CancellationToken stop = default)
     {
         for (int failed = 0, throttled = 0; ;)
         {
             _cancel.ThrowIfCancellationRequested();
+            stop.ThrowIfCancellationRequested();
             try
             {
                 action();
@@ -270,7 +346,7 @@ internal sealed class Downloader
 
     private static bool IsMissing(Exception e) => e is WebException { Response: HttpWebResponse { StatusCode: HttpStatusCode.NotFound } };
 
-    private void Request(string url, long? from, long? to, Action<Stream, Action> read)
+    private void Request(string url, long? from, long? to, Action<Stream, Action> read, CancellationToken stop = default)
     {
         WaitForTurn();
         var request = (HttpWebRequest)WebRequest.Create(url);
@@ -287,6 +363,7 @@ internal sealed class Downloader
         }
 
         using var cancelled = _cancel.Register(request.Abort);
+        using var stopped = stop.Register(request.Abort);
         try
         {
             using var response = (HttpWebResponse)request.GetResponse();

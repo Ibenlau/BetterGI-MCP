@@ -106,6 +106,7 @@ try {
             if ($Targets -notmatch '^\d+:\d+(,\d+:\d+)*$') { throw 'Bad -Targets.' }
             $quotedExe = $Exe.Replace("'", "''")
             $inner = @"
+`$env:PSModulePath = `$PSHOME + '\Modules'
 `$bad = 0
 foreach (`$t in '$Targets'.Split(',')) {
   `$id, `$ticks = `$t.Split(':')

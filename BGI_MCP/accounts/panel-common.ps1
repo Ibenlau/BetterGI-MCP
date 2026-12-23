@@ -28,6 +28,7 @@ function Set-AppId([string]$Id) {
 [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
 [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
 [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+[DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr window, int[] margins);
 '@
         [void][BgiPanel.Native]::SetCurrentProcessExplicitAppUserModelID($Id)
     } catch { }
@@ -49,28 +50,55 @@ function T([string]$Key, [hashtable]$Vars = @{}) {
 }
 
 # ---------- look ----------
-# Follows the Windows app theme. panel-dark.json maps every light color to its dark one; the installer uses the same file
-$script:dark = $null
-function Test-Dark {
-    if ($env:BGI_MCP_THEME) { return $env:BGI_MCP_THEME -eq 'dark' } # for screenshots and tests
-    try { return (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction Stop).AppsUseLightTheme -eq 0 } catch { return $false }
+# Same theme as BetterGI: dark or light, with or without the see-through background (Mica), as chosen there; it starts out dark with Mica.
+# Only read, never written. Numbers: DarkNone, DarkMica, DarkAcrylic, LightNone, LightMica, LightAcrylic
+function Get-Theme {
+    if ($env:BGI_MCP_THEME) { return $(if ($env:BGI_MCP_THEME -eq 'dark') { 0 } else { 3 }) } # for screenshots and tests
+    try {
+        $file = New-Object IO.FileStream (Join-Path $PSScriptRoot '..\..\User\config.json'), 'Open', 'Read', 'ReadWrite, Delete'
+        try { $text = (New-Object IO.StreamReader $file).ReadToEnd() } finally { $file.Close() }
+        if ($text -match '"currentThemeType"\s*:\s*([0-5])\b') { return [int]$Matches[1] }
+    } catch { }
+    return 1
 }
-if (Test-Dark) { $script:dark = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'panel-dark.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json }
+$script:theme = Get-Theme
+$script:dark = $script:theme -lt 3
+# Files and scripts have light colors only. panel-dark.json maps each to its dark one; the installer uses the same file
+$script:colorMap = @{}
+if ($script:dark) { ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'panel-dark.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $script:colorMap[$_.Name] = $_.Value } }
+# Accent color picked in Windows, in the shade BetterGI takes: the second lighter one when dark, the first darker one when light
+if (-not $env:BGI_MCP_THEME) {
+    try {
+        $p = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent' -ErrorAction Stop).AccentPalette # light 3, 2, 1, accent, dark 1, 2, 3; 4 bytes each
+        $i = $(if ($script:dark) { 4 } else { 16 })
+        $accent = '#{0:X2}{1:X2}{2:X2}' -f $p[$i], $p[$i + 1], $p[$i + 2]
+        $onAccent = $(if ($script:dark -and ($p[4..6] | Measure-Object -Maximum).Maximum -gt 204) { '#FF000000' } else { '#FFFFFFFF' })
+        $script:colorMap['#0067C0'] = $accent; $script:colorMap['#FFFFFFFF'] = $onAccent
+    } catch { }
+}
 function Convert-Color([string]$Text) {
-    if (-not $script:dark) { return $Text }
-    return [regex]::Replace($Text, '#([0-9A-F]{8}|[0-9A-F]{6})\b', { param($m) $c = $script:dark.($m.Value); if ($c) { $c } else { $m.Value } })
+    return [regex]::Replace($Text, '#([0-9A-F]{8}|[0-9A-F]{6})\b', { param($m) $c = $script:colorMap[$m.Value]; if ($c) { $c } else { $m.Value } })
 }
 # Styles used by both windows are in panel-styles.xaml and replace the marker comment
 function Read-Xaml([string]$Path) {
     $styles = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'panel-styles.xaml'), [Text.Encoding]::UTF8)
     return Convert-Color ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8).Replace('<!-- panel-styles.xaml -->', $styles))
 }
-function Set-WindowIcon {
-    if ($script:dark) {
-        $window.Add_SourceInitialized({
-            try { $on = 1; [void][BgiPanel.Native]::DwmSetWindowAttribute((New-Object Windows.Interop.WindowInteropHelper $window).Handle, 20, [ref]$on, 4) } catch { } # dark title bar
-        })
-    }
+function Set-WindowLook {
+    $window.Add_SourceInitialized({
+        try {
+            $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
+            $on = [int]$script:dark; [void][BgiPanel.Native]::DwmSetWindowAttribute($h, 20, [ref]$on, 4) # dark title bar
+            $back = $(if ($script:dark) { 0x202020 } else { 0xF3F3F3 }); [void][BgiPanel.Native]::DwmSetWindowAttribute($h, 35, [ref]$back, 4) # title bar in the window color; Windows 10 ignores it
+            # Mica needs Windows 11 22H2, like in BetterGI. Without it the plain background stays
+            if (@(0, 3) -contains $script:theme -or [Environment]::OSVersion.Version.Build -lt 22523) { return }
+            $mica = 2; $auto = -1
+            if ([BgiPanel.Native]::DwmSetWindowAttribute($h, 38, [ref]$mica, 4) -ne 0 -or [BgiPanel.Native]::DwmExtendFrameIntoClientArea($h, @(-1, -1, -1, -1)) -ne 0) { return }
+            [void][BgiPanel.Native]::DwmSetWindowAttribute($h, 35, [ref]$auto, 4)
+            [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [Windows.Media.Colors]::Transparent
+            $window.Background = [Windows.Media.Brushes]::Transparent
+        } catch { }
+    })
     try {
         $ico = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'panel.ico')))
         $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($ico, 'None', 'OnLoad')
@@ -122,7 +150,7 @@ function Step-Jobs {
 
 function Set-Status([string]$Text, [string]$Kind = 'info') {
     $ui.Status.Text = $Text
-    $ui.Status.Foreground = Get-Brush $(switch ($Kind) { 'ok' { '#1F6B47' } 'bad' { '#B42F2F' } default { '#555D6B' } })
+    $ui.Status.Foreground = Get-Brush $(switch ($Kind) { 'ok' { '#0F7B0F' } 'bad' { '#C42B1C' } default { '#9E000000' } })
 }
 
 # ---------- questions (shown inside the window) ----------
@@ -149,7 +177,7 @@ function Show-Ask([string]$Title, [string]$Text, $Ctx, [object[]]$Buttons, $Inpu
         $b.Content = $Buttons[$i][0]
         $b.Style = $window.FindResource($Buttons[$i][1])
         $b.Margin = '8,8,0,0'
-        $b.Padding = '11,7' # three buttons have to fit on one line in every language
+        $b.MinWidth = 84
         $b.Tag = $i
         # not IsCancel: in a ShowDialog window that also closes the whole window
         if ($null -eq $Buttons[$i][2]) { $script:askCancel = $b }

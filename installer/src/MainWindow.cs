@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -26,6 +27,8 @@ internal sealed class MainWindow : IProgressUi
     private TaskCompletionSource<bool>? _question;
     private bool _finished;
     private bool _cancelled;
+    /// <summary>卸载时已经撤掉的 AI 接入、计划任务和权限设置，没卸载成也要告诉用户</summary>
+    private string _undone = "";
 
     /// <summary>工作线程也要用，所以开始时从输入框取出来存着</summary>
     private string _root;
@@ -68,7 +71,8 @@ internal sealed class MainWindow : IProgressUi
         Window.Closing += OnClosing;
         Window.ContentRendered += (_, _) =>
         {
-            if (options.Auto && options.Mode == Mode.Update)
+            // 带管理员身份重开的，用户在上一个窗口里已经点过按钮
+            if (options.Auto && options.Mode == Mode.Update || options.Elevated && options.Mode != Mode.Install)
             {
                 Start();
             }
@@ -97,7 +101,8 @@ internal sealed class MainWindow : IProgressUi
             return;
         }
 
-        if (_options.Mode == Mode.Install && !await ConfirmDir() || !Shell.CanWrite(_root) && Elevate())
+        if (_options.Mode == Mode.Install && !await ConfirmDir() || _options.Mode == Mode.Uninstall && !_options.Elevated && !await UndoAsync()
+            || !_options.Elevated && !Shell.CanWrite(_root) && Elevate())
         {
             return;
         }
@@ -111,6 +116,59 @@ internal sealed class MainWindow : IProgressUi
         Finish(ok, text, result);
     }
 
+    /// <summary>卸载前先撤掉 AI 接入和计划任务。要在换成管理员身份之前做，那些设置是当前用户的</summary>
+    /// <returns>接不接着删文件</returns>
+    private async Task<bool> UndoAsync()
+    {
+        SetBusy(true);
+        _cancelled = false;
+        Show("Feedback", false);
+        using var work = _work = new CancellationTokenSource();
+        string? stopped = null;
+        try
+        {
+            var left = await Task.Run(() =>
+            {
+                if (!WaitForExit())
+                {
+                    return null;
+                }
+
+                Phase(Step.Replace, Lang.T("undoing"), Meter.Unknown);
+                var (done, text) = Uninstaller.Undo(_root);
+                _undone = string.Join("\n", new[] { _undone, done }.Where(s => s.Length > 0));
+                return text;
+            });
+            // 撤的时候点了取消，也要停在这里
+            var go = left is not null && !work.IsCancellationRequested
+                && (left.Length == 0 || await Ask(Lang.T("undoFailed", left), Lang.T("cancel"), Lang.T("uninstallAnyway")));
+            if (!go)
+            {
+                _cancelled = true;
+                stopped = CancelledUninstall();
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Write(e.ToString());
+            stopped = Failure(e);
+        }
+
+        _work = null;
+        if (stopped is null)
+        {
+            SetBusy(false);
+            return true;
+        }
+
+        Finish(false, stopped, null);
+        return false;
+    }
+
+    private string CancelledUninstall() => Lang.T("cancelledUninstall") + Undone();
+
+    private string Undone() => _undone.Length > 0 ? "\n" + Lang.T("undone", _undone) : "";
+
     private async Task<(bool Ok, string Text, InstallResult? Result)> RunAsync(CancellationToken cancel)
     {
         var desktop = _desktop.IsChecked == true;
@@ -121,16 +179,17 @@ internal sealed class MainWindow : IProgressUi
                 if (!await Task.Run(WaitForExit))
                 {
                     _cancelled = true;
-                    return (false, Lang.T("cancelled"), null);
+                    return (false, CancelledUninstall(), null);
                 }
 
                 Phase(Step.Replace, Lang.T("removing"), Meter.Unknown);
-                return (true, await Task.Run(() => Shell.Uninstall(_root)) ? Lang.T("leftover", _root) : Lang.T("doneUninstall"), null);
+                return (true, await Task.Run(() => Uninstaller.Remove(_root)) ? Lang.T("leftover", _root) : Lang.T("doneUninstall"), null);
             }
 
             var fresh = !Shell.IsOurs(_root);
             var result = await Task.Run(() => Program.Install(_options, _root, this, desktop, cancel));
-            return (true, Lang.T(result.Changed == 0 ? "latest" : fresh ? "doneInstall" : "doneUpdate", result.Version) + (result.RestartAi ? "\n" + Lang.T("restartAi") : ""), result);
+            return (true, Lang.T(result.OneSided ? "latestOneSided" : result.Changed == 0 ? "latest" : fresh ? "doneInstall" : "doneUpdate", result.Version)
+                + (result.Reused.Length > 0 ? "\n" + result.Reused : "") + (result.RestartAi ? "\n" + Lang.T("restartAi") : "") + (result.Registered ? "" : "\n" + Lang.T("notRegistered")), result);
         }
         catch (OperationCanceledException)
         {
@@ -140,8 +199,22 @@ internal sealed class MainWindow : IProgressUi
         catch (Exception e)
         {
             Log.Write(e.ToString());
-            return (false, Lang.T(_options.Mode == Mode.Uninstall ? "failedUninstall" : "failed", e.Message) + "\n" + Lang.T("logAt", Log.File), null);
+            return (false, Failure(e), null);
         }
+    }
+
+    /// <summary>没做成时照实说：文件夹没动过、已经退回，还是新旧混着</summary>
+    private string Failure(Exception e)
+    {
+        var uninstall = _options.Mode == Mode.Uninstall;
+        var key = Program.StateAfter(_root, e) switch
+        {
+            FolderState.Mixed => uninstall ? "failedUninstallMixed" : "failedMixed",
+            FolderState.RolledBack when !uninstall => "failedRolledBack",
+            _ => uninstall ? "failedUninstall" : "failed",
+        };
+        return Lang.T(key, e is FolderException { InnerException: OperationCanceledException } ? Lang.T("stopped") : e.Message)
+            + Undone() + "\n" + Lang.T("logAt", Log.File);
     }
 
     private void Finish(bool ok, string text, InstallResult? result)
@@ -170,9 +243,9 @@ internal sealed class MainWindow : IProgressUi
         ShowNews(news);
         if (_options.Auto && Open(Paths.MainExe))
         {
-            // 有话要给用户看（这次更新了什么、要重启 AI 客户端）时窗口留着
+            // 有话要给用户看（这次更新了什么、要重启 AI 客户端、有一边没读到）时窗口留着
             Show("Go", false);
-            if (!result!.RestartAi && news.Count == 0)
+            if (!result!.RestartAi && !result.OneSided && result.Registered && news.Count == 0)
             {
                 Window.Close();
             }
@@ -187,7 +260,7 @@ internal sealed class MainWindow : IProgressUi
         foreach (var item in news)
         {
             var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var dot = new TextBlock { Text = "•", Margin = new Thickness(1, 0, 9, 0), Foreground = Ui.Brush("#2F62C9") };
+            var dot = new TextBlock { Text = "•", Margin = new Thickness(1, 0, 9, 0), Foreground = Ui.Brush("#0067C0") };
             DockPanel.SetDock(dot, Dock.Left);
             row.Children.Add(dot);
             row.Children.Add(new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap, LineHeight = 21 });
@@ -235,10 +308,15 @@ internal sealed class MainWindow : IProgressUi
     /// <summary>目录写不进去（比如在 Program Files）：换管理员身份重开自己</summary>
     private bool Elevate()
     {
-        var args = $"--dir \"{_root}\"" + (_options.Auto ? " -I" : "") + (_options.Mode == Mode.Uninstall ? " --uninstall" : "");
+        var args = $"--elevated --dir {Privilege.Quote(_root)}" + (_options.Auto ? " -I" : "") + (_options.Mode == Mode.Uninstall ? " --uninstall" : "")
+            + string.Concat(_options.SeedDirs.Select(dir => " --seed-dir " + Privilege.Quote(dir)));
+        // 装好的那一份在普通程序改不了的文件夹里，用它；全新安装、它比这份旧（不认识新参数）时用正在运行的这份
+        var installed = Path.Combine(_root, Paths.UpdaterExe);
+        var useInstalled = File.Exists(installed)
+            && !Versions.IsNewer(FileVersionInfo.GetVersionInfo(Program.Self).ProductVersion, FileVersionInfo.GetVersionInfo(installed).ProductVersion);
         try
         {
-            Process.Start(new ProcessStartInfo(Program.Self, args) { UseShellExecute = true, Verb = "runas" })?.Dispose();
+            Process.Start(new ProcessStartInfo(useInstalled ? installed : Program.Self, args) { UseShellExecute = true, Verb = "runas" })?.Dispose();
             Window.Close();
             return true;
         }
@@ -311,9 +389,14 @@ internal sealed class MainWindow : IProgressUi
             Thread.Sleep(500);
         }
 
-        while (Shell.IsRunning(_root))
+        return Wait(() => Shell.IsRunning(_root), "running") && (_options.Mode != Mode.Uninstall || Wait(() => Shell.IsAiConnected(_root), "runningAi"));
+    }
+
+    private bool Wait(Func<bool> busy, string text)
+    {
+        while (busy())
         {
-            if (!Window.Dispatcher.Invoke(() => Ask(Lang.T("running"), Lang.T("cancel"), Lang.T("retry"))).Result)
+            if (!Window.Dispatcher.Invoke(() => Ask(Lang.T(text), Lang.T("cancel"), Lang.T("retry"))).Result)
             {
                 return false;
             }

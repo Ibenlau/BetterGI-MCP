@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -54,7 +55,7 @@ internal sealed class FeedbackWindow
         try
         {
             var report = await _report;
-            var number = await Task.Run(() => FeedbackClient.Send(report, text, _options.TestSource));
+            var number = await Task.Run(() => FeedbackClient.Send(report, text, _options.TestSources.FirstOrDefault()));
             _note.Text = Lang.T("fbDone", number);
             _send.Visibility = Visibility.Collapsed;
             _close.Focus();

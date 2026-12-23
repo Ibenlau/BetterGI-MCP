@@ -34,7 +34,7 @@ if (cmd === "overview") {
   if (find(ref).broken) fail("CREDENTIAL_DECRYPT_FAILED");
   Object.assign(s, { current: ref, running: !s.noLaunch, entered: false });
   save();
-  out = { switched: find(ref), launch: s.noLaunch ? { launched: false, error: { code: "LAUNCH_CANCELLED" } } : { launched: true } };
+  out = { switched: find(ref), launch: s.noLaunch ? { launched: false, error: { code: "LAUNCH_CANCELLED" } } : { launched: true, ...(s.uacStale && { uac_free_stale: true }) } };
 } else if (cmd === "add") {
   guard();
   for (const stage of ["launching", ...(biz === "hk4e_global" ? ["waitingKeep", "waitingOther"] : ["waiting"])]) process.stderr.write(`progress:${stage}\n`);

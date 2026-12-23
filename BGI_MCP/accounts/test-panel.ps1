@@ -126,6 +126,10 @@ try {
     Reset-To @{ attach = @{ attached = $true }; noLaunch = $true }
     Click (Get-Go 1); Wait-Idle 'no launch'
     Assert (-not ([IO.File]::ReadAllText((Join-Path $Dir 'calls.log')) -match '"attach"')) 'game not started: BetterGI is left alone'
+    Reset-To @{ uacStale = $true }
+    Click (Get-Go 1); Wait-Idle 'switch with a changed signature'
+    Assert ($ui.Status.Text -eq ($said + (T 'uacAgain'))) 'told to turn no-UAC on again'
+    Save-Shot '14-uac-again'
     Write-Output 'PASS connect BetterGI'
 
     # game open: asks first; cancel does nothing; yes closes the game
@@ -272,11 +276,12 @@ try {
 
     # region and language are remembered
     Reset-To @{}
-    Assert ($ui.TabGlobal.TranslatePoint((New-Object Windows.Point 0, 0), $window).X -lt $ui.TabCn.TranslatePoint((New-Object Windows.Point 0, 0), $window).X) 'HoYoverse comes first'
+    Assert ($ui.TabGlobal.TranslatePoint((New-Object Windows.Point 0, 0), $window).Y -lt $ui.TabCn.TranslatePoint((New-Object Windows.Point 0, 0), $window).Y) 'HoYoverse comes first'
     Click $ui.TabGlobal; Wait-Idle 'global'
     $ui.LangBox.SelectedIndex = 2
     $p = [IO.File]::ReadAllText($script:prefFile) | ConvertFrom-Json
     Assert ($p.lang -eq 'en' -and $p.game -eq 'hk4e_global' -and $window.Title -eq $script:texts.en.title) 'choices saved'
+    Assert ($ui.TabGlobal.IsChecked -and -not $ui.TabCn.IsChecked) 'the open region is marked'
     $again = Read-Pref
     Assert ($again.lang -eq 'en' -and $again.game -eq 'hk4e_global') 'first tab is opened again next time'
     # HoYoverse keeps the sign-ins: its own steps, and another account entering first is only a hint

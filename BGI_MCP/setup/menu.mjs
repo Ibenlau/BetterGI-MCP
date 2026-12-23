@@ -81,13 +81,13 @@ export async function menu({ main, ask, log, findRoot }) {
     const a = await ask(t("menu.prompt"));
     if (a === null || a === "5") { log(t("menu.bye")); return 0; }
     log("");
-    if (a === "1" || a === "2") {
+    if (a === "1" || a === "2" || a === "9") {
       if (!rootArgs.length && !findRoot().root) {
         const root = await askRoot({ ask, log, findRoot });
         if (!root) continue;
         rootArgs = ["--bgi-root", root];
       }
-      await main([a === "1" ? "install" : "check", ...rootArgs], { log });
+      await main([{ 1: "install", 2: "check", 9: "cherry" }[a], ...rootArgs], { log });
     } else if (a === "3") {
       if (await confirm(ask, t("menu.confirmUninstall"))) await main(["uninstall"], { log });
       else log(t("cancelled"));

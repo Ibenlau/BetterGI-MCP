@@ -9,6 +9,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import "./test-undo.mjs"; // 卸载前收尾的测试，先跑它
+import "./test-cherry.mjs"; // Cherry Studio 导入链接的测试
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), "bgi-setup-"));
@@ -278,10 +280,10 @@ try {
   assert.deepEqual(setup.pickTargets("antigravity", { ctx: agCtx }).targets.map((t) => t.file), [agCfg], "旧位置只有文件夹、没有文件时不碰");
   writeFileSync(agOld, '{\n  "mcpServers": {}\n}\n');
   const menu = (input) => spawnSync(process.execPath, [tool, "--lang", "zh-Hans"], { env: userEnv(mh), input, encoding: "utf8", timeout: 60000 });
-  let m = menu("9\n1\n");
+  let m = menu("0\n1\n");
   assert.equal(m.status, 0, m.stdout + m.stderr);
   assert.match(m.stdout, /1 {2}接入/);
-  assert.match(m.stdout, /没有“9”这一项/);
+  assert.match(m.stdout, /没有“0”这一项/);
   assert.match(m.stdout, /已退出/, "输入结束就退出");
   assert.deepEqual(JSON.parse(readFileSync(agCfg, "utf8")), { mcpServers: { bettergi: { command: process.execPath, args: [server, "--bgi-root", pkg] } } }, "0 字节当空配置；没有 type");
   assert.ok(JSON.parse(readFileSync(agOld, "utf8")).mcpServers.bettergi);
@@ -419,8 +421,20 @@ try {
     const ps = readFileSync(join(HERE, "panel.ps1"), "latin1");
     assert.ok(!/[^\x00-\x7f]/.test(ps), "panel.ps1 只用 ASCII");
     for (const [, k] of ps.matchAll(/\bT '([\w.]+)'/g)) assert.ok(texts.en[k], `缺文案 ${k}`);
-    for (const f of ["setup/gui.mjs", "setup/setup.mjs", "server/server.mjs", "server/bgi.mjs"]) assert.ok(!readFileSync(join(HERE, "..", f), "utf8").includes("mcp-access"), `${f}：完全访问模式只能在窗口里由人打开`);
     ok("设置窗口：四种语言的条目和占位符一致，用到的文案都有");
+
+    // 权限档位只能由用户在 BetterGI 里换，这边只显示
+    for (const f of ["setup/panel.ps1", "setup/gui.mjs", "setup/setup.mjs", "server/server.mjs", "server/bgi.mjs"]) assert.ok(!readFileSync(join(HERE, "..", f), "utf8").includes("mcp-access"), `${f}：不能改权限档位`);
+    const { gui } = await import("./gui.mjs"), pkg = join(tmp, "access");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, "BetterGI.exe"), "");
+    const shown = async (status) => (await gui(["access", "--bgi-root", pkg, "--lang", "zh-Hans"], { status: async () => ({ betterGI: { running: true }, ...status }) })).access;
+    const cases = [[{ accessLevel: "restricted" }, "restricted"], [{ accessLevel: "partial" }, "partial"], [{ accessLevel: "full" }, "full"], [{ fullAccess: false }, "oldOff"], [{ fullAccess: true }, "oldOn"], [{}, "unknown"], [{ accessLevel: "new" }, "unknown"], [{ betterGI: { running: false } }, "closed"], [{ betterGI: { running: false }, otherInstances: [7] }, "other"]];
+    for (const [status, want] of cases) {
+      assert.equal(await shown(status), want);
+      assert.ok(texts.en[`access.${want}`], `缺文案 access.${want}`);
+    }
+    ok("设置窗口：显示用户在 BetterGI 里选的档位，旧版、没开、连不上都说得清");
     if (process.platform === "win32") {
       const dir = join(tmp, "panel 窗口"), root = join(dir, "pkg"), home = join(dir, "home");
       for (const part of ["server", "setup"]) cpSync(join(HERE, "..", part), join(root, "BGI_MCP", part), { recursive: true });
@@ -433,8 +447,8 @@ try {
       const shots = process.env.BGI_SHOTS ? ["-Shots", process.env.BGI_SHOTS] : [];
       const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local") };
       const r = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", join(root, "BGI_MCP", "setup", "test-panel.ps1"), "-Node", process.execPath, "-Dir", dir, ...shots], { encoding: "utf8", timeout: 180_000, env });
-      assert.equal(r.stdout.match(/^PASS /gm)?.length, 7, r.stdout + r.stderr);
-      ok("设置窗口：接入、撤销、还原、配置坏了、指向别处、AI 切号、完全访问模式、四种语言");
+      assert.equal(r.stdout.match(/^PASS /gm)?.length, 9, r.stdout + r.stderr);
+      ok("设置窗口：接入、撤销、还原、配置坏了、指向别处、Cherry Studio、AI 切号、权限档位、左侧导航、四种语言");
     }
   }
 

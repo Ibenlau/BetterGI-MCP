@@ -4,7 +4,7 @@
 // 提权停止测的是去掉 -Verb RunAs 的副本，因此不弹 UAC；UAC 这一步本身需要人工验证。
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createServer } from "node:net";
@@ -95,11 +95,12 @@ try {
   createInterface({ input: server.stdout }).on("line", (l) => { const m = JSON.parse(l); pending.get(m.id)?.(m); });
   const rpc = (method, params) => new Promise((r) => { pending.set(++id, r); server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });
   const call = async (name, args) => (await rpc("tools/call", { name, arguments: args })).result;
+  const until = async (condition) => { for (const end = Date.now() + 15000; !condition();) { assert.ok(Date.now() < end, "等待超时"); await new Promise((r) => setTimeout(r, 10)); } };
   const data = (r) => { assert.ok(!r.isError, r.content[0].text); return JSON.parse(r.content[0].text); };
 
   assert.equal((await rpc("initialize", { protocolVersion: "2024-11-05" })).result.protocolVersion, "2024-11-05");
   const { tools } = (await rpc("tools/list")).result;
-  assert.equal(tools.length, 41);
+  assert.equal(tools.length, 44, "43 个，加上 --lab 才有的 follow_guide");
   assert.ok(!tools.some((t) => t.name.startsWith("account_")), "AI 切号默认关闭");
   assert.match(tools.find((t) => t.name === "act_sequence").inputSchema.properties.steps.items.properties.pitchDeg.description, /不是绝对角度/, "连着做时也要看得到这条提醒");
   assert.equal((await rpc("no/such")).error.code, -32601);
@@ -122,9 +123,16 @@ try {
   assert.match((await call("bgi_start_group", { name: "禁用组" })).content[0].text, /没有启用/);
   const silent = data(await call("bgi_start_group", { name: "沉默组", waitSeconds: 2 }));
   assert.deepEqual([silent.confirmed, silent.mode], [false, "冷启动"]);
-  assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--startGroups|沉默组|--lab", "开发模式冷启动必须带 --lab");
+  assert.match(silent.message, /调度组没有启动.*再启动一次/, "连不上时要说清还没启动");
+  assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--lab", "冷启动只打开 BetterGI，不用命令行带上配置组，那样 F12 停不下它");
 
-  // --- 没有控制口（官方版）：能看状态，但不能在运行中启动或取消 ---
+  // --- 没有控制口（官方版）：没开时用命令行带上配置组打开，靠日志证实；能看状态，但不能在运行中启动或取消 ---
+  ps(["-Command", `Get-Process BetterGI | Where-Object { $_.Path -eq '${join(root, "BetterGI.exe").replaceAll("'", "''")}' } | Stop-Process -Force -PassThru | Wait-Process`]);
+  writeFileSync(join(root, "BetterGI.dll"), "official");
+  const byLog = data(await call("bgi_start_group", { name: "测试组", waitSeconds: 10 }));
+  assert.deepEqual([byLog.confirmed, byLog.mode, byLog.evidence], [true, "冷启动", "日志"]);
+  assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--startGroups|测试组|--lab");
+  writeFileSync(join(root, "BetterGI.dll"), "ControlPipeServer");
   const unreachable = await call("observe");
   assert.match(unreachable.content[0].text, /连不上 BetterGI/);
   assert.match(unreachable.content[1].text, /^环境问题 E03：/, "报错要带编号和修法");
@@ -152,13 +160,27 @@ try {
     release: () => ({ wasActing: true, releasedKeys: ["VK_W"] }),
     "group.run": ({ name }) => { if (state.taskRunning) throw Object.assign(new Error("BetterGI 正在执行任务。"), { code: "busy" }); run(name); if (name === "测试组") Object.assign(state, { taskRunning: true, group: name, project: "t" }); },
     "task.cancel": () => { const wasRunning = state.taskRunning; if (!state.stuck) Object.assign(state, { taskRunning: false, group: undefined }); return { wasRunning, stopped: !state.taskRunning }; },
-    shutdown: () => { if (state.child) throw Object.assign(new Error("桌面分身仍在运行"), { code: "child_session_active" }); setTimeout(() => process.kill(pid), 100); return { wasRunning: false, stopped: true }; },
+    shutdown: () => { if (state.recordingNow) throw Object.assign(new Error("有一次录制还没全写进去。"), { code: "recording_active" }); if (state.child) throw Object.assign(new Error("桌面分身仍在运行"), { code: "child_session_active" }); setTimeout(() => process.kill(pid), 100); return { wasRunning: false, stopped: true }; },
   });
   assert.match(data(await call("bgi_status")).betterGI.control, /属于另一份/, "进程对不上时不能使用这个控制口");
   assert.match((await call("bgi_cancel_task")).content[0].text, /无法取消任务/);
   assert.ok(control.seen.every((x) => x === "status"), "核对不通过时只允许查询状态");
   state.processId = pid;
   assert.equal(data(await call("bgi_status")).betterGI.control, "可用");
+  // 权限档位只转告：新版报告 accessLevel，旧版只有 fullAccess
+  state.fullAccess = true;
+  assert.deepEqual((({ accessLevel, fullAccess }) => [accessLevel, fullAccess])(data(await call("bgi_status"))), [undefined, true]);
+  Object.assign(state, { accessLevel: "partial", fullAccess: false });
+  assert.deepEqual((({ accessLevel, fullAccess }) => [accessLevel, fullAccess])(data(await call("bgi_status"))), ["partial", undefined]);
+  // 有人值守也只转告，旧版没有这一项
+  assert.equal("attended" in data(await call("bgi_status")), false);
+  Object.assign(state, { attended: false, recording: { enabled: true, active: true, jobs: [{ session: "S1", running: true, pending: 3 }, { session: "S0", running: false }], unfinished: ["S9"] } });
+  assert.deepEqual((({ attended, recording }) => [attended, recording])(data(await call("bgi_status"))), [false, { active: true, processing: ["S1"], unfinished: ["S9"] }]);
+  state.commandGroupsAllowed = false;
+  state.run = { id: 1, kind: "group", group: "甲", running: false, counts: { total: 2, succeeded: 1, failed: 1, notRun: 0 }, results: [{ name: "a", status: "succeeded" }, { name: "b", status: "failed" }] };
+  assert.deepEqual((({ commandGroupsAllowed, lastGroup }) => [commandGroupsAllowed, lastGroup])(data(await call("bgi_status"))), [false, { name: "甲", counts: state.run.counts, notSucceeded: [{ name: "b", status: "failed" }] }]);
+  delete state.run; delete state.recording;
+  assert.equal("recording" in data(await call("bgi_status")), false);
   assert.equal(data(await call("bgi_cancel_task")).cancelled, false);
 
   assert.match((await call("bgi_start_group", { name: "失败组", waitSeconds: 5 })).content[0].text, /失败：任务启动失败/);
@@ -193,11 +215,13 @@ try {
 
   // 启动还在等日志确认时，取消不能被排队挡住
   const waiting = call("bgi_start_group", { name: "沉默组", waitSeconds: 8 });
-  await new Promise((r) => setTimeout(r, 3000));
+  const asks = () => control.seen.filter((x) => x === "group.run").length, asksBefore = asks();
+  await until(() => asks() > asksBefore);
+  await new Promise((r) => setTimeout(r, 500));
   const t0 = Date.now();
   data(await call("bgi_cancel_task"));
   assert.ok(Date.now() - t0 < 4000, "取消被启动阻塞了");
-  assert.match(data(await waiting).message, /已接受请求/);
+  assert.match(data(await waiting).message, /已取消。.*以 bgi_cancel_task 的结果为准/);
 
   // --- 观察画面 ---
   assert.match((await call("observe")).content[0].text, /还没有连接游戏/);
@@ -266,7 +290,6 @@ try {
     assert.equal((await rpc("tools/call", { name, arguments: bad })).error?.code, -32602, name + JSON.stringify(bad));
 
   // 动作进行中：release_all 不被挡住；客户端取消时必须断开连接，BetterGI 据此抬键
-  const until = async (condition) => { for (const end = Date.now() + 15000; !condition();) { assert.ok(Date.now() < end, "等待超时"); await new Promise((r) => setTimeout(r, 10)); } };
   let finish;
   state.act = new Promise((r) => { finish = r; });
   state.action = null;
@@ -332,7 +355,13 @@ try {
   // 模拟 BetterGI：一次运行要查两回状态才结束。bag 是背包，yields 是每条路线实际采到的
   const game = { bag: {}, yields: {}, fail: new Set(), unknown: new Set(), ran: [], batches: [], counts: 0, hold: false, account: "AAA" };
   const begin = (kind, finishRun) => { if (game.stopped) throw Object.assign(new Error("用户已急停，没有运行"), { code: "user_stopped" }); assert.ok(!state.run?.running, "上一次还没结束"); state.run = { id: (state.run?.id ?? 0) + 1, kind, running: true, cancelled: false }; state.taskRunning = true; state.polls = 0; state.finishRun = finishRun; return state.run; };
-  const finishRun = (extra) => { state.run = { ...state.run, running: false, ...extra }; state.taskRunning = false; };
+  // 和真的一样：路线跑完，由 BetterGI 记在最近认出的账号下
+  const recordRoutes = (results = []) => {
+    const file = join(root, "User", "McpRoutes.json"), book = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { accounts: {} };
+    for (const { name, status } of results) if (status === "succeeded") (book.accounts[game.account] ??= {})[name] = new Date().toISOString();
+    writeFileSync(file, JSON.stringify({ ...book, last: game.account }));
+  };
+  const finishRun = (extra) => { if (state.run.kind === "pathing") recordRoutes(extra.results); state.run = { ...state.run, running: false, ...extra }; state.taskRunning = false; };
   Object.assign(control.handlers, {
     status: () => { if (state.run?.running && !game.hold && ++state.polls > 2) finishRun(state.finishRun()); return state; },
     "inventory.count": ({ names }) => begin("inventory", () => { game.counts++; return { account: game.account, items: names.map((name) => game.unknown.has(name) ? { name, count: null, status: "unknown_item" } : name in game.bag ? game.bag[name] === "?" ? { name, count: null, status: "unreadable" } : { name, count: game.bag[name], status: "counted" } : { name, count: null, status: "not_found" }) }; }),
@@ -478,13 +507,19 @@ try {
   assert.match((await call("bgi_stop")).content[0].text, /桌面分身仍在运行/, "BetterGI 拒绝退出时不能改用强制关闭");
   assert.equal(data(await call("bgi_status")).betterGI.pid, pid);
   state.child = false;
+  state.recordingNow = true;
+  assert.match((await call("bgi_stop")).content[0].text, /有一次录制还没全写进去.*先用 record_script 的 stop.*腾出空间/, "录制的原因照原文带到");
+  state.recordingNow = false;
   const viaControl = data(await call("bgi_stop"));
   assert.deepEqual([viaControl.pids, viaControl.method], [[pid], "控制口"]);
   assert.equal(data(await call("bgi_status")).betterGI.running, false);
   control.close();
 
-  // --- 没有控制口时提权停止 ---
-  data(await call("bgi_start_group", { name: "沉默组", waitSeconds: 2 }));
+  // --- 没有控制口时提权停止。等 BetterGI 打开时取消，之后就不能再启动配置组 ---
+  const opening = call("bgi_start_group", { name: "沉默组", waitSeconds: 40 });
+  while (!data(await call("bgi_status")).betterGI.running) await new Promise((r) => setTimeout(r, 100));
+  while (!/已取消启动/.test(data(await call("bgi_cancel_task")).message)) await new Promise((r) => setTimeout(r, 100));
+  assert.match(data(await opening).message, /已取消，调度组没有启动/);
   const pid2 = data(await call("bgi_status")).betterGI.pid;
   const wrong = JSON.parse(ps(["-File", join(srv, "win.ps1"), "-Action", "stop", "-Exe", join(root, "BetterGI.exe"), "-Targets", `${pid2}:123`]));
   assert.equal(wrong.exitCode, 3, "启动时刻不符的进程不能动");
@@ -493,10 +528,21 @@ try {
   assert.deepEqual([elevated.pids, elevated.method], [[pid2], "提权关闭"]);
   assert.equal(data(await call("bgi_status")).betterGI.running, false);
 
+  // --- 冷启动：先打开 BetterGI，等控制口能用，再经控制口启动配置组 ---
+  const cold = call("bgi_start_group", { name: "测试组", waitSeconds: 50 });
+  while (!(state.processId = data(await call("bgi_status")).betterGI.pid)) await new Promise((r) => setTimeout(r, 100));
+  let tries = 0;
+  control = await fakeControl(controlPipe(sid, true), {
+    status: () => state,
+    act: (action) => { state.action = action; return new Promise(() => {}); },
+    "group.run": ({ name }) => { if (!tries++) throw Object.assign(new Error("界面没有响应"), { code: "not_ready" }); Object.assign(state, { taskRunning: true, group: name, project: "t" }); },
+  });
+  const started = data(await cold);
+  assert.deepEqual([started.confirmed, started.mode, started.evidence, tries], [true, "冷启动", "控制口状态", 2], "界面还没准备好时再试一次");
+  assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--lab");
+  Object.assign(state, { taskRunning: false, group: undefined, project: undefined });
+
   // --- 客户端退出：进行中的动作要断开，服务端自己也要退出 ---
-  control = await fakeControl(controlPipe(sid, true), { status: () => state, act: (action) => { state.action = action; return new Promise(() => {}); } });
-  data(await call("bgi_start_group", { name: "沉默组", waitSeconds: 2 }));
-  state.processId = data(await call("bgi_status")).betterGI.pid;
   state.action = null;
   call("move", { direction: "forward", seconds: 5 });
   await until(() => state.action);

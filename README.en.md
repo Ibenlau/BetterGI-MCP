@@ -4,13 +4,13 @@
 
 Let your AI assistant use [BetterGI](https://github.com/babalae/better-genshin-impact). Overview and download: [bettergi.monodock.org](https://bettergi.monodock.org/en/)
 
-This is an unofficial enhanced version of BetterGI 0.68.0. It keeps every official feature and adds MCP. With it, MCP clients such as Claude Desktop, Cursor and Antigravity can:
+This is an unofficial enhanced edition of BetterGI 0.68.0. It keeps every official feature and adds MCP. With it, MCP clients such as Claude Desktop, Cursor and Antigravity can:
 
 - **Run scripts**: Tell it which material you want and how many. It picks gathering routes you have subscribed to, runs them, and stops when you have enough.
 - **See the screen**: It takes a screenshot of the game to see where you are and what is around you.
 - **Play by hand**: When no script fits, it turns the camera, walks, jumps, interacts and clicks menus on its own.
 - **AI-written scripts**: For timed races, steering while moving, or a stretch that has to be repeated, the AI saves a series of actions as a script. BetterGI runs it on a timeline, and next time it just runs the script.
-- **Switch accounts**: If you have more than one Genshin Impact account, double-click `Switch-Account.cmd` and pick one. It changes without signing in again. The AI can do it for you too, but that is off by default: turn it on in the connection tool first.
+- **Switch accounts**: If you have more than one Genshin Impact account, double-click `Switch-Account.cmd` and pick one. It changes without signing in again. The AI can do it for you too, but that is off by default: turn it on in the setup window first (`Connect-AI-Client.cmd`).
 
 > Automation breaks the Genshin Impact Terms of Service and may get your account banned. Use it at your own risk. This project does not read or write game memory, does not inject into the game process, and does not bypass anti-cheat.
 
@@ -27,7 +27,21 @@ Already installed? Run it too: it only downloads what changed, and keeps your se
 
 Requirements: 64-bit Windows; Genshin Impact at 1920×1080, windowed; game language set to one of 简体中文, 繁體中文, English, 日本語, Français or Italiano; a model that can read images.
 
-In BetterGI, "Settings → Genshin Impact Language" must match the language you chose in the game. Otherwise the AI will misread the screen.
+In BetterGI, “Settings → Genshin Impact Language” must match the language you chose in the game. Otherwise the AI will misread the screen.
+
+If keys do nothing and the AI mentions “E17”, BetterGI isn't running as administrator. Exit it, open it again and click “Yes” when Windows asks for permission. If Windows doesn't ask, right-click BetterGI and choose “Run as administrator”.
+
+If you're in mainland China and can't use the clients above, you can try Cherry Studio with Alibaba Cloud Model Studio (百炼). It needs v2.2.10 or later and a model that can read images. We haven't fully tested it yet and are waiting for more reports from real PCs. See section 3 of the [guide](docs/guide.en.html).
+
+## AI permissions
+
+Choose a level on the “MCP” page in BetterGI. Only you can change it, and the F12 emergency stop works at every level.
+
+- **Restricted** (default): buttons that wish, top up, buy, spend or salvage are blocked and left for you to click.
+- **Partial access**: the AI can spend Original and Condensed Resin, craft, forge, level up talents and ascend. Scarce materials such as Crown of Insight or weapon billets, and anything over 100,000 Mora at once, are still blocked.
+- **Full access**: also allows buying, enhancing, refining and so on. Top-ups, wishes, salvaging or otherwise destroying items, and account actions are still blocked. When you reopen BetterGI, it goes back to the previous level.
+
+Blocking only covers clicks and key presses made by the AI itself, including scripts it wrote. It relies on reading text, so it's not guaranteed to catch every time. **Ready-made scripts and config groups run directly at every level, and the clicks inside them are not checked.**
 
 ## Supported languages
 
@@ -41,9 +55,9 @@ In BetterGI, "Settings → Genshin Impact Language" must match the language you 
 | Italiano | Adapted, not yet verified | Yes | Use English |
 | Русский | No | Yes | Use English |
 
-"Adapted, not yet verified" means support has been added, but it still needs real testing on the HoYoverse version or by the community. Please report what you find in [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues). "For testing only" means the official BetterGI doesn't support this language, and there's no promise that it works.
+“Adapted, not yet verified” means support has been added, but it still needs real testing on the HoYoverse version or by the community. Please report what you find in [Issues](https://github.com/Ibenlau/BetterGI-MCP/issues). “For testing only” means the official BetterGI doesn't support this language, and there's no promise that it works.
 
-**These official features only support Simplified Chinese.** With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of auto domains, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.
+**These official features only support Simplified Chinese.** With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of Auto Domain, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.
 
 Community gathering routes and scripts have Chinese names and descriptions. When you tell the AI a material name, just use your own language. The AI will switch to the Chinese name to search.
 
@@ -61,7 +75,7 @@ Community gathering routes and scripts have Chinese names and descriptions. When
 |---|---|
 | `BGI_MCP/server/` | MCP server (Node, no dependencies). See [its README](BGI_MCP/server/README.en.md) for the tool list |
 | `BGI_MCP/setup/` | One-click tool to connect AI clients and check the setup |
-| `BGI_MCP/accounts/` | Account switching and its small window. See [its README](BGI_MCP/accounts/README.md) (Chinese) |
+| `BGI_MCP/accounts/` | Account switching and the “Genshin account switcher” window. See [its README](BGI_MCP/accounts/README.md) (Chinese) |
 | `release/` | Scripts that build the release package |
 | `installer/` | Online installer, updater and uninstaller |
 | `docs/` | The user guide, and the [requirements and architecture](docs/需求与架构.md) doc for developers (Chinese) |
@@ -82,5 +96,5 @@ They all use temporary folders and fake programs. They never touch the real Bett
 
 This repository is licensed under [GPL-3.0](LICENSE). Licenses for other components in the release package are in its `LICENSES` folder.
 
-- [BetterGI](https://github.com/babalae/better-genshin-impact) (GPL-3.0): the base of this project. This project is not the official version. To report a problem, double-click Report-Problem.cmd in the folder (no account needed) or open an issue here. Please don't contact the official team.
+- [BetterGI](https://github.com/babalae/better-genshin-impact) (GPL-3.0): the base of this project. This project is not the official version. To report a problem, double-click `Report-Problem.cmd` in the folder (no account needed) or open an issue here. Please don't contact the official team.
 - Community script "带CD管理和目标设定的自动采集" (Auto Gathering with CD Management and Targets, by Ayaka-Main): the respawn timetable and character table used for gathering come from it.

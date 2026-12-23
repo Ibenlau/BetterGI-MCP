@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading;
 using System.Windows;
 
@@ -18,17 +22,28 @@ internal sealed class Options
     internal string Dir { get; private set; } = "";
     /// <summary>-I：不等用户点按钮，直接开始，做完打开 BetterGI</summary>
     internal bool Auto { get; private set; }
-    /// <summary>--silent：没有窗口，结果看退出码：0 成功，1 失败，2 参数不对，3 BetterGI 还开着</summary>
+    /// <summary>
+    /// --silent：没有窗口，结果看退出码：0 成功，1 失败、文件没变或已经退回，2 参数不对，3 BetterGI（卸载时还有 AI 客户端）开着，
+    /// 4 新旧混着、要再运行一次
+    /// </summary>
     internal bool Silent { get; private set; }
     /// <summary>--portable：不写注册表，不放快捷方式</summary>
     internal bool Portable { get; private set; }
     internal int CleanupFor { get; private set; }
+    /// <summary>--elevated：普通权限写不进去，用户在权限框里点了“是”，由自己带上重开。不再换回普通权限</summary>
+    internal bool Elevated { get; private set; }
+    /// <summary>--dotnet-setup：只装 .NET，不开窗口，见 DotNetRuntime.RunSetup</summary>
+    internal string? DotNetSetup { get; private set; }
     /// <summary>--from：从哪里点进反馈窗口的，写进诊断报告</summary>
     internal string From { get; private set; } = "双击";
     /// <summary>--text-file：只给测试用，不开窗口直接提交这个文件里的话</summary>
     internal string? TextFile { get; private set; }
-    /// <summary>只给测试用，只认本机地址</summary>
-    internal string? TestSource { get; private set; }
+    /// <summary>--seed-dir：从这个文件夹里复用一样的文件，只读。可以给几个，给了就不再自己找</summary>
+    internal List<string> SeedDirs { get; } = new();
+    /// <summary>--seed-drive：只给测试用，把这个文件夹当成一个盘，在里面找已有的 BetterGI</summary>
+    internal List<string> TestDrives { get; } = new();
+    /// <summary>只给测试用，只认本机地址。可以给几个，当成几个下载来源</summary>
+    internal List<string> TestSources { get; } = new();
     internal int CrashAfter { get; private set; } = -1;
 
     internal static Options Parse(string[] args)
@@ -49,19 +64,24 @@ internal sealed class Options
                 case "--from": o.From = Next(); break;
                 case "--text-file": o.TextFile = Next(); break;
                 case "--dir": dir = Next(); break;
+                case "--seed-dir": o.SeedDirs.Add(FullPath(Next())); break;
+                case "--seed-drive": o.TestDrives.Add(FullPath(Next())); break;
                 case "--cleanup": o.CleanupFor = int.Parse(Next()); break;
-                case "--source": o.TestSource = Next(); break;
+                case "--elevated": o.Elevated = true; break;
+                case "--dotnet-setup": o.DotNetSetup = Next(); break;
+                case "--source": o.TestSources.Add(Next()); break;
                 case "--crash-after": o.CrashAfter = int.Parse(Next()); break;
                 default: throw new ArgumentException(args[i]);
             }
         }
 
-        if (o.TestSource is null)
+        if (o.TestSources.Count == 0)
         {
             o.CrashAfter = -1;
             o.TextFile = null;
+            o.TestDrives.Clear();
         }
-        else if (!o.TestSource.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) || new Uri(o.TestSource).Host != "127.0.0.1")
+        else if (o.TestSources.Any(s => !s.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) || new Uri(s).Host != "127.0.0.1"))
         {
             throw new ArgumentException("--source");
         }
@@ -70,6 +90,18 @@ internal sealed class Options
         o.Dir = dir is not null ? Path.GetFullPath(dir).TrimEnd('\\') : Shell.IsOurs(here) || uninstall ? here : Shell.DefaultDir();
         o.Mode = feedback ? Mode.Feedback : uninstall ? Mode.Uninstall : Shell.IsOurs(o.Dir) ? Mode.Update : Mode.Install;
         return o;
+    }
+
+    private static string FullPath(string dir)
+    {
+        try
+        {
+            return Path.GetFullPath(dir);
+        }
+        catch (Exception e) when (e is NotSupportedException or PathTooLongException)
+        {
+            throw new ArgumentException(dir, e);
+        }
     }
 }
 
@@ -91,13 +123,25 @@ internal static class Program
             return 2;
         }
 
+        if (options.DotNetSetup is not null)
+        {
+            return SetUpDotNet(options.DotNetSetup);
+        }
+
+        Privilege.AskedByUs = options.Elevated;
+        // BetterGI 拉起的更新程序和它一样是管理员身份，更新用不着，换回普通权限再开始。换不了的，后面由 FolderGuard 把关
+        if (Privilege.IsAboveUser && !options.Elevated && Privilege.RestartAsUser(args, options.Silent) is { } code)
+        {
+            return code;
+        }
+
         if (options.CleanupFor != 0)
         {
             return Cleanup(options);
         }
 
-        Log.Write($"{options.Mode} {options.Dir}");
-        if (options.Mode == Mode.Uninstall && !options.Silent && MoveToTemp(options))
+        Log.Write($"{options.Mode} {options.Dir}{(Privilege.IsElevated ? "（管理员权限）" : "")}");
+        if (options.Mode == Mode.Uninstall && !options.Silent && MoveAway(options))
         {
             return 0;
         }
@@ -120,7 +164,7 @@ internal static class Program
     internal static InstallResult Install(Options options, string dir, IProgressUi ui, bool desktopShortcut, CancellationToken cancel)
     {
         var fresh = !Shell.IsOurs(dir);
-        var downloader = new Downloader(options.TestSource, cancel);
+        var downloader = new Downloader(options.TestSources, cancel);
         if (!DotNetRuntime.IsInstalled())
         {
             DotNetRuntime.Install(downloader, ui);
@@ -129,27 +173,46 @@ internal static class Program
         // AI 客户端开着也能换文件，但它内存里的还是旧服务端，要重启才会用新的。
         // 换掉 node.exe 以后旧进程的路径会变，所以换之前就要看
         var aiConnected = Shell.IsAiConnected(dir);
-        var result = new Engine(dir, downloader, ui, cancel).Run(options.CrashAfter);
+        var result = new Engine(dir, downloader, ui, () => Seeds.Find(dir, options), cancel).Run(options.CrashAfter);
         var restartAi = result.Changed > 0 && (aiConnected || Shell.IsAiConnected(dir));
         if (restartAi)
         {
             Log.Write(Lang.T("restartAi"));
         }
 
-        if (!options.Portable)
+        if (result.OneSided)
+        {
+            Log.Write(Lang.T("latestOneSided", result.Version));
+        }
+
+        return result with { RestartAi = restartAi, Registered = options.Portable || Register(dir, result.Version, fresh, desktopShortcut) };
+    }
+
+    /// <summary>文件已经装好，这一步出错不能说成“没有成功”</summary>
+    private static bool Register(string dir, string version, bool fresh, bool desktopShortcut)
+    {
+        try
         {
             if (fresh)
             {
-                Shell.Register(dir, result.Version, desktopShortcut);
+                Shell.Register(dir, version, desktopShortcut);
             }
             else
             {
-                Shell.UpdateRegistration(dir, result.Version);
+                Shell.UpdateRegistration(dir, version);
             }
-        }
 
-        return result with { RestartAi = restartAi };
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or ExternalException)
+        {
+            Log.Write(e.ToString());
+            return false;
+        }
     }
+
+    /// <summary>没做成时，安装文件夹是什么样子。装 .NET 之类还没动文件夹就失败的，也要看上次有没有留下没换完的</summary>
+    internal static FolderState StateAfter(string dir, Exception e) => (e as FolderException)?.State ?? new Transaction(dir).State;
 
     /// <summary>更新时换掉的可能就是正在运行的自己，删不掉。让新的那份等这个进程退出后来清</summary>
     internal static void CleanupLater(string dir)
@@ -161,7 +224,7 @@ internal static class Program
         }
 
         using var self = Process.GetCurrentProcess();
-        Process.Start(new ProcessStartInfo(updater, $"--cleanup {self.Id} --dir \"{dir}\"")
+        Process.Start(new ProcessStartInfo(updater, $"--cleanup {self.Id} --dir {Privilege.Quote(dir)}{(Privilege.IsAboveUser ? " --elevated" : "")}")
         {
             UseShellExecute = false, WorkingDirectory = Path.GetTempPath(),
         })?.Dispose();
@@ -169,31 +232,54 @@ internal static class Program
 
     private static int Cleanup(Options options)
     {
+        // 那个进程的权限可能比这个高，不能等它的句柄，只看它还在不在
+        for (var i = 0; i < 120 && Process.GetProcesses().Any(p => p.Id == options.CleanupFor); i++)
+        {
+            Thread.Sleep(500);
+        }
+
         try
         {
-            using var process = Process.GetProcessById(options.CleanupFor);
-            process.WaitForExit(60_000);
+            FolderGuard.Require(options.Dir);
+            return Engine.Exclusive(options.Dir, () =>
+            {
+                new Transaction(options.Dir).Clean();
+                return 0;
+            });
         }
-        catch (ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // 已经退出了
+            Log.Write(e.Message);
+            return 1;
         }
-
-        new Transaction(options.Dir).Clean();
-        return 0;
     }
 
-    /// <summary>卸载要删掉自己所在的文件夹，所以换到临时文件夹里运行</summary>
-    private static bool MoveToTemp(Options options)
+    private static int SetUpDotNet(string file)
+    {
+        try
+        {
+            return DotNetRuntime.RunSetup(file);
+        }
+        catch (Exception e)
+        {
+            Log.Write(e.ToString());
+            return 1;
+        }
+    }
+
+    /// <summary>卸载要删掉自己所在的文件夹，所以换到外面的新文件夹里运行</summary>
+    private static bool MoveAway(Options options)
     {
         if (!Self.StartsWith(options.Dir + "\\", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        var copy = Path.Combine(Path.GetTempPath(), "BetterGI-MCP-uninstall.exe");
-        File.Copy(Self, copy, true);
-        Process.Start(new ProcessStartInfo(copy, $"--uninstall --dir \"{options.Dir}\"")
+        var folder = new PrivateFolder();
+        var copy = folder.File("BetterGI-MCP-uninstall.exe");
+        File.Copy(Self, copy);
+        folder.DeleteOnReboot(copy);
+        Process.Start(new ProcessStartInfo(copy, $"--uninstall --dir {Privilege.Quote(options.Dir)}{(options.Elevated ? " --elevated" : "")}")
         {
             UseShellExecute = false, WorkingDirectory = Path.GetTempPath(),
         })?.Dispose();
@@ -206,7 +292,7 @@ internal static class Program
         var text = File.ReadAllText(options.TextFile!);
         try
         {
-            Log.Write($"反馈编号 {FeedbackClient.Send(report, text, options.TestSource)}");
+            Log.Write($"反馈编号 {FeedbackClient.Send(report, text, options.TestSources.FirstOrDefault())}");
             return 0;
         }
         catch (IOException e)
@@ -223,12 +309,18 @@ internal static class Program
         {
             if (options.Mode == Mode.Uninstall)
             {
-                if (!ui.WaitForExit())
+                if (!ui.WaitForExit() || Shell.IsAiConnected(options.Dir))
                 {
                     return 3;
                 }
 
-                Shell.Uninstall(options.Dir);
+                if (Uninstaller.Undo(options.Dir) is { Left: { Length: > 0 } left })
+                {
+                    Log.Write(Lang.T("undoFailed", left));
+                    return 1;
+                }
+
+                Uninstaller.Remove(options.Dir);
                 return 0;
             }
 
@@ -250,8 +342,9 @@ internal static class Program
         }
         catch (Exception e)
         {
-            Log.Write(e.ToString());
-            return 1;
+            var state = StateAfter(options.Dir, e);
+            Log.Write($"{state} {e}");
+            return state == FolderState.Mixed ? 4 : 1;
         }
     }
 

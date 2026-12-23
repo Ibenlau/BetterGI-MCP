@@ -23,6 +23,8 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
+    <!-- test 里是单元测试，不编进发布的程序 -->
+    <Compile Remove="test\**" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.IO.Compression" />
@@ -34,6 +36,8 @@
     <Reference Include="System.Xaml" />
     <Reference Include="WindowsBase" />
     <EmbeddedResource Include="$(HPatchz)" LogicalName="hpatchz.exe" />
+    <!-- 核对更新清单用的公钥 -->
+    <EmbeddedResource Include="$(UpdateKeys)" LogicalName="update-keys.json" />
     <!-- 窗口用的 XAML，运行时读。样式和深浅配色与设置窗口、切号窗口是同一份文件 -->
     <EmbeddedResource Include="src\*.xaml;..\BGI_MCP\accounts\panel-styles.xaml;..\BGI_MCP\accounts\panel-dark.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>

@@ -18,20 +18,42 @@ internal sealed class Redactor
     /// <summary>一段文件夹或文件名。里面可以有空格，但碰到下一个盘符就停</summary>
     private const string Segment = @"(?:(?![A-Za-z]:[\\/])[^\\/:*?""<>|\r\n])+";
 
-    private static readonly Regex AbsolutePath = new($@"(?<![A-Za-z])(?:[A-Za-z]:[\\/]+|(?<!\\)\\\\(?=[^\\\s]))(?:{Segment}[\\/]+)*(?<last>{Segment})?", Fast);
-    private static readonly Regex FileName = new(@"^.*?\.\w{1,10}(?![\w.])", Fast);
+    /// <summary>盘符、网络共享，还有 /c/Users/…（Git Bash）、/Users/…、没写盘符的 Users\… 开头的路径</summary>
+    private const string PathStart = @"(?:(?<![A-Za-z])[A-Za-z]:[\\/]+|(?<!\\)\\\\(?=[^\\\s])|(?i:(?:/mnt|/cygdrive)?/[a-z]/+(?=Users/))|/(?=Users/)|(?<![A-Za-z0-9])(?=(?i:Users)\\))";
+
+    private static readonly Regex AbsolutePath = new($@"{PathStart}(?:{Segment}[\\/]+)*(?<last>{Segment})?", Fast);
+    private static readonly Regex UsersFolder = new(@"(?<![A-Za-z0-9])(?:Users|Documents and Settings)[\\/]+\z", NoCase);
+
+    /// <summary>只有常见的扩展名才算文件名：wang.wu 这样的用户名里也有点</summary>
+    private static readonly Regex FileName = new(@"^[^\s，。；]*?\.(?:txt|log|json[cl]?|xml|ya?ml|toml|ini|cfg|conf|config|md|csv|[cm]?js|ts|cs|csproj|py|ps1|bat|cmd|vbs|reg"
+        + @"|exe|dll|msi|sys|pdb|dmp|lnk|url|zip|7z|rar|gz|tar|bak|tmp|part|db|sqlite|dat|bin|onnx|png|jpe?g|webp|bmp|gif|ico|svg|mp3|wav|ogg|mp4|mkv|avi|mov"
+        + @"|html?|css|xaml|resx|pdf|docx?|xlsx?|pptx?|ttf|otf|woff2?)(?![A-Za-z0-9_]|\.\w)", NoCase);
+
     private static readonly Regex FirstWord = new(@"^[^\s，。；）)」”\]]*", Fast);
+
+    /// <summary>用户名：第一个词，加上后面连着的首字母大写的词（Wang Wu）</summary>
+    private static readonly Regex Person = new(@"^[^\s，。；]*(?: +[A-Z][\w.-]*)*", Fast);
     private static readonly Regex Url = new(@"\b(?<scheme>https?|wss?)://(?:[^\s/""'<>@]*@)?(?<host>[^\s/""'<>?#:]+)(?<port>:\d+)?(?<path>[^\s""'<>?#]*)(?<rest>[^\s""'<>]*)", NoCase);
 
     /// <summary>公开的地址，路径对排查有用，留着</summary>
     private static readonly string[] OpenHosts = { "github.com", "githubusercontent.com", "cnb.cool", "gitee.com", "gitcode.com", "bettergi.com", "monodock.org", "microsoft.com", "127.0.0.1", "localhost" };
 
+    /// <summary>键名和值之间：可以隔着引号，JSON 套 JSON 时引号前还有反斜杠</summary>
+    private const string Is = @"((?:\\*[""'”])?\s*[=:：]>?\s*)";
+
+    /// <summary>值：有引号就到配对的引号，里面可以有空格；引号没配上（日志太长被截断）就到行尾；没有引号就到空格或标点</summary>
+    private const string Value = @"(?:(?<q>\\*[""'])(?:\\.|[^\\\r\n])+?(?:\k<q>|(?=[\r\n]|\z))|“[^”\r\n]+”?|[^\s""',;&，。；、）]{4,})";
+
+    /// <summary>键名和服务端的第二道（report-server/src/scrub.mjs）保持一样</summary>
     private static readonly (Regex Pattern, string Replacement)[] Secrets =
     {
         (new(@"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)", Fast), "<密钥>"),
-        (new(@"\b((?:set-)?cookie|authorization)([""']?\s*[=:]\s*).+", NoCase), "$1$2<密钥>"),
-        (new(@"\b(\w*(?:token|passwd|password|pwd|secret|api_?key|ltuid|session_?id)(?:_v2)?)([""']?\s*[=:]\s*)[""']?[^\s""',;&]{4,}", NoCase), "$1$2<密钥>"),
-        (new(@"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|eyJ[\w-]{10,}\.[\w-]{10,}(?:\.[\w-]*)?)", Fast), "<密钥>"),
+        (new(@"\b((?:set-)?cookie|authorization)([""']?\s*[=:：]\s*).+", NoCase), "$1$2<密钥>"),
+        (new(@"\b(Bearer[^\S\r\n]+)[^\s""',;，]+", NoCase), "$1<密钥>"),
+        (new($@"((?:token|passwd|password|pwd|secret(?:[_-]?key)?|(?:access|api|auth|private)[_-]?key(?:[_-]?id)?|ticket|(?:lt|st)uid|session[_-]?id)(?:_v2)?|密码|口令|令牌|授权码){Is}{Value}", NoCase), "$1$2<密钥>"),
+        // 太短，前面连着字母的是别的词（paid=、pyramid:）；ltmid、account_mid、x-rpc-device_fp 是
+        (new($@"(?<![A-Za-z0-9])((?:lt)?mid(?:_v2)?|(?:account[_-]?id|aid)(?:_v2)?|device[_-]?(?:id|fp)){Is}{Value}", NoCase), "$1$2<密钥>"),
+        (new(@"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|eyJ[\w-]{10,}(?:\.[\w-]+)*)", Fast), "<密钥>"),
         // 又长又有大小写和数字的一串，多半是令牌。带点的类型名会在点那里断开，到不了这个长度
         (new(@"(?<![\w/+])(?=[\w/+-]*\d)(?=[\w/+-]*[a-z])(?=[\w/+-]*[A-Z])[\w/+-]{40,}={0,2}", Fast), "<密钥>"),
     };
@@ -39,11 +61,12 @@ internal sealed class Redactor
     private static readonly (Regex Pattern, string Replacement)[] Personal =
     {
         (new(@"(兑换码\s*[:：]?\s*)[A-Za-z0-9]{6,20}", Fast), "$1<兑换码>"),
-        (new(@"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", Fast), "<邮箱>"),
-        (new(@"(?<![\d.])1[3-9]\d{9}(?!\d|\.\d)", Fast), "<手机号>"),
+        (new(@"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+", Fast), "<邮箱>"),
+        // 前面是“数字加点”的才是小数部分；“账号.100000001”“100000001.1”都是号码
+        (new(@"(?<!\d|\d\.)1[3-9]\d{9}(?!\d)", Fast), "<手机号>"),
         (new(@"(qq\D{0,3})\d{5,11}", NoCase), "$1<号码>"),
         (new(@"(uid\D{0,3})\d{6,}", NoCase), "$1<UID>"),
-        (new(@"(?<![\d.])\d{9,10}(?!\d|\.\d)", Fast), "<UID>"),
+        (new(@"(?<!\d|\d\.)\d{9,10}(?!\d)", Fast), "<UID>"),
         (new(@"\bS-1-5-21-[\d-]+", Fast), "<SID>"),
         (new(@"\b(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\b", NoCase), "<网卡地址>"),
         (new(@"(?<![:\w])(?:[0-9a-f]{1,4}:){4,7}:?[0-9a-f]{0,4}(?![:\w])", NoCase), "<IP>"),
@@ -126,6 +149,12 @@ internal sealed class Redactor
     private static string ReplacePath(Match m)
     {
         var last = m.Groups["last"].Value;
+        if (UsersFolder.IsMatch(m.Value.Substring(0, m.Length - last.Length)))
+        {
+            // Users 下面第一段就是人名，长得像文件名也不留
+            return "<路径>" + last.Substring(Person.Match(last).Length);
+        }
+
         return FileName.IsMatch(last) ? @"<路径>\" + last : "<路径>" + last.Substring(FirstWord.Match(last).Length);
     }
 }

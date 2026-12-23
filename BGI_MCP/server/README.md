@@ -1,8 +1,8 @@
-# BetterGI MCP 服务端 0.11.0（BetterGI 0.68.0）
+# BetterGI MCP 服务端 0.14.0（BetterGI 0.68.0）
 
 **简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
 
-> 能调用现成脚本采集材料、管理配置组、看游戏画面、操控角色，还能让 AI 把一串动作存成脚本再跑。操控角色、采集和脚本交接已在米哈游版实测；AI 脚本还没有实测。整体方案见 [需求与架构](../../docs/需求与架构.md)。
+> 能调用现成脚本采集材料、管理配置组、看游戏画面、操控角色，还能让 AI 把一串动作存成脚本再跑。操控角色、采集和脚本交接已在米哈游版实测；AI 脚本只在米哈游版试过存、跑、拦截和中途停下，还没有在限时挑战里试过。整体方案见 [需求与架构](../../docs/需求与架构.md)。
 
 stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`。
 
@@ -12,10 +12,12 @@ stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`�
 
 | 工具 | 作用 | 会改变什么 |
 |---|---|---|
+| `get_manual` | 按需读一份用法手册：`ai_script` AI 脚本步骤格式、`recording` 自动录制、`sequence` 连着做动作和各动作的细则 | 只读，不需要 BetterGI |
 | `find_scripts` | 查已安装的路线、JS 脚本和 AI 脚本，附需要的角色、脚本设置、多少条还没刷新；AI 脚本标明“由 AI 生成” | 只读 |
 | `gather` | 采指定数量的一种材料：数背包、挑已刷新的路线、跑完再数，够了就停。缺得多时一次连跑最多 5 条再数 | **操控角色**几分钟到几十分钟 |
 | `run_script` | 运行一条路线、带参数运行一个 JS 脚本，或运行一个 AI 脚本（`ai:名称`） | **操控角色** |
-| `save_script` | 把一串动作存成 AI 脚本，由 BetterGI 检查后存进 `User/McpScripts/`，同名覆盖 | 写一个文件，不操控角色 |
+| `save_script` | 把一串动作存成 AI 脚本，由 BetterGI 检查后存进 `User/McpScripts/`，同名覆盖，旧的先备份到 `User/McpScriptsBackups/` | 写一个文件，不操控角色 |
+| `record_script` | 自动录制：你玩一遍，看着画面记下路线、对话和战斗，整理成脚本包。停止后马上答复，在后台整理。默认关闭，在 BetterGI 的“MCP”页打开 | 只看画面，写文件，不操控角色 |
 | `subscribe_routes` | 用户同意后，替他订阅地方特产、矿物、食材与炼金三类采集路线；已经有路线的分类不动 | 下载约 70 MB，写进 BetterGI 的 `User` |
 | `script_status` | 上面几项和数背包的进度、结果；AI 脚本给出每一步的结果，可附上运行时拍的某一张截图 | 只读 |
 | `pause_script`、`resume_script` | 脚本停在解谜、剧情处或卡住时，让它停在原地由模型接手 / 做完交回，可代按脚本等的那个键 | **操控角色** |
@@ -35,15 +37,19 @@ stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`�
 | `set_time` | 把游戏时间往后调到指定时刻，人物留在原地 | 改变游戏内时间 |
 | `act_sequence` | 一次连着做 1–12 个动作，中间不看画面，有一步没做成就停 | 操控角色 |
 | `release_all` | 中止动作，抬起所有按键；正在跑的 AI 脚本也会停下 | 停止动作 |
-| `bgi_status` | BetterGI / 原神是否运行，当前任务 | 只读 |
-| `bgi_list_groups`、`bgi_get_group` | 调度组列表与内容（不返回脚本设置，里面可能有密钥） | 只读 |
+| `bgi_status` | BetterGI / 原神是否运行，当前任务，用户给 AI 选的权限档位和有没有人值守 | 只读 |
+| `bgi_list_groups`、`bgi_get_group` | 配置组列表与内容（不返回脚本设置，里面可能有密钥） | 只读 |
 | `bgi_log` | 日志，可按日期、级别、关键字筛选 | 只读 |
 | `bgi_screenshot` | 只截 BetterGI 或原神窗口。看游戏优先用 `observe` | 只读 |
-| `bgi_start_group` | 启动调度组，并等控制口状态或日志证实 | **操控游戏角色**；BetterGI 没运行时先启动它，弹一次 UAC |
+| `bgi_start_group` | 启动配置组，并等控制口状态或日志证实 | **操控游戏角色**；BetterGI 没运行时先打开它，弹一次 UAC，等控制口能用再启动 |
 | `bgi_cancel_task` | 取消当前任务，BetterGI 继续运行 | 停止任务 |
 | `bgi_stop` | 停止任务并关闭 BetterGI，不关游戏 | 关闭 BetterGI |
 
-取消、停止和运行中启动都走本版 BetterGI 的控制口，不弹 UAC。连的是官方版时没有控制口：不能用 `observe`，不能取消任务，不能在运行中启动调度组，停止要弹一次 UAC。
+共 43 个；用户允许 AI 切换账号后，另加 `account_status`、`account_switch`、`account_add`。
+
+工具说明每次开会话都要全部发给模型，所以只写什么时候用和红线，长篇格式和细则放在 `manuals.mjs`，用到时才读。读法有两种，内容相同：调 `get_manual`，或用 MCP 的 `resources/read` 读 `bettergi://manual/ai_script`、`bettergi://manual/recording`、`bettergi://manual/sequence`。不开切号时 `tools/list` 不超过 14,000 字符，总说明不超过 950 字符，由 `test-logic.mjs` 把关。
+
+取消、停止和启动配置组都走本版 BetterGI 的控制口，不弹 UAC；只有打开 BetterGI 要弹一次。连的是官方版时没有控制口：不能用 `observe`，不能取消任务，不能在运行中启动配置组，停止要弹一次 UAC。
 
 ## 接入
 
@@ -75,24 +81,25 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 ## 控制口
 
 - 命名管道 `BetterGI.v2.user-<SID>.control`，只允许当前 Windows 用户，拒绝网络访问。每次使用前核对进程，确认连的是 `--bgi-root` 这一份。
-- 只有这些操作：`status`、`frame`、`act`、`release`、`task.pause`、`task.resume`、`task.cancel`、`group.run`、`project.run`、`inventory.count`、`routes.subscribe`、`aiscript.save`、`aiscript.snap`、`shutdown`。`project.run` 只运行 `User` 目录里已安装的路线、脚本和 AI 脚本；`aiscript.save` 只写 `User/McpScripts/`，存之前逐步检查。不能执行命令、读写别的文件或按任意键。
+- 只有这些操作：`status`、`frame`、`act`、`release`、`task.pause`、`task.resume`、`task.cancel`、`group.run`、`project.run`、`inventory.count`、`routes.subscribe`、`game.attach`、`aiscript.save`、`aiscript.snap`、`record.start`、`record.mark`、`record.stop`、`record.rebuild`、`shutdown`。`project.run` 只运行 `User` 目录里已安装的路线、脚本和 AI 脚本；`aiscript.save` 只写 `User/McpScripts/`，存之前逐步检查。不能执行命令、读写别的文件或按任意键。
 - 帧格式：4 字节小端长度 + 1 字节类型（1 为 JSON）+ 内容。
 
 ## 官方 0.68.0 的实际情况
 
 - 没有旧版的 HTTP 控制口（`control_endpoint.json`、`X-Bgi-Token` 都不存在）。
-- 已在运行时再执行 `BetterGI.exe --startGroups <组>`，请求会转发给现有实例，但它**只弹出窗口，不会执行调度组**，还会弹一次 UAC。
+- 已在运行时再执行 `BetterGI.exe --startGroups <组>`，请求会转发给现有实例，但它**只弹出窗口，不会执行配置组**，还会弹一次 UAC。
 - 没有控制口时，任务状态由日志推断：只认 `任务启动！` / `任务结束`。被取消的配置组不会写“执行结束”。
 - BetterGI 的日志不随界面语言翻译，切到任何界面语言都是中文，所以日志解析不受影响。
 
 ## 启动确认
 
-`bgi_start_group` 发出启动后，每半秒看一次：
+`bgi_start_group` 经控制口启动。BetterGI 没开时先打开它，每半秒看一次控制口能不能用；等到 `waitSeconds` 还不能用，就说明配置组没有启动，要再调用一次。不用 `--startGroups` 带着配置组打开，那样 BetterGI 会当成用户自己启动的，F12 急停停不下它。等待期间调用 `bgi_cancel_task`，之后就不再启动。官方版没有控制口，没开时仍用 `--startGroups` 打开。
+
+发出启动后，每半秒看一次：
 
 - 控制口报告这个组正在跑某个脚本，就算启动成功（`evidence` 为 `控制口状态`）。只报告组名、没有当前脚本时不算：BetterGI 一接受请求就会这样报告，那时可能还在启动游戏、等进入主界面。
 - 日志里出现该组的“加载完成”也算（`evidence` 为 `日志`）。很短的组可能在两次查询之间就跑完了，控制口已看不到；官方版没有控制口，只能靠这一条。
 - “任务启动失败”只写在日志里，看到就报错。
-- 冷启动增强版时，控制口要过一会儿才连得上，这期间连不上不算失败。
 
 ## 用户说其他语言时
 
@@ -102,7 +109,7 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 
 - 路线和脚本要先订阅才有。采材料需要“地图追踪”里的“地方特产”“矿物”“食材与炼金”，没有时模型会先问用户，同意后用 `subscribe_routes` 下载；其他路线和 JS 脚本要用户自己在 BetterGI 的脚本仓库里订阅。
 - 采到多少以背包实数为准，文件名里的数量只用来挑路线。
-- 跑完的路线记在 `User/McpRoutes.json`，没刷新的不重复跑。记录按账号分开，只存账号代号，不存 UID。自己手动跑过的不在记录里。
+- 跑完的路线记在 `User/McpRoutes.json`，没刷新的不重复跑。由 BetterGI 来记，几个 AI 客户端同时用也不会互相抹掉。记录按账号分开，只存账号代号，不存 UID。自己手动跑过的不在记录里。
 - 同一时间只有一个任务。客户端退出后，正在跑的这一批会跑完，不再跑下一批。
 - 脚本停下来等人时，模型可以接手。接手后脚本会一直停着；想自己收回，按 BetterGI 设置的“暂停当前脚本/独立任务”快捷键，或在 BetterGI 里停止任务。
 - 刷新时间表和角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
@@ -112,7 +119,7 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 起因：限时竞速、驾驶这类要边走边转向的段落，模型一步一看跟不上。设计见 [需求与架构](../../docs/需求与架构.md) 4.7 节。
 
 - 是 JSON，不是代码。每一步是已有的动作，另有后台按住（`hold`）、按时刻执行（`at`）、等画面（`wait_for`）、重复（`repeat`）、截图（`snap`），由 BetterGI 执行，红线和直接调动作时一样。另有点按字母数字键（`press`）、停下来交接（`handoff`）。不能用 `set_time`、`look_around`。
-- 模型的流程：`find_scripts` 查有没有现成的 → `save_script` 存 → `run_script` 跑（`ai:名称`）→ `script_status` 看每步结果和截图 → 改好同名再存。同一个脚本改了 3 次还跑不通就停手，请用户接管。
+- 模型的流程：`find_scripts` 查有没有现成的 → `save_script` 存 → `run_script` 跑（`ai:名称`）→ `script_status` 看每步结果和截图 → 改好同名再存。同一个脚本改了 3 次还跑不通就停手：有人值守时请用户接管，无人值守时查资料换个办法。
 - 存在 BetterGI 的 `User/McpScripts/名称.json`。服务端只读这个目录，保存一律交给 BetterGI 检查后写入。
 - 要连着走路线、对话、点图标时，存成**脚本包**：`User/McpScripts/名称/` 文件夹，`process.json` 是步骤，`commands/` 是带参数的自定义指令，`paths/` 是路线，`templates/` 是识别图。拷走整个文件夹就能给别人用；别人给的放进 `User/McpScripts/` 就能查到。文件夹里只能有 JSON、PNG 和 txt、md 说明，有别的文件就不运行。
 - 停在 `handoff` 或中途失败后，`run_script` 的 `fromStep` 可以从那一步接着跑。
@@ -133,7 +140,15 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 - **急停按 F12**，或 BetterGI 里设置的取消热键。急停后 MCP 不能再操控，要在 BetterGI 首页打开“允许 MCP 操控角色”才恢复。
 - 客户端退出、取消请求、切走游戏窗口时，动作立即停止，按键抬起。
 - 场景、交互提示等自动识别可能出错，所以只在结果的 `warnings` 里提醒，不阻拦。
-- 涉及抽卡、充值、消耗材料、删除的点击会被拒绝，要用户自己点。这靠文字识别，不保证全部拦住。用户可以在设置窗口打开“完全访问模式”，打开后不再拦，其余保护照旧；MCP 没有打开它的工具，`bgi_status` 的 `fullAccess` 只能看。
+- 涉及抽卡、充值、消耗材料、删除的点击会被拒绝，要用户自己点。这靠文字识别，不保证全部拦住。
+- **权限分三档**，由用户在 BetterGI 左侧的“MCP”页选，其余保护三档都一样。MCP 没有换档的工具，`bgi_status` 的 `accessLevel` 只能看：
+  - `restricted` 限制（默认）：上面这些点击都拒绝。
+  - `partial` 部分访问：另外放开原粹树脂、浓缩树脂、合成、锻造、升天赋、突破，以及要花的摩拉；稀缺材料和一次超过 10 万摩拉的仍然拒绝。
+  - `full` 完全访问：再放开强化、精炼、购买等；充值、抽卡、销毁和账号操作仍然拒绝。只在这次运行有效，BetterGI 重启后回到之前那一档。
+- 档位只管 AI 自己的点击和菜单按键。JS 脚本、键鼠脚本、路线和配置组在哪一档都直接运行，里面的点击不检查，所以在“限制”和“部分访问”里，它们仍可能花掉资源。`save_script` 存的 AI 脚本例外，里面的点击照样按档位拦。
+- 带命令的配置组，AI 默认启动不了，要用户先在“MCP”页打开“允许 AI 启动带命令的配置组”，`bgi_status` 的 `commandGroupsAllowed` 只能看。
+- **AI 拿不准时能不能来问你**，由“MCP”页的“有人值守”开关定，`bgi_status` 的 `attended` 只能看。无人值守（默认）时它自己查，不来问；要你本人做或同意的事，它跳过、最后告诉你。旧版没有这个开关，按有人值守办。
+- 旧版 BetterGI 没有三档，`bgi_status` 里没有 `accessLevel`，只有 `fullAccess`（完全访问模式开没开）。其他功能照常能用。
 - 每个动作都附新画面。`completed` 只表示按键已发出，有没有生效要看画面。
 
 ## 安全
@@ -150,11 +165,11 @@ node BGI_MCP/server/test-logic.mjs   # 不依赖系统，Linux、Windows 都能�
 node BGI_MCP/server/test.mjs         # 只能在 Windows 上跑，开头会先跑 test-logic.mjs；要先退出 BetterGI
 ```
 
-- `test-logic.mjs`：日志解析、启动确认、挑路线、刷新时间，采集调度（用临时目录和假的 `ask` 跑完整的 `gather` 流程，不走管道），以及 AI 脚本的保存、查找、重名、运行结果、取消和取截图。只用 Node 自带模块，跑十秒左右，失败时退出码不为 0。
+- `test-logic.mjs`：工具列表和总说明的字数上限、手册的两种读法，日志解析、启动确认、挑路线、刷新时间，采集调度（用临时目录和假的 `ask` 跑完整的 `gather` 流程，不走管道），以及 AI 脚本的保存、查找、重名、运行结果、取消和取截图。只用 Node 自带模块，跑十秒左右，失败时退出码不为 0。
 - `test.mjs`：用临时编译的假 BetterGI 走完整协议，不碰真程序和游戏。要 PowerShell 和命名管道，所以只能在 Windows 上跑。
 
 BetterGI 侧由分支里 `ServiceTests/Control/` 和 `GameTaskTests/ActionTests/` 的测试覆盖。
 
-已实机验证：普通权限连接真 BetterGI 的控制口，查状态、空闲时取消、退出、启动调度组；米哈游版 `observe`、`observe_sequence` 和全部操控角色的工具。
+已实机验证：普通权限连接真 BetterGI 的控制口，查状态、空闲时取消、退出、启动配置组；米哈游版 `observe`、`observe_sequence`、操控角色的工具，以及 AI 脚本的存、跑、拦截和中途停下。
 
-未经实机验证：0.8.1、0.9.0、0.10.0、0.11.0 的改动（AI 脚本整套）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，传送只试过日语界面，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。
+未经实机验证：限时挑战里的 AI 脚本、0.13.0 的改动（权限档位、冷启动先打开 BetterGI）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，传送只试过日语界面，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。

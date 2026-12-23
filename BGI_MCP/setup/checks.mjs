@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { BAD, KEY, MIN_NODE, OK, SERVER, UNKNOWN, context, isObj, samePath } from "./common.mjs";
 import { CLIENTS, pickTargets, targetName } from "./clients.mjs";
 import { readConfig } from "./config.mjs";
+import { checkCherry } from "./cherry.mjs";
 import { t } from "./i18n.mjs";
 import { createBgi } from "../server/bgi.mjs";
 
@@ -128,7 +129,8 @@ export function checkRoutes(root) {
     : { item, status: BAD, code: "E12", detail: t("routes.none"), next: t("routes.noneNext") };
 }
 
-export async function runChecks({ root, found, clients, configPath, ctx = context(), serverOptions }) {
+/** cherry 为真时多一行 Cherry Studio。它不在 clients 里：读不到配置，只能说明去哪看。 */
+export async function runChecks({ root, found, clients, configPath, ctx = context(), serverOptions, cherry }) {
   // 顺序就是用户排查的顺序：先有 Node 和 BetterGI，服务端才起得来，再看客户端和路线
   return [
     checkNode(),
@@ -136,6 +138,7 @@ export async function runChecks({ root, found, clients, configPath, ctx = contex
     ...await checkOthers(root, ctx.platform),
     await checkServer(root, serverOptions),
     ...clients.flatMap((id) => checkClient(id, { root, configPath, ctx })),
+    ...(cherry ? [checkCherry()] : []),
     checkRoutes(root),
   ];
 }

@@ -34,7 +34,7 @@ const USAGE = `用法：node accounts.mjs <命令> [参数]
 <账号> 可以写 id 或备注名`;
 
 const VALUE_FLAGS = ["game", "alias", "uid", "update", "status", "sort", "store", "exe", "args"];
-const BOOL_FLAGS = ["launch", "force-close", "discard-unsaved"];
+const BOOL_FLAGS = ["launch", "force-close", "discard-unsaved", "lab"];
 
 export function parseArgs(argv) {
   const opts = { _: [] };
@@ -76,10 +76,10 @@ export async function run(argv, deps, { onProgress } = {}) {
   }
 }
 
-// BetterGI 隔离模式的管道名不同，和它用同一个环境变量切换（只供开发）
-async function attachBetterGi() {
+// BetterGI 隔离模式的管道名不同，和它一样用 --lab 指明（只供开发）
+async function attachBetterGi(lab) {
   const [{ attachGame }, { controlPipe, controlRequest }, { userSid }] = await Promise.all([import("../server/attach.mjs"), import("../server/control.mjs"), import("./win.mjs")]);
-  const pipe = controlPipe(await userSid(), process.env.BGI_LAB_MODE === "1");
+  const pipe = controlPipe(await userSid(), lab);
   return attachGame((operation, data, timeout) => controlRequest(pipe, operation, data, timeout));
 }
 
@@ -92,12 +92,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const storeArg = argv.indexOf("--store");
     const dir = storeArg >= 0 && argv[storeArg + 1] ? resolve(argv[storeArg + 1]) : DATA_DIR;
     const svc = createService({ win: await import("./win.mjs"), dir });
-    const [cmd, sub] = parseArgs(argv)._;
+    const { _: [cmd, sub], lab = false } = parseArgs(argv);
     let result;
     if (cmd === "serve-queue") result = { handled: await svc.serveQueue(run) }; // 执行器任务自己用
     else if (cmd === "runner") result = await svc.runner(sub);
     else if (cmd === "uac-free") result = sub === "plan" ? await svc.uacFreePlan() : await svc.uacFree(sub);
-    else if (cmd === "attach") result = { bettergi: await attachBetterGi() };
+    else if (cmd === "attach") result = { bettergi: await attachBetterGi(lab) };
     // Claude 桌面版这类应用商店版客户端里，注册表是私有副本（2026-12-17 实测），自动交给执行器
     // 加号要等几分钟，进度写到标准错误，给切号窗口（panel.ps1）显示
     else result = await svc.exec((args, deps) => run(args, deps, { onProgress: (stage) => process.stderr.write(`progress:${stage}\n`) }), argv);

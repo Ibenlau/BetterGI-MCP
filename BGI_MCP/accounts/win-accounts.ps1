@@ -1,12 +1,10 @@
 # Windows helper for the account switcher. Reads one JSON object from stdin, prints exactly one JSON line.
 # Secrets travel only through stdin/stdout as Base64, never on the command line.
 # ASCII only: Windows PowerShell 5.1 misreads UTF-8 scripts without a BOM. Node escapes non-ASCII in stdin as \uXXXX.
-# 'close-elevated' is this same script re-run with admin rights by 'close'. It reads no stdin and answers by exit code.
+# Steps that need admin rights go through Invoke-Elevated and answer by exit code.
 param(
-    [Parameter(Mandatory)][ValidateSet('read', 'write', 'procs', 'protect', 'unprotect', 'hyp', 'start', 'front', 'close', 'close-elevated',
-        'isolation', 'task-query', 'task-run', 'runner-install', 'runner-uninstall', 'uacfree')][string] $Action,
-    [ValidatePattern('^[A-Za-z0-9_]+$')][string] $Name,
-    [ValidateRange(1, 120)][int] $GraceSec = 15
+    [Parameter(Mandatory)][ValidateSet('read', 'write', 'procs', 'protect', 'unprotect', 'hyp', 'start', 'front', 'close',
+        'isolation', 'task-query', 'task-run', 'runner-install', 'runner-uninstall', 'uacfree')][string] $Action
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -36,11 +34,13 @@ function Close-Game([string] $ProcessName, [int] $Grace) {
 $CloseCodes = @{ none = 10; graceful = 11; forced = 12 }
 $TaskFolder = '\BetterGI-MCP\'
 
-# Run a program elevated via the UAC prompt and wait. Returns the exit code, or $null when the user cancels (Win32 1223).
-function Invoke-Elevated([string] $File, [string] $Arguments) {
+# Run a piece of script elevated via the UAC prompt and wait. Returns the exit code, or $null when the user cancels (Win32 1223).
+# The whole script travels in the command itself, no file is run. PowerShell and its modules come from Windows only.
+function Invoke-Elevated([string] $Script, [string] $Arguments = '') {
+    $command = '$env:PSModulePath = $PSHOME + ''\Modules''; $ErrorActionPreference = ''Stop''; & {' + "`n" + $Script + "`n} " + $Arguments
     $si = New-Object System.Diagnostics.ProcessStartInfo
-    $si.FileName = $File
-    $si.Arguments = $Arguments
+    $si.FileName = [Environment]::SystemDirectory + '\WindowsPowerShell\v1.0\powershell.exe'
+    $si.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $si.Verb = 'runas'
     $si.UseShellExecute = $true
     $si.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
@@ -52,10 +52,6 @@ function Invoke-Elevated([string] $File, [string] $Arguments) {
     }
     $p.WaitForExit()
     return $p.ExitCode
-}
-
-if ($Action -eq 'close-elevated') {
-    try { exit $CloseCodes[(Close-Game $Name $GraceSec)] } catch { exit 20 }
 }
 
 try {
@@ -166,7 +162,7 @@ try {
         }
         'close' {
             # The game runs elevated: from normal rights its close message is dropped and Kill is denied.
-            # So unless we are already admin, re-run this script elevated for just this step (one UAC prompt).
+            # So unless we are already admin, do just this step elevated (one UAC prompt).
             if ($in.name -notmatch '^[A-Za-z0-9_]+$') { throw 'bad process name' }
             $grace = [int]$in.graceSec
             if ((Get-Game $in.name).Count -eq 0) { Write-Result @{ cancelled = $false; method = 'none'; elevated = $false }; break }
@@ -175,7 +171,12 @@ try {
                 Write-Result @{ cancelled = $false; method = (Close-Game $in.name $grace); elevated = $false }
                 break
             }
-            $code = Invoke-Elevated (Get-Process -Id $PID).Path ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" close-elevated -Name ' + $in.name + ' -GraceSec ' + $grace)
+            $codes = ($CloseCodes.Keys | ForEach-Object { $_ + ' = ' + $CloseCodes[$_] }) -join '; '
+            $code = Invoke-Elevated @"
+function Get-Game { ${function:Get-Game} }
+function Close-Game { ${function:Close-Game} }
+try { exit @{ $codes }[(Close-Game '$($in.name)' $grace)] } catch { exit 20 }
+"@
             if ($null -eq $code) { Write-Result @{ cancelled = $true }; break }
             $method = $null
             foreach ($k in $CloseCodes.Keys) { if ($CloseCodes[$k] -eq $code) { $method = $k } }
@@ -247,14 +248,13 @@ public static class BgiPkg {
             Write-Result @{ removed = ($null -ne $t) }
         }
         'uacfree' {
-            # Install or remove the optional no-UAC tasks: run uac-free.ps1 elevated (one UAC prompt). Inputs are re-validated there.
+            # Install or remove the optional no-UAC tasks: run the content of uac-free.ps1 elevated (one UAC prompt). Inputs are re-validated there.
             if ($in.mode -notin 'Install', 'Uninstall') { throw 'bad mode' }
             if ($in.games -notmatch '^[A-Za-z0-9+/=]*$') { throw 'bad games' }
             $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $script = Join-Path $PSScriptRoot 'uac-free.ps1'
-            $argsLine = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script + '" -Mode ' + $in.mode + ' -UserSid ' + $sid
-            if ($in.games) { $argsLine += ' -Games ' + $in.games }
-            $code = Invoke-Elevated (Get-Process -Id $PID).Path $argsLine
+            $arguments = "-Mode $($in.mode) -UserSid '$sid'"
+            if ($in.games) { $arguments += " -Games '$($in.games)'" }
+            $code = Invoke-Elevated ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'uac-free.ps1'))) $arguments
             if ($null -eq $code) { Write-Result @{ cancelled = $true }; break }
             Write-Result @{ cancelled = $false; code = $code }
         }

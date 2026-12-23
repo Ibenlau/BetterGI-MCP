@@ -29,12 +29,11 @@ internal static class Ui
         window.Icon = AppIcon(32);
         window.SourceInitialized += (_, _) =>
         {
-            var on = 1;
-            if (Dark is not null)
-            {
-                // 标题栏也变深。Windows 10 2004 之前没有这个设置，失败就还是浅色
-                DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref on, sizeof(int));
-            }
+            var handle = new WindowInteropHelper(window).Handle;
+            // 标题栏跟着变深变浅，再和窗口同色。第一项 Windows 10 2004 起才有，第二项要 Windows 11，没有就还是系统的样子
+            int dark = Dark is null ? 0 : 1, back = Dark is null ? 0xF3F3F3 : 0x202020;
+            DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
+            DwmSetWindowAttribute(handle, 35, ref back, sizeof(int));
         };
         return window;
     }

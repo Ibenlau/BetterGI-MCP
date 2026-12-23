@@ -71,10 +71,23 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
   const login = createLogin({ reg, files, exeOf: async (biz, data) => data.profiles?.[biz]?.exe_path ?? (await (detected[biz] ??= detectExe(GAMES[biz])))[0] });
   // 2026-12-17、12-19 两次发现：认错号的话，旧号的凭证会被新号覆盖。所以认不准时宁可给 null
   const uidOf = async (g, biz, data) => readUid(g, await uidHint.lastLogin(g), data.marks?.[biz], reg);
-  // switchedTo：这次改动是切到了哪个号；清掉登录态时是 null
-  const markRegistryChanged = (data, biz, switchedTo = null) => {
-    data.marks = { ...(data.marks ?? {}), [biz]: now() };
-    data.last_switch = { ...(data.last_switch ?? {}), [biz]: switchedTo };
+  // 改登录态之前先把“改过了”记进账号库，再执行 change；改失败就用 undo 恢复登录态，恢复成了再撤掉记号。
+  // 顺序不能反：登录态已经换了、记号却没存上（磁盘满、中途被结束），旧的 UidInfo 会把新号认成旧号，旧号的存档就被覆盖了。
+  // 反过来只留下记号最多是认不出号。to：切到哪个号；清掉登录态时没有
+  const changeLogin = async (data, biz, { to, change, undo }) => {
+    const { marks, last_switch } = data, usedAt = to?.last_switched_at;
+    data.marks = { ...marks, [biz]: now() };
+    data.last_switch = { ...last_switch, [biz]: to?.id ?? null };
+    if (to) to.last_switched_at = now();
+    await store.save(data);
+    try { await change(); } catch (error) {
+      try { await undo(); } catch { return { error, rolledBack: false }; }
+      Object.assign(data, { marks, last_switch });
+      if (to) to.last_switched_at = usedAt;
+      await store.save(data).catch(() => {});
+      return { error, rolledBack: true };
+    }
+    return {};
   };
   const find = (data, ref, biz) => {
     const hits = data.accounts.filter((a) => a.id === ref || ((!biz || a.game_biz === biz) && a.alias === ref));
@@ -161,13 +174,14 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     const gameBiz = biz ?? DEFAULT_GAME;
     const warnings = [];
     if (!inWorld && (await runningPids(g)).length) warnings.push("游戏还开着，注册表里可能还不是最新的登录态；建议退出游戏后再保存一次");
-    const adl = await login.read(g, gameBiz, await store.load());
-    if (!adl) throw new AccountError("REGISTRY_EMPTY", `没有找到${g.name}的登录态：先在游戏里登录一次，再退出游戏`);
-    const fp = sha256(adl);
     const explicitUid = checkUid(uid);
-    const payload = (await cipher.protect(adl)).toString("base64");
     return locked(async () => {
       const data = await store.load();
+      // 读登录态也要在锁里：HoYoverse 版是好几个文件，别的命令正在写时会读到一半新一半旧
+      const adl = await login.read(g, gameBiz, data);
+      if (!adl) throw new AccountError("REGISTRY_EMPTY", `没有找到${g.name}的登录态：先在游戏里登录一次，再退出游戏`);
+      const fp = sha256(adl);
+      const payload = (await cipher.protect(adl)).toString("base64");
       // 工具改过注册表之后游戏还没重写过 UidInfo 时，uidOf 给 null；已有记录的 UID 也不拿它覆盖
       const { uid: detected, unsure } = await uidOf(g, gameBiz, data);
       if (unsure && !explicitUid && !data.accounts.some((x) => x.game_biz === gameBiz && x.fingerprint === fp)) {
@@ -288,7 +302,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       }
       await sleep(1000);
     }
-    throw new AccountError("LAUNCH_UNCONFIRMED", "已经发出启动，但 20 秒内没看到游戏进程，请看一眼屏幕", { exe_path: exe });
+    throw new AccountError("LAUNCH_UNCONFIRMED", "已经发出启动，但 20 秒内没看到游戏进程，请看一眼屏幕", { exe_path: exe, ...how });
   }
   // 启动失败不影响已经切好的号：结果里照实写 launched:false 和原因
   const tryStart = async (g, gameBiz) => {
@@ -372,23 +386,23 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       const discarded = discardedOf(cur);
       const uidEntry = a.uid && g.uidType !== "none" ? encodeUid(g.uidType, a.uid) : null;
       const uidBefore = uidEntry ? await reg.read(g.key, g.uid) : undefined;
-      try {
-        await login.write(g, a.game_biz, data, adl);
-        if (uidEntry) await reg.write(g.key, g.uid, uidEntry);
-        const back = await login.read(g, a.game_biz, data);
-        if (!back || sha256(back) !== a.fingerprint) throw new Error("写入后读回的登录态对不上");
-      } catch (e) {
-        let rolledBack = true;
-        try {
+      const { error, rolledBack } = await changeLogin(data, a.game_biz, {
+        to: a,
+        change: async () => {
+          await login.write(g, a.game_biz, data, adl);
+          if (uidEntry) await reg.write(g.key, g.uid, uidEntry);
+          const back = await login.read(g, a.game_biz, data);
+          if (!back || sha256(back) !== a.fingerprint) throw new Error("写入后读回的登录态对不上");
+        },
+        undo: async () => {
           await login.restore(g, a.game_biz, data, before);
           if (uidEntry) await reg.write(g.key, g.uid, uidBefore ?? null);
-        } catch { rolledBack = false; }
+        },
+      });
+      if (error) {
         audit({ event: "switch_failed", id: a.id, alias: a.alias, game_biz: a.game_biz, rolled_back: rolledBack });
-        throw new AccountError("REGISTRY_WRITE_FAILED", `写登录记录失败：${e.message}`, { rolled_back: rolledBack });
+        throw new AccountError("REGISTRY_WRITE_FAILED", `写登录记录失败：${error.message}`, { rolled_back: rolledBack });
       }
-      a.last_switched_at = now();
-      markRegistryChanged(data, a.game_biz, a.id);
-      await store.save(data);
       audit({ event: "switch", id: a.id, alias: a.alias, game_biz: a.game_biz, uid: a.uid ?? null, fp: a.fingerprint.slice(0, 8), ...(discarded && { discarded_unsaved: discarded.fingerprint }) });
       return { switched: summary(a, a.id), already_current: false, refreshed, ...(discarded && { discarded_unsaved: discarded }) };
     });
@@ -439,16 +453,14 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       const refreshed = await refreshIfNewer(cur, data, gameBiz);
       if (keep) return { cleared: false, saved_as: cur.account ? summary(cur.account) : null, refreshed };
       const before = await login.raw(g, gameBiz, data);
-      try {
-        await login.write(g, gameBiz, data, null);
-        if (await login.read(g, gameBiz, data)) throw new Error("清完读回仍有登录态");
-      } catch (e) {
-        let rolledBack = true;
-        try { await login.restore(g, gameBiz, data, before); } catch { rolledBack = false; }
-        throw new AccountError("REGISTRY_WRITE_FAILED", `清除失败：${e.message}`, { rolled_back: rolledBack });
-      }
-      markRegistryChanged(data, gameBiz);
-      await store.save(data);
+      const { error, rolledBack } = await changeLogin(data, gameBiz, {
+        change: async () => {
+          await login.write(g, gameBiz, data, null);
+          if (await login.read(g, gameBiz, data)) throw new Error("清完读回仍有登录态");
+        },
+        undo: () => login.restore(g, gameBiz, data, before),
+      });
+      if (error) throw new AccountError("REGISTRY_WRITE_FAILED", `清除失败：${error.message}`, { rolled_back: rolledBack });
       const discarded = discardedOf(cur);
       audit({ event: "clear", id: cur.account?.id ?? null, alias: cur.account?.alias ?? null, game_biz: gameBiz, ...(discarded && { discarded: discarded.fingerprint }) });
       return { cleared: true, saved_as: cur.account ? summary(cur.account) : null, refreshed, ...(discarded && { discarded_unsaved: discarded }) };

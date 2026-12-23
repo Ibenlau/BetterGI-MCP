@@ -45,7 +45,7 @@ internal static class Shell
 
     private static bool HasStage(string dir) => Directory.Exists(Path.Combine(dir, Paths.Stage));
 
-    private static bool HasFiles(string dir) => Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any();
+    internal static bool HasFiles(string dir) => Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any();
 
     /// <summary>
     /// 默认装到哪：装过就用原来的位置，没有就用系统盘根目录下的 BetterGI-MCP。
@@ -61,17 +61,16 @@ internal static class Shell
             }
         }
 
-        // 压缩包版没有登记，但 BetterGI 打开过就会注册 bettergi:// 协议
-        using (var key = Registry.ClassesRoot.OpenSubKey(@"bettergi\shell\open\command"))
-        {
-            var exe = (key?.GetValue("") as string)?.TrimStart('"').Split('"')[0];
-            if (!string.IsNullOrEmpty(exe) && exe!.IndexOfAny(Path.GetInvalidPathChars()) < 0 && Path.GetDirectoryName(exe) is { } dir && IsOurs(dir))
-            {
-                return dir;
-            }
-        }
+        // 压缩包版没有登记，看协议
+        return ProtocolDir() is { } opened && IsOurs(opened) ? opened : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, AppName);
+    }
 
-        return Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, AppName);
+    /// <summary>BetterGI 打开过就会注册 bettergi:// 协议，从里面看它在哪个文件夹。可能是官方版，也可能是增强版</summary>
+    internal static string? ProtocolDir()
+    {
+        using var key = Registry.ClassesRoot.OpenSubKey(@"bettergi\shell\open\command");
+        var exe = (key?.GetValue("") as string)?.TrimStart('"').Split('"')[0];
+        return !string.IsNullOrEmpty(exe) && exe!.IndexOfAny(Path.GetInvalidPathChars()) < 0 ? Path.GetDirectoryName(exe) : null;
     }
 
     /// <summary>检查安装位置。有 Error 不能装；有 Warning 能装，但最好换</summary>
@@ -220,7 +219,7 @@ internal static class Shell
         }
     }
 
-    private static void Unregister(string root)
+    internal static void Unregister(string root)
     {
         using (var key = Registry.CurrentUser.OpenSubKey(UninstallKey))
         {
@@ -244,39 +243,6 @@ internal static class Shell
         {
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk");
         }
-    }
-
-    /// <summary>
-    /// 卸载：只删我们装进去的文件（按安装目录里的 SHA256SUMS.txt）。User、账号数据和用户自己放进来的文件都留着
-    /// </summary>
-    /// <returns>文件夹里还剩不剩东西</returns>
-    internal static bool Uninstall(string root)
-    {
-        var sums = Path.Combine(root, Paths.Sums);
-        if (!IsOurs(root) || !File.Exists(sums))
-        {
-            throw new IOException(Lang.T("notInstalled", root));
-        }
-
-        new Transaction(root).Recover();
-        var files = File.ReadAllLines(sums, Encoding.UTF8).Where(l => l.Length > 66).Select(l => l.Substring(66))
-            .Where(p => Paths.IsSafeRelative(p) && !Paths.IsProtected(p)).ToList();
-        // 主程序和清单最后删，中途失败还能再来一次
-        foreach (var path in files.Where(p => p != Paths.MainExe).Concat(new[] { Paths.Sums, Paths.MainExe }))
-        {
-            Paths.DeleteFile(Paths.Full(root, path));
-            Paths.RemoveEmptyParents(root, path);
-        }
-
-        new Transaction(root).Clean();
-        Unregister(root);
-        if (HasFiles(root))
-        {
-            return true;
-        }
-
-        Directory.Delete(root);
-        return false;
     }
 
     [DllImport("kernel32.dll")]

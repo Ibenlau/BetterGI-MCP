@@ -1,27 +1,35 @@
 {
-  "version": "0.68.0+mcp.20261220",
+  "version": "0.68.0+mcp.20261224",
   "zh-Hans": [
-    "更新不用再手动覆盖：BetterGI 提示有新版时点“是”，它自己换好再打开",
-    "BetterGI 左侧栏多了“MCP”页：看 AI 连没连上，打开设置、切号、反馈窗口",
-    "遇到问题写一句话就能反馈，诊断日志自动带上，不用注册账号",
-    "AI 能把走路线、对话、打怪存成一整段脚本，以后直接跑"
+    "给 AI 的权限分成三档，在“MCP”页选。不管选哪一档，AI 自己去点充值、抽卡、销毁、账号操作都会被拦下",
+    "自动录制（测试中）：在“MCP”页打开，你玩一遍就录成脚本，以后让它自己重跑",
+    "AI 每次对话要读的说明短了很多，读得更快，也更省额度",
+    "电脑上装着官方 BetterGI 的，以后安装和更新会直接用它里面一样的文件，下载更少、更快",
+    "设置、切号、安装、反馈几个窗口统一成 BetterGI 的样子",
+    "F12 急停不再有时限，AI 动过手就随时有效。BetterGI 没有管理员权限、按键送不进游戏时，AI 会告诉你怎么改"
   ],
   "zh-Hant": [
-    "更新不用再手動覆蓋：BetterGI 提示有新版時按「是」，它會自己換好再打開",
-    "BetterGI 左側欄多了「MCP」頁：看 AI 有沒有連上，打開設定、切換帳號、回報問題的視窗",
-    "遇到問題寫一句話就能回報，診斷日誌會自動附上，不用註冊帳號",
-    "AI 能把走路線、對話、打怪存成一整段腳本，以後直接執行"
+    "給 AI 的權限分成三檔，在「MCP」頁選。不管選哪一檔，AI 自己去點儲值、祈願、銷毀、帳號操作都會被攔下",
+    "自動錄製（測試中）：在「MCP」頁打開，你玩一遍就錄成腳本，以後讓它自己重跑",
+    "AI 每次對話要讀的說明短了很多，讀得更快，也更省額度",
+    "電腦上裝著官方 BetterGI 的話，以後安裝和更新會直接用它裡面一樣的檔案，下載更少、更快",
+    "設定、切換帳號、安裝、回報幾個視窗統一成 BetterGI 的樣子",
+    "F12 緊急停止不再有時限，AI 動過手就隨時有效。BetterGI 沒有系統管理員權限、按鍵送不進遊戲時，AI 會告訴你怎麼改"
   ],
   "en": [
-    "No more copying files by hand: click “Yes” when BetterGI offers a new version and it updates and reopens itself",
-    "A new “MCP” page in BetterGI's sidebar shows whether your AI is connected and opens the setup, account and feedback windows",
-    "Report a problem in one sentence. Diagnostic logs are attached for you and no account is needed",
-    "Your AI can save routes, dialogue and fights as one script and run it again later"
+    "AI permissions now have three levels, set on the “MCP” page. At every level, the AI is blocked from clicking top-ups, wishes, destroying items and account actions",
+    "Auto recording (in testing): turn it on on the “MCP” page, play something once, and it becomes a script you can replay",
+    "The instructions your AI reads in every chat are much shorter, so it reads them faster and uses less of your quota",
+    "If the official BetterGI is on your PC, future installs and updates reuse its identical files, so there is less to download",
+    "The setup, account, install and report windows now all look like BetterGI",
+    "The F12 emergency stop no longer expires: it works any time after the AI has acted. If BetterGI isn’t running as administrator and keys can’t reach the game, the AI tells you how to fix it"
   ],
   "ja": [
-    "手作業の上書きは不要に。BetterGI が新しいバージョンを知らせたら「はい」を押すだけで、更新して開き直します",
-    "BetterGI の左側に「MCP」ページを追加。AI の接続状態の確認と、設定・アカウント切り替え・報告の画面を開けます",
-    "困ったときは一言書くだけで報告できます。診断ログは自動で付き、アカウント登録は不要です",
-    "ルート移動・会話・戦闘をひとまとめのスクリプトとして AI が保存し、次からそのまま実行できます"
+    "AI の権限が 3 段階になり、「MCP」ページで選べます。どの段階でも、AI が課金・祈願・破棄・アカウント操作のボタンを押そうとすると止めます",
+    "自動記録（テスト中）：「MCP」ページでオンにして一度プレイすると、スクリプトになり、次から自動で再生できます",
+    "AI が会話のたびに読む説明が大幅に短くなり、読み込みが速く、利用枠の消費も減ります",
+    "公式 BetterGI が入っているパソコンでは、今後のインストールと更新で同じファイルを再利用し、ダウンロードが少なく速くなります",
+    "設定・アカウント切り替え・インストール・報告の画面を、BetterGI と同じ見た目にそろえました",
+    "F12 の緊急停止に時間制限がなくなり、AI が操作したあとはいつでも効きます。BetterGI に管理者権限がなく操作がゲームに届かないときは、AI が直し方を伝えます"
   ]
 }

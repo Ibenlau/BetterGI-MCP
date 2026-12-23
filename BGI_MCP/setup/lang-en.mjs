@@ -24,6 +24,7 @@ export default {
   node setup.mjs restore                   List config backups. In a terminal window you can pick one to restore
   node setup.mjs restore --backup <file>   Restore from this backup
   node setup.mjs print                     Print a JSON snippet to paste into other clients by hand
+  node setup.mjs cherry                    Import into Cherry Studio (v2.2.10 or later). With --dry-run, only show the link
 
 Options:
   --bgi-root <folder>   Folder with BetterGI.exe. If left out, it looks upward from this tool's folder
@@ -38,7 +39,7 @@ Options:
   "setup.nodeBad": "{detail}. {next}",
   "setup.root": "BetterGI folder: {root} ({how})",
   "print.intro": "Put the text below into the client's MCP config. If it already has \"mcpServers\", add only the \"{key}\" entry:\n",
-  "install.none": "No installed Claude Desktop, Cursor or Antigravity found. For other clients, run node setup.mjs print and paste the output into its MCP config.",
+  "install.none": "No installed Claude Desktop, Cursor or Antigravity found. For Cherry Studio, run node setup.mjs cherry. For other clients, run node setup.mjs print and paste the output into its MCP config.",
   "restore.notBackup": "This isn't a backup made by this tool: {path}\nRun node setup.mjs restore first to see the backups. If the backup is next to a --config file, write both --client and --config.",
   "restore.howTo": "\nTo restore one, run: node setup.mjs restore --backup \"backup path listed above\"",
   "restore.pick": "\nType the number to restore, then press Enter (just Enter to cancel): ",
@@ -56,10 +57,11 @@ What would you like to do?
   5  Exit
   6  Language
   7  Multiple accounts (optional): account runner, no-UAC mode
-  8  Report a problem: one sentence is enough, no account needed`,
+  8  Report a problem: one sentence is enough, no account needed
+  9  Import into Cherry Studio (v2.2.10 or later)`,
   "menu.prompt": "\nType a number, then press Enter: ",
   "menu.bye": "Bye.",
-  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 8.",
+  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 9.",
   "menu.feedbackOpen": "The report window is open.",
   "menu.feedbackMissing": "BetterGI-MCP.update.exe is missing, so the installation is incomplete. You can report here instead: {url}",
   "menu.confirmUninstall": "Disconnect for sure? A backup is made first. Type y to go ahead, or just press Enter to cancel: ",
@@ -70,7 +72,7 @@ What would you like to do?
   "menu.langDone": "Switched to English.",
 
   // ---------- 多账号切换 ----------
-  "acc.title": "\nMultiple accounts (optional)\n  Let the AI switch accounts: {ai}\n  Account runner: {runner}\n  No-UAC mode: {uac}\n\n  1  Turn \"Let the AI switch accounts\" on or off: when it's on, you can tell the AI to switch to another account. Without the AI you don't need this: double-click \"Switch-Account.cmd\"\n  2  Turn on the account runner: AI clients installed from the Microsoft Store, like Claude Desktop, need it to switch accounts (a scheduled task with normal rights, no elevation)\n  3  Turn off the account runner\n  4  Turn on no-UAC mode: no Windows permission prompt when the game is closed or started for you\n  5  Remove no-UAC mode\n  6  Add an account: starts the game; log in (QR code or password) and enter the game, and it is saved automatically",
+  "acc.title": "\nMultiple accounts (optional)\n  Let the AI switch accounts: {ai}\n  Account runner: {runner}\n  No-UAC mode: {uac}\n\n  1  Turn \"Let the AI switch accounts\" on or off: when it's on, you can tell the AI to switch to another account. Without the AI you don't need this: double-click \"Switch-Account.cmd\"\n  2  Turn on the account runner: AI clients installed from the Microsoft Store, like Claude Desktop, need it to switch accounts (a scheduled task with normal rights, no elevation)\n  3  Turn off the account runner\n  4  Turn on no-UAC mode: no Windows permission prompt when the game is closed or started for you\n  5  Remove no-UAC mode\n  6  Add an account: starts the game; sign in (QR code or password) and enter the game, and it is saved automatically",
   "acc.aiConfirm": "When this is on, the AI can switch and add accounts for you. It asks before closing the game.\nSwitching replaces the account list the game itself remembers, so use either this or the in-game account list (and scripts that rely on it), not both.\nType y to turn it on, or just press Enter to cancel: ",
   "acc.askRunner": "If your AI client came from the Microsoft Store (such as Claude Desktop), it also needs the account runner to switch accounts. If so, type y to turn that on too. Otherwise just press Enter: ",
   "acc.aiOn": "The AI can now switch accounts. Fully quit your AI client and open it again to apply this.",
@@ -90,11 +92,11 @@ What would you like to do?
   "acc.notWindows": "Multiple accounts only work on Windows.",
   "acc.noSuch": "There's no option \"{a}\".",
   "acc.askAlias": "Name the new account, then press Enter (just Enter cancels): ",
-  "acc.closeConfirm": "The game is running and has to be closed first. If you're in the middle of a quest or a domain, finish it first. Type y to close it, or just Enter to cancel: ",
+  "acc.closeConfirm": "The game is running and has to be closed first. If you're in the middle of a quest or a Domain, finish it first. Type y to close it, or just Enter to cancel: ",
   "acc.discardConfirm": "{msg}\nType y to continue without saving, or just Enter to cancel: ",
   "acc.closing": "Closing the game...",
-  "acc.launching": "Clearing the current login and starting the game...",
-  "acc.waiting": "The game has started: log in to the new account in the game (QR code or password) and enter the game. It is saved as soon as you are in. To give up, just close the game.",
+  "acc.launching": "Clearing the current sign-in and starting the game...",
+  "acc.waiting": "The game has started: sign in to the new account in the game (QR code or password) and enter the game. It is saved as soon as you are in. To give up, just close the game.",
   "acc.saving": "You are in the game. Saving...",
   "acc.added": "Added: {alias}{uid}",
   "acc.addCancelled": "Cancelled, nothing added. {restored}",
@@ -107,7 +109,7 @@ What would you like to do?
   "status.unknown": "Can't tell",
   "check.line": "{mark} {item}: {status}. {detail}",
   "check.next": "\n    Next step: {next}",
-  "check.someBad": "{n} item(s) need attention. Follow the \"Next step\" lines above, then run this again.",
+  "check.someBad": "Needs your attention: {n}. Follow the \"Next step\" lines above, then run this again.",
   "check.allGood": "No problems found.",
   "item.node": "Node version",
   "item.server": "MCP server",
@@ -145,7 +147,7 @@ What would you like to do?
   "routes.noRoot": "Needs the BetterGI folder first",
   "routes.ok": "{n} routes found ({dir})",
   "routes.none": "No gathering routes subscribed yet",
-  "routes.noneNext": "With BetterGI running, ask the AI to \"subscribe to the gathering routes for me\". Or do it yourself: open BetterGI's Script Repo and, under \"地图追踪\" (Map Tracking), subscribe to \"地方特产\" (local specialties), \"矿物\" (ores) and \"食材与炼金\" (ingredients and alchemy). These names are shown in Chinese. Without them you can still use seeing the screen and moving your character, just not auto-gathering.",
+  "routes.noneNext": "With BetterGI running, ask the AI to \"subscribe to the gathering routes for me\". Or do it yourself: open BetterGI's Script Repo and, under \"地图追踪\" (Map Tracking), subscribe to \"地方特产\" (Local Specialties), \"矿物\" (Ores) and \"食材与炼金\" (Ingredients & Alchemy). These names are shown in Chinese. Without them you can still use seeing the screen and controlling your character, just not auto-gathering.",
 
   // ---------- 客户端 ----------
   "target.labeled": "{name} ({label})",
@@ -157,6 +159,16 @@ What would you like to do?
   "after.claude": "Quit Claude Desktop completely (including its tray icon at the bottom right), then open it again.",
   "after.cursor": "Restart Cursor, or refresh in Cursor's MCP settings.",
   "after.antigravity": "In Antigravity, go to \"Settings → Customizations\" and click Refresh to reload MCP servers, or restart Antigravity.",
+
+  // ---------- Cherry Studio（走导入链接，见 cherry.mjs） ----------
+  "cherry.tips": "Before you import into Cherry Studio:\n  1. Use Cherry Studio v{min} or later. Older versions lose screenshots.\n  2. Confirm that you trust it when Cherry Studio asks. It is off after importing, so turn on the bettergi switch yourself on the MCP page.\n  3. Pick a model that can see images and has a context of 256K or more, such as a vision model on Alibaba Cloud Model Studio (Bailian). On Bailian, first turn on \"免费额度用完即停\" (stop when the free quota runs out), or you will be charged once it is used up.\nIf you imported it before, delete the old bettergi on the MCP page first. Otherwise there will be two.",
+  "cherry.link": "Import link (if it doesn't open, copy the whole line, paste it into your browser's address bar and press Enter):",
+  "cherry.opened": "Asked the system to open Cherry Studio. Check there whether the import worked: confirm that you trust it, then turn on the bettergi switch on the MCP page.",
+  "cherry.openFailed": "The import link could not be opened. Open Cherry Studio once and try again, or copy the link above, paste it into your browser's address bar and press Enter.",
+  "cherry.missing": "Cherry Studio was not found. It may not be installed, or was never opened",
+  "cherry.missingNext": "To use it, install v{min} or later and open it once. Then open \"Connect-AI-Client.cmd\" and click Import next to Cherry Studio. If you don't use it, ignore this.",
+  "cherry.cannotRead": "It uses an import link and keeps its settings in its own data, which this check can't read, so it's unknown whether it is connected",
+  "cherry.lookThere": "Open the MCP page in Cherry Studio and see if bettergi is there and switched on. If it isn't there, open \"Connect-AI-Client.cmd\" and click Import next to Cherry Studio. If the BetterGI folder was moved, delete the old entry and import again.",
 
   // ---------- 读写配置 ----------
   "json.at": "something is wrong near line {line}",
@@ -224,19 +236,29 @@ What would you like to do?
   "E05.what": "Windows won't let the AI client connect to BetterGI",
   "E05.fix": "The AI client and BetterGI must be opened by the same Windows account. Exit both and reopen them from the account you normally use. Don't use “Run as different user”",
   "E06.what": "BetterGI is not connected to the game yet",
-  "E06.fix": "1. Open Genshin Impact and wait until you are in the game. 2. On the BetterGI home page, click “Start”. If the button already says “Stop”, click “Stop” first, then “Start”",
+  "E06.fix": "1. Open Genshin Impact and wait until you are in the game. 2. On the Start page in BetterGI, click “Start”. If the button already says “Stop”, click “Stop” first, then “Start”",
   "E07.what": "The game window is not in front",
-  "E07.fix": "Click the game window. Do this every time after you send the AI a message, so the game stays in front",
+  "E07.fix": "Click the game window. To skip this, in BetterGI open “Settings → Other Settings” and turn on “Force-Refocus the Game Window When It Loses Focus”; the game is then brought back to the front before each AI action",
   "E08.what": "The game window is minimized",
   "E08.fix": "Click the Genshin Impact icon on the taskbar to bring the window back. Don't minimize it while the AI is playing",
   "E09.what": "The game window is covered, or partly off the screen",
   "E09.fix": "Move other windows out of the way, then drag the game window so that all of it is visible",
   "E10.what": "You pressed the emergency stop (F12), so the AI can't control your character",
-  "E10.fix": "If you want the AI to continue, open the BetterGI home page and turn “Allow MCP to control your character” back on. The AI can't do this itself; that is on purpose",
+  "E10.fix": "If you want the AI to continue, open the Start page in BetterGI and turn “Allow MCP to control your character” back on. The AI can't do this itself; that is on purpose",
   "E11.what": "BetterGI has no key set for this action",
   "E11.fix": "In BetterGI, open “Settings → Key Binding Settings” and set the same key for this action as in the game",
-  "E13.what": "You are using the cloud version of Genshin Impact",
+  "E13.what": "You are playing the web version of Cloud Genshin Impact",
   "E13.fix": "The AI can only control the game installed on this PC. Open the PC version and try again",
   "E14.what": "BetterGI can't capture the game screen",
-  "E14.fix": "1. On the BetterGI home page, click “Stop”, then “Start”. 2. If that doesn't help, change “Capture Mode” on the home page to another option, then click “Start”",
+  "E14.fix": "1. On the Start page in BetterGI, click “Stop”, then “Start”. 2. If that doesn't help, change “Capture Mode” on the Start page to another option, then click “Start”",
+  "E17.what": "BetterGI is not running as administrator, so its key presses and mouse moves can't reach the game",
+  "E17.fix": "1. Exit BetterGI (from the tray icon too). 2. Open it again and choose “Yes” when Windows asks for permission. You can leave the game open. 3. If Windows doesn't ask, right-click BetterGI and choose “Run as administrator”",
+
+  // 卸载前的收尾（undo.mjs）
+  "undo.client": "The connection in {name}",
+  "undo.runner": "The scheduled task of the account runner",
+  "undo.uacFree": "The administrator tasks added by “Stop asking”",
+  "undo.access": "The AI permission settings",
+  "undo.needAdmin": "Windows asks for permission to remove them; click “Yes”",
+  "undo.failed": "{what}: {msg}",
 };

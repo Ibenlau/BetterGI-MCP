@@ -1,5 +1,5 @@
-    <Grid x:Name="Overlay" Background="#73101828" Visibility="Collapsed">
-      <Border CornerRadius="12" Background="#FFFFFF" Padding="22,20" Margin="16" VerticalAlignment="Center" MaxWidth="440">
+    <Grid x:Name="Overlay" Background="#4D000000" Visibility="Collapsed">
+      <Border CornerRadius="8" Background="#FFFFFF" BorderBrush="#29000000" BorderThickness="1" Padding="22,20" Margin="16" VerticalAlignment="Center" MaxWidth="440">
         <StackPanel>
           <TextBlock x:Name="AskText" TextWrapping="Wrap" LineHeight="22"/>
           <WrapPanel HorizontalAlignment="Right" Margin="0,14,0,0">

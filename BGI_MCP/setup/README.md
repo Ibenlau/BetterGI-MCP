@@ -2,7 +2,7 @@
 
 这个小工具做这几件事：
 
-1. **接入**：让 Claude Desktop、Cursor、Antigravity 这类 AI 客户端能用上 BetterGI 的 MCP 功能。
+1. **接入**：让 Claude Desktop、Cursor、Antigravity 这类 AI 客户端能用上 BetterGI 的 MCP 功能。Cherry Studio 用导入链接接入，见下面的“Cherry Studio”。
 2. **体检**：用起来不对劲时，一项项查出哪里没配好，并告诉你下一步怎么做。
 3. **撤销接入**、**还原备份**：改错了能退回去。
 
@@ -17,11 +17,12 @@
 在 BetterGI 文件夹里双击 **`接入AI客户端.cmd`**（不是中文系统的话，双击 **`Connect-AI-Client.cmd`**，两个完全一样），会打开设置窗口：
 
 - 最上面一句话说清现在能不能用、还差什么，绿色就是都配好了。
-- **AI 客户端**：每个客户端一行，点“接入”；接好的点“⋯”可以撤销接入、还原备份。别的客户端点“复制配置”，自己粘贴。
+- **AI 客户端**：每个客户端一行，点“接入”；接好的点“⋯”可以撤销接入、还原备份。Cherry Studio 点“一键导入”，或在“⋯”里复制导入链接。别的客户端点“复制配置”，自己粘贴。
 - **检查结果**：有问题的带橙色圆点，写着怎么改。没订阅采集路线只是提醒，不算没配好。
 - **原神账号**：打开切号小窗口，开关“允许 AI 切换账号”。
-- **点击保护**：“完全访问模式”，默认关闭。打开后 BetterGI 不再拦抽卡、充值、消耗这类点击，要先看红框警告、勾选确认；F12 急停、失焦抬键等照旧。开关存在 BetterGI 的 `User/mcp-access.json`，BetterGI 每次点击前现读，马上生效。只有这个窗口能开：`gui.mjs`、命令行菜单和 MCP 工具都不提供。
-- 最下面是使用说明和反馈问题。右上角换语言，和切号小窗口共用一个选择。
+- **权限**：只显示用户给 AI 选的是哪一档（限制、部分访问、完全访问），要换去 BetterGI 左侧的“MCP”页。档位直接问正在运行的 BetterGI，没开时看不到；从别的窗口切回来会重新看一次。旧版 BetterGI 没有三档，只显示完全访问模式开没开。`gui.mjs`、命令行菜单和 MCP 工具都不能换档，以前的开关文件 `User/mcp-access.json` 不再写。
+- 左侧点一下跳到对应的那一段；左下角是使用说明和反馈问题。右上角换语言，和切号小窗口共用一个选择。
+- 样子和 BetterGI 一致：深色、浅色跟 BetterGI 里选的走，强调色跟 Windows 走。
 
 说明：
 
@@ -50,6 +51,7 @@ node BGI_MCP\setup\setup.mjs check
 | 有没有别的 BetterGI 开着 | 同一时间只能开一份，官方版开着要先退出（只在 Windows 上查） |
 | MCP 服务端 | 能不能启动，能不能列出工具 |
 | Claude Desktop、Cursor、Antigravity 的配置 | 有没有接入，接的是不是现在这一份。商店版和普通版都在时各列一行 |
+| Cherry Studio 配置 | 只会显示“没法确认”：它的设置存在自己的数据里，体检读不到，请到它的 MCP 页看。写了 `--client` 时不列这一行 |
 | 采集路线 | 有没有在 BetterGI 里订阅采集路线（不订阅也能用其他功能，只是不能自动采材料） |
 
 有问题的那一项后面带着编号，例如 `[E12]`。AI 操作时的报错和警告也用同一套编号，AI 看到就会一步步教用户改。
@@ -72,8 +74,9 @@ node BGI_MCP\setup\setup.mjs check
 | E14 | BetterGI 截不到游戏画面 |
 | E15 | AI 客户端没接入，或接的不是现在这一份 |
 | E16 | Node 或 MCP 服务端有问题：文件缺了、被杀毒软件拦了、版本太旧 |
+| E17 | BetterGI 没有管理员权限，按键和鼠标送不进游戏 |
 
-修法的四种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
+修法的四种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14、E17 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
 
 ### 第二步：接入
 
@@ -112,6 +115,26 @@ node BGI_MCP\setup\setup.mjs restore --backup "C:\Users\你\.cursor\mcp.json.bak
 ```
 
 还原前会把现在的文件也备份一份，所以还原错了还能再还原回来。备份本身格式不对的，不会拿来还原。
+
+### Cherry Studio
+
+```
+node BGI_MCP\setup\setup.mjs cherry
+```
+
+会显示注意事项和一条 `cherrystudio://mcp/install?servers=…` 链接，再请系统打开它。加 `--dry-run` 只显示链接，不打开。窗口里的“一键导入”、菜单第 9 项做的是同一件事。
+
+1. **要用 [Cherry Studio](https://github.com/CherryHQ/cherry-studio/releases) v2.2.10 以上**，装好后先打开一次，系统才认得这种链接。旧版会丢截图。
+2. **弹窗时确认信任，再到它的 MCP 页自己打开 bettergi 的开关**。导入后默认是关着的。
+3. **模型选能看图、上下文 256K 以上的**，比如阿里云百炼的视觉模型。用百炼的话，先打开“免费额度用完即停”，免得额度用完后自动扣费。
+
+点了没反应，就复制链接，粘贴到浏览器地址栏，按回车。
+
+和别的客户端不一样的地方：
+
+- 本工具不读也不改 Cherry Studio 的数据，所以没有备份和还原，体检看不到接没接好，卸载 BetterGI-MCP 时也不会替你删。不想用了，在它的 MCP 页删掉 `bettergi`。
+- 再导入一次不会覆盖旧的，会多出一个。BetterGI 的文件夹移动过、要重新导入时，先删掉旧的。
+- 链接里只有 Node、服务端和 BetterGI 文件夹的位置，没有密钥。文件夹放在用户目录里时，位置里会带你的 Windows 用户名，所以不要把链接发给别人；别人的电脑上也用不了。
 
 ### 其他 AI 客户端
 
@@ -178,6 +201,7 @@ node BGI_MCP\setup\setup.mjs install --client claude --config "C:\实际\路径\
 
 还没验证的：
 
+- Cherry Studio：链接的写法是照 v2.2.11 的源码核对的，还没有装上真的 Cherry Studio 导入过，也没有验证模型能不能看到截图。
 - 把 BetterGI.exe 拖进窗口、按 Ctrl+C。
 - 各客户端重启后能不能加载写进去的 bettergi。普通版和较早的商店版 Claude Desktop、Cursor、Antigravity 是不是真的读上表的位置。
 - Antigravity 的旧位置 `.gemini\antigravity\mcp_config.json` 现在的版本还读不读，未核实。
@@ -192,7 +216,7 @@ node BGI_MCP\setup\setup.mjs install --client claude --config "C:\实际\路径\
 node BGI_MCP/setup/test.mjs
 ```
 
-只用 Node 自带模块，Linux、Windows 都能跑，几秒钟。全部在临时目录里做，不碰你的真实配置。覆盖：新建配置、合并已有配置且其他项不变、坏 JSON 不覆盖、重复运行不变、只看不写、撤销、路径带中文和空格、体检的各项结果、记事本存的文件（带 BOM、Windows 换行、0 字节）；备份失败就不写、写完读回不对自动恢复、列出备份和还原、坏备份不用；商店版和普通版 Claude Desktop 都在、Antigravity 新旧位置都在；菜单的接入、撤销、还原；两个双击入口的静态检查（还要求两个文件一字不差）；四种语言的文案条目和占位符一致、选语言的规则、确认词；用英文走一遍接入、体检、撤销；菜单里切换语言。系统语言不一定是简中，所以检查中文文字的地方都写明了 `--lang zh-Hans`。备份失败和读回不对是在进程内把文件操作换成会出错的版本模拟的。
+只用 Node 自带模块，Linux、Windows 都能跑，几秒钟。全部在临时目录里做，不碰你的真实配置。覆盖：新建配置、合并已有配置且其他项不变、坏 JSON 不覆盖、重复运行不变、只看不写、撤销、路径带中文和空格、体检的各项结果、记事本存的文件（带 BOM、Windows 换行、0 字节）；备份失败就不写、写完读回不对自动恢复、列出备份和还原、坏备份不用；商店版和普通版 Claude Desktop 都在、Antigravity 新旧位置都在；菜单的接入、撤销、还原；两个双击入口的静态检查（还要求两个文件一字不差）；四种语言的文案条目和占位符一致、选语言的规则、确认词；用英文走一遍接入、体检、撤销；菜单里切换语言；Cherry Studio 的导入链接解开后只有该有的字段（不会真的打开链接，也不动剪贴板）。系统语言不一定是简中，所以检查中文文字的地方都写明了 `--lang zh-Hans`。备份失败和读回不对是在进程内把文件操作换成会出错的版本模拟的。
 
 ## 文件
 
@@ -210,7 +234,8 @@ node BGI_MCP/setup/test.mjs
 | `clients.mjs` | 各客户端的配置文件位置和写法 |
 | `config.mjs` | 读写配置：保留格式、备份、读回核对、还原 |
 | `actions.mjs` | 接入、撤销、还原、找 BetterGI 目录 |
+| `cherry.mjs` | Cherry Studio 的导入链接：生成、打开、体检里的那一行 |
 | `checks.mjs` | 体检 |
 | `common.mjs` | 共用常量 |
-| `test.mjs`、`test-panel.ps1`、`test-panel-cli.mjs` | 测试，不进发布包。窗口测试会在屏幕外真的打开窗口逐个点按钮，计划任务是假的 |
+| `test.mjs`、`test-undo.mjs`、`test-cherry.mjs`、`test-panel.ps1`、`test-panel-cli.mjs` | 测试，不进发布包。窗口测试会在屏幕外真的打开窗口逐个点按钮，计划任务是假的 |
 | `.gitattributes` | 让 `.cmd` 固定用 CRLF 换行，不进发布包 |

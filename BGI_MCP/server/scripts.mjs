@@ -1,7 +1,7 @@
 // 已安装的路线和 JS 脚本：查目录、运行、按材料和数量采集。
 // 路线由 BetterGI 执行；这里只决定跑哪些、什么时候停。采到多少以背包实数为准，文件名里的数量只用来挑路线。
 // 刷新时间表、角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { AI_PREFIX, BGI_PREFIX, createAiScripts, describeRun } from "./aiscripts.mjs";
 
@@ -87,7 +87,7 @@ const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
 export function createScripts(root, { ask, gameProcess }) {
   const routeDir = join(root, "User", "AutoPathing");
   const scriptDir = join(root, "User", "JsScript");
-  const recordFile = join(root, "User", "McpRoutes.json"); // { last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
+  const recordFile = join(root, "User", "McpRoutes.json"); // BetterGI 写，这里只读：{ last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
   const ai = createAiScripts(root, { ask, findRoute: (name) => {
     const found = routesNamed(name);
     if (found.length !== 1) throw new Error(found.length ? `有 ${found.length} 条叫“${name}”的路线，请写完整路径：${found.slice(0, 5).join("、")}` : `没有安装路线“${name}”，没有保存。请用 find_scripts 查到的文件夹加文件名`);
@@ -117,23 +117,20 @@ export function createScripts(root, { ask, gameProcess }) {
   });
 
   // ---------- 刷新记录 ----------
-  let memory = null;
+  // 路线跑完由 BetterGI 记下。几个 AI 客户端可能同时开着，所以这里不留副本，每次用之前重新读
   const records = () => {
-    if (memory) return memory;
-    try { memory = readJson(recordFile); } catch { /* 还没有记录，或坏了：按没跑过处理 */ }
-    return (memory = { last: memory?.last ?? "unknown", accounts: memory?.accounts ?? {} });
+    let saved;
+    try { saved = readJson(recordFile); } catch { /* 还没有记录，或坏了：按没跑过处理，坏了的由 BetterGI 留底并提醒 */ }
+    return { last: saved?.last ?? "unknown", accounts: saved?.accounts ?? {} };
   };
-  const ranAt = (account, path) => records().accounts[account]?.[path];
-  function remember(account, path) {
-    (records().accounts[account] ??= {})[path] = new Date().toISOString();
-    records().last = account;
-    try { writeFileSync(recordFile, JSON.stringify(memory, null, 1)); } catch (e) { return `刷新记录没能保存：${e.message}`; }
-  }
+  /** 刚跑完的这些路线，记录里有没有。 */
+  const isRecorded = (book, account, paths, since) => paths.every((path) => Date.parse(book.accounts[account]?.[path]) >= since);
+  const NOT_RECORDED = "BetterGI 没有记下这些路线跑过的时间，下次可能会重复跑。多半是版本旧了，请用户更新 BetterGI";
   // 国服是 UTC+8；国际服分三个区，区分不了，用本机时区
   const offset = async () => ((await gameProcess()) === "GenshinImpact" ? -new Date().getTimezoneOffset() : 480);
   const materialOf = (path) => path.split(sep).slice(0, -1).find((x) => REFRESH[x]) ?? null;
-  function refreshTime(path, account, zone, material = materialOf(path)) {
-    const last = ranAt(account, path);
+  function refreshTime(path, book, account, zone, material = materialOf(path)) {
+    const last = book.accounts[account]?.[path];
     // 打怪之类的路线没有刷新表，不判断
     const rule = REFRESH[material] ?? (material || path.startsWith("地方特产") ? DEFAULT_REFRESH : null);
     return last && rule ? refreshAt(rule, Date.parse(last), zone) : 0;
@@ -143,7 +140,7 @@ export function createScripts(root, { ask, gameProcess }) {
   async function find({ query }) {
     const words = query.split(/\s+/).filter(Boolean);
     const hit = (text) => words.every((w) => text.toLowerCase().includes(w.toLowerCase()));
-    const all = files(), js = scripts(), zone = await offset(), account = records().last;
+    const all = files(), js = scripts(), zone = await offset(), book = records();
     const groups = groupBy(all.filter(hit), (p) => dirname(p));
     const found = js.filter((s) => hit(`${s.folder} ${s.name} ${s.description}`));
     const written = ai.find(hit), aiCount = ai.list().length;
@@ -154,7 +151,7 @@ export function createScripts(root, { ask, gameProcess }) {
     const shown = [...groups].slice(0, 12), perGroup = shown.length > 3 ? 3 : 15;
     return {
       ...(groups.size && { routeGroups: groups.size, routes: shown.map(([folder, paths]) => {
-        const waiting = paths.map((p) => refreshTime(p, account, zone)).filter((t) => t > Date.now());
+        const waiting = paths.map((p) => refreshTime(p, book, book.last, zone)).filter((t) => t > Date.now());
         return {
           folder, total: paths.length, notRefreshed: waiting.length,
           files: paths.slice(0, perGroup).map((p) => {
@@ -247,7 +244,8 @@ export function createScripts(root, { ask, gameProcess }) {
     const checkedNeeds = (route) => route.needs.filter((x) => CHECKED_NEEDS.includes(x));
     const isRefused = (route) => refused.some((needs) => needs.every((x) => route.needs.includes(x)));
     for (const [folder, routes] of groups) {
-      let left = routes.filter((r) => refreshTime(r.path, before.account, zone, material) <= Date.now() && !isRefused(r));
+      const book = records();
+      let left = routes.filter((r) => refreshTime(r.path, book, before.account, zone, material) <= Date.now() && !isRefused(r));
       while (left.length) {
         const succeeded = ranRoutes().filter((x) => x.status === "succeeded").length;
         const average = succeeded ? current.gained / succeeded : null;
@@ -262,7 +260,8 @@ export function createScripts(root, { ask, gameProcess }) {
         const entry = { routes: done.map(({ route, status }) => ({ route: route.path, status })) };
         if (done.length) current.ran.push(entry);
         const finished = done.filter((x) => x.status === "succeeded").map((x) => x.route);
-        for (const route of finished) note(remember(before.account, route.path));
+        (r.notes ?? []).forEach(note);
+        if (!r.notes?.length && !isRecorded(records(), before.account, finished.map((x) => x.path), startedAt)) note(NOT_RECORDED);
         if (stopped(r)) {
           if (done.length) note("最后这一批路线采到的还没数，不在 gained 里，要知道实际数量请用 count_items");
           return;
@@ -305,7 +304,8 @@ export function createScripts(root, { ask, gameProcess }) {
       }
       if (current.gained < amount && groups.length > 1) note(`“${folder}”这组路线跑完还不够`);
     }
-    const waiting = groups.flatMap(([, routes]) => routes).map((r) => refreshTime(r.path, before.account, zone, material)).filter((t) => t > Date.now());
+    const book = records();
+    const waiting = groups.flatMap(([, routes]) => routes).map((r) => refreshTime(r.path, book, before.account, zone, material)).filter((t) => t > Date.now());
     if (waiting.length) current.nextRefresh = new Date(Math.min(...waiting)).toLocaleString("zh-CN", { hour12: false });
     end("incomplete", current.ran.length ? "能跑的路线都跑完了，还不够" : "所有路线按记录都还没刷新，没有跑");
     if (variant) note(`只用了名称里带“${variant}”的路线`);
@@ -370,11 +370,12 @@ export function createScripts(root, { ask, gameProcess }) {
     if (routes.length ? settings : party) throw new Error(routes.length ? "路线没有设置，不要给 settings" : "JS 脚本不支持 party，请看它自己的设置里有没有队伍");
     const request = routes.length ? { routes, ...(party && { party }) } : { script: script.folder, ...(settings && { settings }) };
     return start({ kind: "run", target: routes[0] ?? script.folder }, async (current) => {
+      const startedAt = Date.now();
       const r = await run(current, "project.run", request);
       const status = r.results?.[0]?.status;
       if (routes.length && status === "succeeded") {
-        const { last } = records(); // 没有数背包，不知道是哪个账号，按最近一次的算
-        remember(last, routes[0]);
+        const book = records(); // 没有数背包，不知道是哪个账号，BetterGI 记在最近一次的账号下
+        current.notes = r.notes?.length ? r.notes : isRecorded(book, book.last, routes, startedAt) ? undefined : [NOT_RECORDED];
       }
       Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消" } : r.problem ? { state: "failed", reason: r.problem }
         : status === "succeeded" ? { state: "done", reason: routes.length ? "路线走完了，采到多少请用 count_items 核对" : "脚本运行完，没有报错。有没有达到目的要看日志或画面" }
@@ -386,7 +387,7 @@ export function createScripts(root, { ask, gameProcess }) {
     return start({ kind: "subscribe", target: CATEGORIES.join("、"), current: "准备下载" }, async (current) => {
       const r = await run(current, "routes.subscribe", undefined, "subscription");
       Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消，没有订阅" } : { added: r.added, total: files().length }, r.problem ? { state: "failed", reason: r.problem }
-        : !r.cancelled && { state: "done", reason: r.added.length ? "已订阅，可以用 find_scripts 和 gather 了" : "这几类本来就有路线，没有改动。要补全或更新，请用户在 BetterGI 的脚本仓库里操作" });
+        : !r.cancelled && { state: "done", reason: r.added.length ? "已订阅，可以用 find_scripts 和 gather 了" : "这几类已经有路线了（本来就有，或下载时用户自己加的），没有改动。要补全或更新，请用户在 BetterGI 的脚本仓库里操作" });
     });
   }
 
@@ -413,7 +414,7 @@ export function createScripts(root, { ask, gameProcess }) {
   return {
     find, startGather, startScript, startSubscribe, countItems, status,
     /** 保存 AI 脚本：不操控角色，正在跑别的也能存 */
-    saveScript: ai.save, snap: ai.snap,
+    saveScript: ai.save, snap: ai.snap, record: ai.record,
     isRunning: () => job?.state === "running",
     /** 取消任务时调用：正在跑的由 BetterGI 停下，这里保证不再启动下一条。 */
     cancel: () => { if (job?.state === "running") job.cancelled = true; },

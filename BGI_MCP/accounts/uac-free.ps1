@@ -1,10 +1,12 @@
-# Optional "no UAC prompt" mode for closing and starting the game. Runs elevated (one UAC prompt), started by win-accounts.ps1 'uacfree'.
+# Optional "no UAC prompt" mode for closing and starting the game. Runs elevated (one UAC prompt), started by win-accounts.ps1 'uacfree',
+# which passes this whole file as a command: keep it under 10,000 characters.
 # Install: for each game, two scheduled tasks under \BetterGI-MCP\ with RunLevel Highest, each doing ONE fixed thing:
 #   GameClose-<biz>  close the game exe registered here (matched by full path, current session only)
 #   GameStart-<biz>  start the game exe registered here, with the launch arguments registered here
 # Nothing is passed in when a task runs: the exe path and arguments are fixed in the task definition at install time.
 # Start also checks the exe's Authenticode signature against the certificate recorded at install, so a replaced
-# game file is not started elevated. Unsigned exes are refused at install.
+# game file is not started elevated. The exe is held open (others may only read) from the check until it has started.
+# DLLs next to the exe are not checked, see README.md. Unsigned exes are refused at install.
 # The control script lives in %ProgramData%\BetterGI-MCP, writable only by Administrators and SYSTEM (users: read and execute).
 # The tasks' security descriptors allow the user to read and run them, not to change them.
 # Uninstall removes the Game* tasks and that folder. The normal-rights AccountsRunner task is not touched here.
@@ -29,6 +31,7 @@ param(
     [string] $GameArgs = '',
     [ValidatePattern('^[0-9A-F]{40}$')][string] $Signer = ''
 )
+$env:PSModulePath = $PSHOME + '\Modules'
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathRooted($Exe) -or -not (Test-Path -LiteralPath $Exe -PathType Leaf) -or ([IO.Path]::GetFileName($Exe) -ine ($Process + '.exe'))) { exit 4 }
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -49,15 +52,21 @@ if ($Action -eq 'Close') {
         }
     }
 } else {
-    $sig = Get-AuthenticodeSignature -LiteralPath $Exe
-    if (-not $Signer -or $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $Signer) { $method = 'signature_mismatch' }
-    elseif ((Get-Mine).Count -gt 0) { $method = 'already_running' }
-    else {
-        $start = @{ FilePath = $Exe; WorkingDirectory = (Split-Path -Parent $Exe) }
-        if ($GameArgs) { $start.ArgumentList = $GameArgs }
-        Start-Process @start
-        $method = 'started'
-    }
+    $method = 'failed'
+    $hold = $null
+    try {
+        # Nobody can write, rename or delete the exe while this is open
+        $hold = [IO.File]::Open($Exe, 'Open', 'Read', 'Read')
+        $sig = Get-AuthenticodeSignature -LiteralPath $Exe
+        if (-not $Signer -or $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $Signer) { $method = 'signature_mismatch' }
+        elseif ((Get-Mine).Count -gt 0) { $method = 'already_running' }
+        else {
+            $start = @{ FilePath = $Exe; WorkingDirectory = (Split-Path -Parent $Exe) }
+            if ($GameArgs) { $start.ArgumentList = $GameArgs }
+            Start-Process @start
+            $method = 'started'
+        }
+    } catch {} finally { if ($hold) { $hold.Dispose() } }
 }
 $status = @{ action = $Action; process = $Process; method = $method; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Compress
 Set-Content -LiteralPath (Join-Path $PSScriptRoot ('status\' + $Action + '-' + $Process + '.json')) -Value $status -Encoding ASCII
@@ -71,6 +80,14 @@ function Lock-Task([string] $Name) {
     $task.SetSecurityDescriptor('D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;' + $UserSid + ')', 0)
 }
 
+# Tasks first: if one cannot be removed this throws and the protected folder stays, so nobody else can put a script there
+function Remove-Installed {
+    $old = @(Get-ScheduledTask -TaskPath $Folder -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Game*' })
+    foreach ($t in $old) { Unregister-ScheduledTask -TaskPath $Folder -TaskName $t.TaskName -Confirm:$false }
+    if (Test-Path -LiteralPath $Root) { Remove-Item -LiteralPath $Root -Recurse -Force }
+}
+
+$changing = $false
 try {
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     if ($Mode -ne 'Check' -and -not (New-Object Security.Principal.WindowsPrincipal $me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 2 }
@@ -79,12 +96,7 @@ try {
     if ($Games) { $list = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Games)) | ConvertFrom-Json | ForEach-Object { $_ }) }
     if ($Mode -eq 'Check') { $UserSid = $me.User.Value }
 
-    if ($Mode -ne 'Check') {
-        $old = @(Get-ScheduledTask -TaskPath $Folder -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Game*' })
-        foreach ($t in $old) { Unregister-ScheduledTask -TaskPath $Folder -TaskName $t.TaskName -Confirm:$false }
-        if (Test-Path -LiteralPath $Root) { Remove-Item -LiteralPath $Root -Recurse -Force }
-        if ($Mode -eq 'Uninstall') { exit 0 }
-    }
+    if ($Mode -eq 'Uninstall') { Remove-Installed; exit 0 }
 
     # Elevated as someone else (e.g. a standard user typed an admin password): the tasks would run as the wrong user.
     if ($me.User.Value -ne $UserSid) { exit 3 }
@@ -99,6 +111,10 @@ try {
         $g | Add-Member -NotePropertyName signer -NotePropertyValue $sig.SignerCertificate.Thumbprint -Force
     }
     if ($Mode -eq 'Check') { exit 0 }
+
+    # Everything is checked: only now replace what was installed before
+    $changing = $true
+    Remove-Installed
 
     # Protected folder: owner Administrators, no inheritance; Administrators and SYSTEM full, Users read and execute.
     New-Item -ItemType Directory -Force -Path $Root | Out-Null
@@ -137,5 +153,7 @@ try {
     Set-Content -LiteralPath (Join-Path $Root 'game-control.json') -Value $json -Encoding UTF8
     exit 0
 } catch {
+    # Do not leave half of it behind
+    if ($changing) { try { Remove-Installed } catch {} }
     exit 5
 }

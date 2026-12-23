@@ -1,6 +1,7 @@
 // 编译安装更新程序。要 .NET SDK 8（只用来编译，做出来的 exe 不依赖它）。
-//   node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <输出目录>
+//   node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <输出目录> [--keys <公钥表>]
 // hpatchz.exe 取自 HDiffPatch 官方发布包，哈希对不上就停。
+// --keys 默认是 installer/update-keys.json，更新程序只认用里面的钥匙签过的清单，所以一把都没有时不编译。测试时给当场生成的。
 
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -23,13 +24,21 @@ export function checkTool(file, name) {
   return path.resolve(file);
 }
 
-export function build({ hpatchz, version, out }) {
+/** 公钥表至少要有一把，每把都要是 RSA-3072 以上 */
+export function checkKeys(file) {
+  const { keys } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!keys?.length) throw new Error('还没有签名用的公钥：先跑 node release/sign.mjs keygen，见 release/README.md“给清单签名”');
+  for (const { n, e } of keys) if (Buffer.from(n ?? '', 'base64').length < 384 || !e) throw new Error(`公钥表里有一把不对：${file}`);
+  return path.resolve(file);
+}
+
+export function build({ hpatchz, version, out, keys = path.join(DIR, 'update-keys.json') }) {
   if (!hpatchz || !version || !out) throw new Error('用法：node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <输出目录>');
   const m = /^(\d+\.\d+\.\d+)\+mcp\.\d{8}(\.\d+)?$/.exec(version);
   if (!m) throw new Error(`版本号要写成 0.68.0+mcp.20261213 这样：${version}`);
   if (fs.existsSync(out)) throw new Error(`输出目录已经存在，请换个名字：${out}`);
   execFileSync('dotnet', ['build', path.join(DIR, 'BetterGI-MCP.Installer.csproj'), '-c', 'Release', '-nologo', '-clp:ErrorsOnly',
-    `-p:HPatchz=${checkTool(hpatchz, 'hpatchz')}`, `-p:InformationalVersion=${version}`, `-p:FileVersion=${m[1]}.0`, '-o', path.resolve(out)], { stdio: 'inherit' });
+    `-p:HPatchz=${checkTool(hpatchz, 'hpatchz')}`, `-p:UpdateKeys=${checkKeys(keys)}`, `-p:InformationalVersion=${version}`, `-p:FileVersion=${m[1]}.0`, '-o', path.resolve(out)], { stdio: 'inherit' });
   // 旁边的 .config 只写着要 .NET Framework 4.8，Windows 10 1903 以上自带，不用一起发
   for (const f of fs.readdirSync(out)) if (f !== UPDATER) fs.rmSync(path.join(out, f), { recursive: true });
   return path.join(path.resolve(out), UPDATER);
@@ -37,7 +46,7 @@ export function build({ hpatchz, version, out }) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? undefined : process.argv[i + 1]; };
-  try { console.log(`已生成：${build({ hpatchz: arg('hpatchz'), version: arg('version'), out: arg('out') })}`); } catch (e) {
+  try { console.log(`已生成：${build({ hpatchz: arg('hpatchz'), version: arg('version'), out: arg('out'), keys: arg('keys') })}`); } catch (e) {
     console.error(`✗ ${e.message}`);
     process.exitCode = 1;
   }

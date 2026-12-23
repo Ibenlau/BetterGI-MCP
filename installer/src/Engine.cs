@@ -19,7 +19,17 @@ internal enum Meter { Unknown, Percent, Download }
 /// <param name="Changed">换了几个文件，0 表示已经是最新</param>
 /// <param name="Highlights">这一版的亮点，当前界面语言</param>
 /// <param name="RestartAi">要不要提醒重启 AI 客户端</param>
-internal sealed record InstallResult(string Version, int Changed, IReadOnlyList<string> Highlights, bool RestartAi = false);
+/// <param name="OneSided">没有要换的，但两个下载来源只读到一个，另一个可能有更新的版本</param>
+/// <param name="Reused">从电脑上已有的 BetterGI 复用了多少，给用户看的一句话。没有就是空的</param>
+/// <param name="Registered">快捷方式和卸载登记写成功了。文件已经装好，所以没写成功也不算失败</param>
+internal sealed record InstallResult(string Version, int Changed, IReadOnlyList<string> Highlights, bool OneSided = false, bool RestartAi = false, bool Registered = true,
+    string Reused = "");
+
+/// <summary>没做成。State 是安装文件夹现在的样子，按它告诉用户还能不能用</summary>
+internal sealed class FolderException(FolderState state, Exception inner) : Exception(inner.Message, inner)
+{
+    internal FolderState State { get; } = state;
+}
 
 internal interface IProgressUi
 {
@@ -28,50 +38,84 @@ internal interface IProgressUi
     /// <param name="meter">进度怎么显示</param>
     void Phase(Step step, string text, Meter meter);
     void Progress(long done, long total);
-    /// <summary>BetterGI 还开着时问用户，等他退出。返回 false 表示取消</summary>
+    /// <summary>BetterGI 还开着时问用户，等他退出。返回 false 表示取消。不替用户关：可能正在录制，关了会丢</summary>
     bool WaitForExit();
 }
 
 /// <summary>
 /// 安装、更新、修复是同一件事：对照清单，把不一样的文件换掉
 /// </summary>
-internal sealed class Engine(string root, Downloader downloader, IProgressUi ui, CancellationToken cancel)
+/// <param name="findSeeds">找电脑上已有的 BetterGI，见 <see cref="Seeds"/>。有文件要换时才去找</param>
+internal sealed class Engine(string root, Downloader downloader, IProgressUi ui, Func<IReadOnlyList<string>> findSeeds, CancellationToken cancel)
 {
     private readonly string _stage = Path.Combine(root, Paths.Stage);
     private readonly Transaction _transaction = new(root);
 
-    private sealed class Item(Manifest.Entry entry, int index, Manifest.Diff? diff)
+    private sealed class Item(Manifest.Entry entry, int index, string? was, Manifest.Diff? diff)
     {
         internal Manifest.Entry Entry { get; } = entry;
         internal int Index { get; } = index;
+        /// <summary>本机现在那份的哈希，没有就是 null</summary>
+        internal string? Was { get; } = was;
         internal Manifest.Diff? Diff { get; set; } = diff;
         internal long[] Blob => Diff?.blob ?? Entry.blob;
     }
 
     internal InstallResult Run(int crashAfter = -1)
     {
+        FolderGuard.Require(root);
         Directory.CreateDirectory(root);
-        using var mutex = new Mutex(false, "BetterGI-MCP.update." + Paths.ToHex(SHA256.Create().ComputeHash(
-            System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(root).ToLowerInvariant()))).Substring(0, 16));
+        return Exclusive(root, () =>
+        {
+            try
+            {
+                return RunLocked(crashAfter);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || _transaction.State != FolderState.Untouched)
+            {
+                throw new FolderException(_transaction.State, e);
+            }
+        });
+    }
+
+    /// <summary>同一个文件夹，同时只让一个窗口安装、更新或卸载。Global\：切换用户、远程桌面里打开的也算</summary>
+    internal static T Exclusive<T>(string root, Func<T> work)
+    {
+        var name = @"Global\BetterGI-MCP.update." + Paths.ToHex(SHA256.Create().ComputeHash(
+            System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(root).ToLowerInvariant()))).Substring(0, 16);
+        Mutex mutex;
         try
         {
-            if (!mutex.WaitOne(0))
-            {
-                throw new IOException(Lang.T("alreadyRunning"));
-            }
+            mutex = new Mutex(false, name);
         }
-        catch (AbandonedMutexException)
+        catch (UnauthorizedAccessException)
         {
-            // 上一个中途退出了，接着用
+            // 另一个是用管理员权限，或者别的用户打开的
+            throw new IOException(Lang.T("alreadyRunning"));
         }
 
-        try
+        using (mutex)
         {
-            return RunLocked(crashAfter);
-        }
-        finally
-        {
-            mutex.ReleaseMutex();
+            try
+            {
+                if (!mutex.WaitOne(0))
+                {
+                    throw new IOException(Lang.T("alreadyRunning"));
+                }
+            }
+            catch (AbandonedMutexException)
+            {
+                // 上一个中途退出了，接着用
+            }
+
+            try
+            {
+                return work();
+            }
+            finally
+            {
+                mutex.ReleaseMutex();
+            }
         }
     }
 
@@ -85,23 +129,41 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
 
         _transaction.Recover();
         var manifest = downloader.GetManifest();
-        if (IsNewer(InstalledVersion(root), manifest.version))
+        var installed = InstalledVersion(root);
+        if (Versions.IsNewer(installed, manifest.version))
         {
-            return new InstallResult(InstalledVersion(root)!, 0, manifest.News);
+            // 新旧混着又没有这一版的清单，修不了，不能说成“已是最新”
+            if (_transaction.IsBroken)
+            {
+                throw new IOException(Lang.T("oldManifest", manifest.version));
+            }
+
+            return new InstallResult(installed!, 0, manifest.News, downloader.MissedSource);
+        }
+
+        // 清单比更新程序自己还旧，说明两边都还没换上新版，或者有人拿旧清单来顶替。不往回装
+        if (Versions.IsNewer(FileVersionInfo.GetVersionInfo(Program.Self).ProductVersion, manifest.version))
+        {
+            throw new IOException(Lang.T("oldManifest", manifest.version));
         }
 
         var items = Plan(manifest);
         var deletes = FindObsolete(manifest);
         if (items.Count == 0 && deletes.Count == 0)
         {
+            _transaction.MarkWhole();
             _transaction.Clean();
-            return new InstallResult(manifest.version, 0, manifest.News);
+            return new InstallResult(manifest.version, 0, manifest.News, downloader.MissedSource);
         }
 
         Log.Write($"目标 {manifest.version}：写 {items.Count} 个文件（差分 {items.Count(i => i.Diff is not null)} 个），删 {deletes.Count} 个");
         CheckDisk(items);
         Directory.CreateDirectory(Path.Combine(_stage, "new"));
-        DownloadAndUnpack(manifest, items);
+        var (missing, reused) = Reuse(manifest, items);
+        if (missing.Count > 0)
+        {
+            DownloadAndUnpack(manifest, missing, reused);
+        }
 
         cancel.ThrowIfCancellationRequested();
         if (!ui.WaitForExit())
@@ -110,15 +172,18 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
 
         ui.Phase(Step.Replace, Lang.T("replacing"), Meter.Unknown);
-        _transaction.Commit(items.Select(i => (i.Entry.path, i.Index)).ToList(), deletes, crashAfter);
+        var kept = _transaction.Commit(items.Select(i => new NewContent(i.Entry.path, i.Index, i.Was, i.Entry.sha256)).ToList(), deletes, crashAfter);
         _transaction.Clean();
         Log.Write("完成");
-        return new InstallResult(manifest.version, items.Count + deletes.Count, manifest.News);
+        return new InstallResult(manifest.version, items.Count - kept + deletes.Count, manifest.News, Reused: reused);
     }
 
     private List<Item> Plan(Manifest manifest)
     {
         var items = new List<Item>();
+        // 自带的 User 文件，上一版装过、现在没有了，就是用户自己删的，不再补。User 整个没了的按重新装处理
+        var before = new HashSet<string>(Directory.Exists(Path.Combine(root, "User")) ? Paths.Installed(root).Where(Paths.IsUser) : Array.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
         long done = 0, total = manifest.files.Sum(f => f.size);
         for (var i = 0; i < manifest.files.Count; i++)
         {
@@ -126,13 +191,13 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             var entry = manifest.files[i];
             var hash = Paths.Hash(Paths.Full(root, entry.path));
             ui.Progress(done += entry.size, total);
-            // User 里的文件：和以前自带的一样才换，用户改过的留着
-            if (hash == entry.sha256 || hash is not null && Paths.IsUser(entry.path) && !entry.known.Contains(hash))
+            // User 里的文件：和以前自带的一样才换，用户改过的、删掉的都照他的
+            if (hash == entry.sha256 || Paths.IsUser(entry.path) && (hash is null ? before.Contains(entry.path) : !entry.known.Contains(hash)))
             {
                 continue;
             }
 
-            items.Add(new Item(entry, i, entry.diffs.FirstOrDefault(d => d.from == hash)));
+            items.Add(new Item(entry, i, hash, entry.diffs.FirstOrDefault(d => d.from == hash)));
         }
 
         return items;
@@ -158,14 +223,55 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
     }
 
-    private void DownloadAndUnpack(Manifest manifest, List<Item> items)
+    /// <summary>电脑上已有的 BetterGI 里有一模一样的文件，就复制到暂存区</summary>
+    /// <returns>还要下载的，和给用户看的一句话</returns>
+    private (List<Item> Missing, string Text) Reuse(Manifest manifest, List<Item> items)
     {
+        var seeds = findSeeds();
+        if (seeds.Count == 0)
+        {
+            return (items, "");
+        }
+
+        ui.Phase(Step.Download, Lang.T("reusing"), Meter.Percent);
+        var missing = new List<Item>();
+        long done = 0, total = items.Sum(i => i.Entry.size);
+        Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancel }, item =>
+        {
+            if (!seeds.Any(seed => Seeds.TryCopy(seed, item.Entry, _transaction.NewFile(item.Index))))
+            {
+                lock (missing)
+                {
+                    missing.Add(item);
+                }
+            }
+
+            ui.Progress(Interlocked.Add(ref done, item.Entry.size), total);
+        });
+        if (missing.Count == items.Count)
+        {
+            Log.Write("已有的 BetterGI 里没有能复用的文件");
+            return (items, "");
+        }
+
+        // 按真的要发的请求算，不拿文件大小充数
+        long Bytes(List<Item> list) => Downloader.Plan(manifest, list.Select(i => i.Blob)).Sum(s => s.Length);
+        var saved = Bytes(items) - Bytes(missing);
+        var text = Lang.T("reused", items.Count - missing.Count, saved >= 1 << 20 ? Size(saved) : $"{saved >> 10} KB");
+        Log.Write(text);
+        return (missing, text);
+    }
+
+    private void DownloadAndUnpack(Manifest manifest, List<Item> items, string reused)
+    {
+        using var tools = new PrivateFolder();
+        using var patcher = OpenPatcher(tools.File("hpatchz.exe"));
         for (var round = 0; items.Count > 0; round++)
         {
             var dir = Path.Combine(_stage, "dl");
             var segments = Downloader.Plan(manifest, items.Select(i => i.Blob));
             long done = 0, total = segments.Sum(s => s.Length);
-            ui.Phase(Step.Download, Lang.T("downloading"), Meter.Download);
+            ui.Phase(Step.Download, (Lang.T("downloading") + " " + reused).TrimEnd(), Meter.Download);
             downloader.Fetch(segments, dir, n => ui.Progress(Interlocked.Add(ref done, n), total));
 
             ui.Phase(Step.Verify, Lang.T("unpacking"), Meter.Percent);
@@ -174,7 +280,7 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             var bad = new List<Item>();
             Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancel }, item =>
             {
-                if (!Unpack(item, dir, segments))
+                if (!Unpack(item, dir, segments, patcher.Name))
                 {
                     lock (bad)
                     {
@@ -210,7 +316,7 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
     }
 
-    private bool Unpack(Item item, string dir, List<Segment> segments)
+    private bool Unpack(Item item, string dir, List<Segment> segments, string patcher)
     {
         var target = _transaction.NewFile(item.Index);
         try
@@ -227,8 +333,13 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
                 source.CopyTo(diff);
             }
 
-            RunPatch(item, target);
+            RunPatch(patcher, item);
             File.Delete(target + ".diff");
+            using (var written = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                written.Flush(true);
+            }
+
             return Paths.Hash(target) == item.Entry.sha256;
         }
         catch (InvalidDataException)
@@ -237,7 +348,8 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
     }
 
-    private static string WriteAndHash(Stream source, string target)
+    /// <summary>写完就落盘：完成标记是落盘的，不能标记在、文件却是空的</summary>
+    internal static string WriteAndHash(Stream source, string target)
     {
         using var sha = new SHA256Cng();
         using var file = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
@@ -249,25 +361,34 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             file.Write(buffer, 0, read);
         }
 
+        file.Flush(true);
         sha.TransformFinalBlock(buffer, 0, 0);
         return Paths.ToHex(sha.Hash);
     }
 
-    private static readonly object PatchLock = new();
-
-    private void RunPatch(Item item, string target)
+    /// <summary>每次重新释放补丁工具，和嵌在程序里的逐字节比对。返回的文件一直打开着，用完之前别的程序换不掉它</summary>
+    private static FileStream OpenPatcher(string file)
     {
-        var tool = Path.Combine(_stage, "hpatchz.exe");
-        lock (PatchLock)
+        using var source = typeof(Engine).Assembly.GetManifestResourceStream("hpatchz.exe")!;
+        using (var target = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            if (!File.Exists(tool))
-            {
-                using var source = typeof(Engine).Assembly.GetManifestResourceStream("hpatchz.exe")!;
-                using var file = File.Create(tool);
-                source.CopyTo(file);
-            }
+            source.CopyTo(target);
         }
 
+        var opened = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        source.Position = 0;
+        using var sha = new SHA256Cng();
+        if (sha.ComputeHash(source).SequenceEqual(sha.ComputeHash(opened)))
+        {
+            return opened;
+        }
+
+        opened.Dispose();
+        throw new InvalidDataException("hpatchz.exe");
+    }
+
+    private void RunPatch(string tool, Item item)
+    {
         // 用相对路径传参，安装目录里有中文也不受影响
         var old = @"..\" + item.Entry.path.Replace('/', '\\');
         var name = @"new\" + item.Index;
@@ -287,19 +408,6 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
     {
         var exe = Path.Combine(root, Paths.MainExe);
         return File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
-    }
-
-    /// <summary>本机的比清单还新，就不动（GitHub 或下载站有一边还没更新时会遇到）</summary>
-    internal static bool IsNewer(string? installed, string target)
-    {
-        var (a, b) = (Parse(installed), Parse(target));
-        return a is not null && b is not null && a.Value.CompareTo(b.Value) > 0;
-    }
-
-    private static (Version, long, int)? Parse(string? version)
-    {
-        var m = System.Text.RegularExpressions.Regex.Match(version ?? "", @"^(\d+\.\d+\.\d+)\+mcp\.(\d{8})(?:\.(\d+))?$");
-        return m.Success ? (new Version(m.Groups[1].Value), long.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 1) : null;
     }
 
     internal static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):F1} GB" : $"{Math.Max(1, bytes >> 20)} MB";

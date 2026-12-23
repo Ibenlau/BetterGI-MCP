@@ -219,10 +219,19 @@ function sha256File(file) {
   return hash.digest('hex');
 }
 
-// 只复制服务端和接入工具的代码与说明，不带测试和假程序
+// BGI_MCP 里缺了就不能用的入口：由 exe、cmd、窗口或别的进程按文件名打开，光查 import 查不出来
+const MUST_HAVE = ['server/server.mjs', 'server/win.ps1', 'setup/setup.mjs', 'setup/gui.mjs', 'setup/undo.mjs',
+  'setup/panel.ps1', 'setup/panel.xaml', 'setup/panel-row.xaml', 'setup/panel-lang.json',
+  'accounts/accounts.mjs', 'accounts/service.mjs', 'accounts/win-accounts.ps1', 'accounts/uac-free.ps1',
+  'accounts/panel.ps1', 'accounts/panel.xaml', 'accounts/panel-card.xaml', 'accounts/panel.ico', 'accounts/panel-lang.json',
+  'accounts/panel-common.ps1', 'accounts/panel-styles.xaml', 'accounts/panel-dark.json'];
+// import "./a.mjs"、from "./a.mjs"、import("./a.mjs")，只看相对路径
+const IMPORT_RE = /\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
+
+// 只复制服务端和接入工具的代码与说明，不带测试和假程序。测试不论扩展名：test.mjs、test-x.ps1、test_x.json、x.test.mjs
 function mcpFileReason(name) {
   if (name.startsWith('.')) return '隐藏文件';
-  if (/^test([-.].*)?\.([cm]?js|ps1)$/i.test(name) || /^fake-/i.test(name)) return '测试';
+  if (/^test([-_.].*)?\.[^.]+$/i.test(name) || /\.test\.[^.]+$/i.test(name) || /^fake-/i.test(name)) return '测试';
   if (name in ENTRY_CMDS) return null;
   if (!['.mjs', '.js', '.cjs', '.ps1', '.xaml', '.ico', '.md', '.json'].includes(lower(path.extname(name)))) return '不是代码或说明';
   return null;
@@ -342,11 +351,15 @@ export function pack(opts, log = console.log, testing = {}) {
       plan.push({ rel: `BGI_MCP/${sub}/${rel}`, src: path.join(dir, rel), from: '仓库' });
     }
   }
-  need(plan.some((p) => p.rel === 'BGI_MCP/server/server.mjs'), '仓库里缺 BGI_MCP/server/server.mjs');
-  need(plan.some((p) => p.rel === 'BGI_MCP/setup/setup.mjs'), '仓库里缺 BGI_MCP/setup/setup.mjs');
-  need(plan.some((p) => p.rel === 'BGI_MCP/accounts/service.mjs'), '仓库里缺 BGI_MCP/accounts/service.mjs');
-  for (const f of ['accounts/panel.ps1', 'accounts/panel.xaml', 'accounts/panel-card.xaml', 'accounts/panel.ico', 'accounts/panel-lang.json', 'accounts/panel-common.ps1', 'accounts/panel-styles.xaml', 'accounts/panel-dark.json',
-    'setup/panel.ps1', 'setup/panel.xaml', 'setup/panel-row.xaml', 'setup/panel-lang.json', 'setup/gui.mjs']) need(plan.some((p) => p.rel === `BGI_MCP/${f}`), `仓库里缺窗口文件 BGI_MCP/${f}`);
+  const packed = new Set(plan.map((p) => p.rel));
+  for (const f of MUST_HAVE) need(packed.has(`BGI_MCP/${f}`), `仓库里缺 BGI_MCP/${f}`);
+  // 代码引用的文件都要在包里：新加的模块漏了，或者引用了测试、BGI_MCP 外面的东西，用户那边一打开就报错
+  for (const p of plan.filter((q) => q.from === '仓库' && /\.[cm]?js$/i.test(q.rel))) {
+    for (const [, target] of fs.readFileSync(p.src, 'utf8').matchAll(IMPORT_RE)) {
+      const rel = path.posix.join(path.posix.dirname(p.rel), target);
+      need(packed.has(rel), `${p.rel} 引用的 ${rel} 不在发布包里`);
+    }
+  }
   for (const [cmd, sub] of Object.entries(ENTRY_CMDS)) {
     const cmdSrc = path.join(repo, 'BGI_MCP', sub, cmd);
     if (!need(fs.existsSync(cmdSrc), `仓库里缺双击入口 BGI_MCP/${sub}/${cmd}`)) continue;

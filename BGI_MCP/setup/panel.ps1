@@ -38,15 +38,18 @@ else { $script:lang = Get-DefaultLang ([Globalization.CultureInfo]::CurrentCultu
 # ---------- window ----------
 $rowXaml = Read-Xaml (Join-Path $here 'panel-row.xaml')
 $window = [Windows.Markup.XamlReader]::Parse((Read-Xaml (Join-Path $here 'panel.xaml')))
-Set-WindowIcon
-$window.Height = [Math]::Min(880, [Windows.SystemParameters]::WorkArea.Height - 20)
+Set-WindowLook
+$window.Height = [Math]::Min(760, [Windows.SystemParameters]::WorkArea.Height - 20)
 $ui = @{}
-foreach ($n in 'Main', 'Heading', 'LangBox', 'Summary', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccountsHead', 'Accounts', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskBox', 'AskTitle', 'AskText', 'AskCheck', 'AskInput', 'AskButtons') {
+foreach ($n in 'Main', 'Heading', 'LangBox', 'NavClients', 'NavChecks', 'NavAccounts', 'NavAccess', 'Scroll', 'Page', 'Summary', 'SumIcon', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccountsHead', 'Accounts', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
     $ui[$n] = $window.FindName($n)
 }
 $script:state = $null      # last "state": clients, guide, root
 $script:checks = $null     # last "check"
 $script:acc = $null        # last "accounts"
+$script:access = $null     # last "access": restricted, partial, full, oldOff, oldOn, closed, other, unknown
+$script:accessBusy = $false
+$script:accessAgain = $false
 $script:bgiRoot = ''       # picked by the user when BetterGI.exe is not above this folder
 $script:busy = $false
 $script:feedbackExe = Join-Path $here '..\..\BetterGI-MCP.update.exe'
@@ -58,7 +61,7 @@ function Start-Gui([string[]]$What, $Ctx, [scriptblock]$Then) {
 }
 function Set-Busy([bool]$On, [string]$Text = '') {
     $script:busy = $On
-    foreach ($n in 'Clients', 'Accounts', 'Access', 'RecheckBtn', 'LangBox') { $ui[$n].IsEnabled = -not $On }
+    foreach ($n in 'Clients', 'Accounts', 'RecheckBtn', 'LangBox') { $ui[$n].IsEnabled = -not $On }
     $ui.Bar.Visibility = $(if ($On) { 'Visible' } else { 'Collapsed' })
     if ($On) { Set-Status $Text }
 }
@@ -69,11 +72,12 @@ function Get-ErrorText($e) {
 }
 
 # ---------- rows ----------
-$script:colors = @{ ok = '#2E9E68'; bad = '#D9822B'; off = '#B4BAC6'; danger = '#C62828' }
-# $Go: @(text, style, scriptblock) or $null. $Menu: @(@(text, scriptblock), ...). Both scriptblocks see $this.Tag
-function Add-Row($Panel, [string]$Color, [string]$Name, [string]$Info, $Tag, $Go, [object[]]$Menu) {
+$script:colors = @{ ok = '#0F7B0F'; bad = '#D9822B'; off = '#8A8A8A'; danger = '#C42B1C' } # the texts say "orange dot", so not the yellow of the theme
+# $Icon: number in the Windows symbol font. $Color '': no dot, there is no state to show. $Go: @(text, style, scriptblock) or $null. $Menu: @(@(text, scriptblock), ...). Both scriptblocks see $this.Tag
+function Add-Row($Panel, [int]$Icon, [string]$Color, [string]$Name, [string]$Info, $Tag, $Go, [object[]]$Menu) {
     $row = [Windows.Markup.XamlReader]::Parse($rowXaml)
-    $row.FindName('Dot').Fill = Get-Brush $script:colors[$Color]
+    $row.FindName('Icon').Text = [string][char]$Icon
+    if ($Color) { $row.FindName('Dot').Fill = Get-Brush $script:colors[$Color] } else { $row.FindName('Dot').Visibility = 'Collapsed' }
     $row.FindName('Name').Text = $Name
     $row.FindName('Info').Text = $Info
     if (-not $Info) { $row.FindName('Info').Visibility = 'Collapsed' }
@@ -84,7 +88,7 @@ function Add-Row($Panel, [string]$Color, [string]$Name, [string]$Info, $Tag, $Go
     } else { $b.Visibility = 'Collapsed' }
     $more = $row.FindName('More')
     if ($Menu) {
-        $more.Content = [string][char]0x22EF
+        $more.Content = [string][char]0xE712
         $more.Style = $window.FindResource('Flat')
         $more.ToolTip = T 'more'
         [Windows.Automation.AutomationProperties]::SetName($more, "$(T 'more') $Name")
@@ -114,13 +118,15 @@ function Show-Clients {
         $menu = @()
         if ($c.connected) { $menu += , @((T 'disconnect'), { Show-Disconnect $this.Tag }) }
         if ($c.backups) { $menu += , @((T 'restore'), { Show-Backups $this.Tag }) }
-        Add-Row $ui.Clients $color $c.name (T "client.$($c.state)") $c $go $menu
+        Add-Row $ui.Clients 0xE99A $color $c.name (T "client.$($c.state)") $c $go $menu
     }
-    Add-Row $ui.Clients 'off' (T 'otherClient') (T 'otherClientText') $null @((T 'copy'), 'Btn', { Copy-Config }) $null
+    Add-Row $ui.Clients 0xE99A '' 'Cherry Studio' (T 'cherryInfo') $null @((T 'cherryGo'), 'Btn', { Show-Cherry }) @(, @((T 'cherryCopy'), { Copy-CherryLink }))
+    Add-Row $ui.Clients 0xE8C8 '' (T 'otherClient') (T 'otherClientText') $null @((T 'copy'), 'Btn', { Copy-Config }) $null
 }
 function Show-Checks {
     $ui.Checks.Children.Clear()
     $ui.ChecksHead.Visibility = $(if ($script:checks) { 'Visible' } else { 'Collapsed' })
+    $ui.NavChecks.IsEnabled = [bool]$script:checks
     if (-not $script:checks) { return }
     $bad = @($script:checks | Where-Object { $_.status -ne 'ok' })
     foreach ($c in $bad) {
@@ -128,44 +134,48 @@ function Show-Checks {
         if ($c.next) { $info += "`n" + $c.next }
         $go = $null
         if ($c.item -eq 'BetterGI.exe') { $go = @((T 'pick'), 'Primary', { if (Find-Root) { Update-State } }); $info = T 'pickText' }
-        Add-Row $ui.Checks $(if ($c.status -eq 'bad') { 'bad' } else { 'off' }) $c.item $info $null $go $null
+        Add-Row $ui.Checks 0xE7BA $(if ($c.status -eq 'bad') { 'bad' } else { 'off' }) $c.item $info $null $go $null
     }
     $good = @($script:checks | Where-Object { $_.status -eq 'ok' } | ForEach-Object { $_.item })
-    if ($good.Count) { Add-Row $ui.Checks 'ok' (T $(if ($bad.Count) { 'restOk' } else { 'allOk' })) ($good -join (T 'sep')) $null $null $null }
+    if ($good.Count) { Add-Row $ui.Checks 0xE9D9 'ok' (T $(if ($bad.Count) { 'restOk' } else { 'allOk' })) ($good -join (T 'sep')) $null $null $null }
 }
 function Show-Accounts {
     $ui.Accounts.Children.Clear()
-    Add-Row $ui.Accounts 'off' (T 'switcher') (T 'switcherText') $null @((T 'open'), 'Btn', { Open-Switcher }) $null
+    Add-Row $ui.Accounts 0xE8AB '' (T 'switcher') (T 'switcherText') $null @((T 'open'), 'Btn', { Open-Switcher }) $null
     if (-not $script:acc) { return }
     $on = $script:acc.ai
     $stale = $on -and $script:acc.runner -ne 'on' -and $script:acc.needsRunner # the folder was moved, or Claude came later
     $go = $(if ($stale) { , @((T 'fix'), 'Primary', { Set-Ai 'on' }) } elseif ($on) { , @((T 'turnOff'), 'Btn', { Show-AiOff }) } else { , @((T 'turnOn'), 'Btn', { Show-AiOn }) })
     $menu = @()
     if ($stale) { $menu += , @((T 'turnOff'), { Show-AiOff }) }
-    Add-Row $ui.Accounts $(if ($stale) { 'bad' } elseif ($on) { 'ok' } else { 'off' }) (T 'ai') (T $(if ($stale) { 'aiStale' } elseif ($on) { 'aiOnNow' } else { 'aiOffNow' })) $null $go $menu
+    Add-Row $ui.Accounts 0xE99A $(if ($stale) { 'bad' } elseif ($on) { 'ok' } else { 'off' }) (T 'ai') (T $(if ($stale) { 'aiStale' } elseif ($on) { 'aiOnNow' } else { 'aiOffNow' })) $null $go $menu
 }
 function Show-Access {
     $ui.Access.Children.Clear()
-    $on = Get-FullAccess
-    $go = $(if ($on) { @((T 'turnOff'), 'Btn', { Set-FullAccess $false }) } else { @((T 'turnOn'), 'Btn', { Show-FullAccess }) })
-    Add-Row $ui.Access $(if ($on) { 'danger' } else { 'off' }) (T 'access') (T $(if ($on) { 'accessOnNow' } else { 'accessOffNow' })) $null $go $null
+    $on = Test-FullAccess
+    $level = $(if ($script:access) { $script:access } else { 'loading' })
+    $info = T "access.$level"
+    if (@('restricted', 'partial', 'full', 'closed') -contains $level) { $info += "`n" + (T 'accessHow') }
+    Add-Row $ui.Access 0xEA18 $(if ($on) { 'danger' } elseif (@('restricted', 'partial') -contains $level) { 'ok' } else { 'off' }) (T 'access') $info $null $null $null
     if ($on) { foreach ($n in 'Name', 'Info') { $ui.Access.Children[0].FindName($n).Foreground = Get-Brush $script:colors.danger } }
 }
 # One sentence on top: what to do next. Routes (E12) are optional, so they do not count as a problem
 function Show-Summary {
-    $back = '#E9EDF5'; $title = T 'sum.loading'; $text = ''
+    $back = '#B3FFFFFF'; $icon = 0xE895; $color = '#9E000000'; $title = T 'sum.loading'; $text = ''
     if ($script:state -and $script:checks) {
         $bad = @($script:checks | Where-Object { $_.status -eq 'bad' -and $_.code -ne 'E12' }).Count + @($script:state.clients | Where-Object { @('other', 'broken') -contains $_.state }).Count
         $connected = @($script:state.clients | Where-Object { $_.state -eq 'ok' }).Count
         $installed = @($script:state.clients | Where-Object { $_.state -ne 'missing' }).Count
-        $back = '#FFF1DC'
+        $back = '#FFF4CE'; $icon = 0xE7BA; $color = '#9D5D00'
         if ($bad) { $title = T 'sum.bad' @{ n = $bad }; $text = T 'sum.badText' }
         elseif (-not $installed) { $title = T 'sum.none'; $text = T 'sum.noneText' }
         elseif (-not $connected) { $title = T 'sum.off'; $text = T 'sum.offText' }
-        else { $back = '#DDF3E7'; $title = T 'sum.ok'; $text = T 'sum.okText' }
+        else { $back = '#DFF6DD'; $icon = 0xE930; $color = '#0F7B0F'; $title = T 'sum.ok'; $text = T 'sum.okText' }
     }
-    if (Get-FullAccess) { $text = (@($text, "$(T 'access'): $(T 'accessOnNow')") | Where-Object { $_ }) -join "`n"; $back = '#FBE1E1' }
+    if (Test-FullAccess) { $text = (@($text, (T "access.$($script:access)")) | Where-Object { $_ }) -join "`n"; $back = '#FDE7E9'; $icon = 0xE7BA; $color = '#C42B1C' }
     $ui.Summary.Background = Get-Brush $back
+    $ui.SumIcon.Text = [string][char]$icon
+    $ui.SumIcon.Foreground = Get-Brush $color
     $ui.SumTitle.Text = $title
     $ui.SumText.Text = $text
     $ui.SumText.Visibility = $(if ($text) { 'Visible' } else { 'Collapsed' })
@@ -174,7 +184,7 @@ function Show-All {
     $window.Title = T 'title'
     $ui.Heading.Text = T 'title'
     foreach ($p in @('RecheckBtn', 'recheck'), @('GuideBtn', 'guide'), @('FeedbackBtn', 'feedback')) { $ui[$p[0]].Content = T $p[1] }
-    foreach ($p in @('ClientsHead', 'clients'), @('ChecksHead', 'checks'), @('AccountsHead', 'accounts'), @('AccessHead', 'accessHead')) { $ui[$p[0]].Text = T $p[1] }
+    foreach ($p in @('ClientsHead', 'clients'), @('ChecksHead', 'checks'), @('AccountsHead', 'accounts'), @('AccessHead', 'accessHead')) { $ui[$p[0]].Text = T $p[1]; $ui[$p[0].Replace('Head', '').Insert(0, 'Nav')].Content = T $p[1] }
     Show-Summary; Show-Clients; Show-Checks; Show-Accounts; Show-Access
 }
 
@@ -188,7 +198,7 @@ function Update-State([string]$Message = '', [string]$Kind = 'info') {
         Set-Busy $false
         if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad'; return }
         $script:state = $r
-        Show-Clients; Show-Summary; Show-Access
+        Show-Clients; Show-Summary
         if (-not $c.Message) { Set-Status '' }
     }
 }
@@ -205,7 +215,7 @@ function Update-Checks {
     }
 }
 function Update-Accounts { Start-Gui @('accounts') $null { param($r) if (-not $r.error) { $script:acc = $r; Show-Accounts } } }
-function Update-All { Update-State; Update-Checks; Update-Accounts }
+function Update-All { Update-State; Update-Checks; Update-Accounts; Update-Access }
 
 # ---------- AI clients ----------
 function Connect-Client($Client) {
@@ -253,7 +263,29 @@ function Copy-Config {
         param($r)
         if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad'; return }
         if (-not $r.ok) { Set-Status $r.text 'bad'; return }
-        try { [Windows.Clipboard]::SetDataObject($r.json, $true); Set-Status (T 'done.copied') 'ok' } catch { Set-Status (T 'copyFailed') 'bad' }
+        Copy-Text $r.json (T 'done.copied')
+    }
+}
+function Set-Clip([string]$Text) { [Windows.Clipboard]::SetDataObject($Text, $true) }
+function Open-Link([string]$Link) { Start-Process -FilePath $Link }
+function Copy-Text([string]$Text, [string]$Done) { try { Set-Clip $Text; Set-Status $Done 'ok' } catch { Set-Status (T 'copyFailed') 'bad' } }
+# Cherry Studio keeps its settings in its own database: only an import link, nothing to read back. See cherry.mjs
+function Show-Cherry {
+    Show-Ask (T 'cherryTitle') (T 'cherryText') $null @(@((T 'cancel'), 'Btn', $null), @((T 'cherryCopy'), 'Btn', { Copy-CherryLink }), @((T 'cherryGo'), 'Primary', { Open-Cherry }))
+}
+function Start-Cherry([scriptblock]$Then) {
+    if (-not $script:state.root -and -not (Find-Root)) { return }
+    Start-Gui @('cherry') $Then {
+        param($r, $then)
+        if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad' } elseif (-not $r.ok) { Set-Status $r.text 'bad' } else { & $then $r }
+    }
+}
+function Copy-CherryLink { Start-Cherry { param($r) Copy-Text $r.link (T 'done.cherryCopied') } }
+function Open-Cherry {
+    Start-Cherry {
+        param($r)
+        if ($r.found -eq $false) { Set-Status (T 'cherryMissing') 'bad'; return } # $null: could not tell, so try
+        try { Open-Link $r.link; Set-Status (T 'done.cherryOpened') 'ok' } catch { Set-Status (T 'cherryFailed') 'bad' }
     }
 }
 # Not inside a BetterGI folder: let the user point at BetterGI.exe
@@ -263,7 +295,7 @@ function Find-Root {
     if (-not $d.ShowDialog($window)) { return $false }
     $script:bgiRoot = Split-Path -Parent $d.FileName
     $script:state.root = $script:bgiRoot
-    Update-Checks; Show-Access
+    Update-Checks; Update-Access
     return $true
 }
 
@@ -286,41 +318,42 @@ function Set-Ai([string]$To) {
     }
 }
 
-# ---------- full access: BetterGI stops checking what a click would spend ----------
-# BetterGI reads this file before every click. Written here and not in gui.mjs on purpose: no command turns it on, only a person at this window
-function Get-AccessFile { if ($script:state.root) { Join-Path $script:state.root 'User\mcp-access.json' } }
-function Get-FullAccess { try { $v = ([IO.File]::ReadAllText((Get-AccessFile)) | ConvertFrom-Json).fullAccess; return ($v -is [bool] -and $v) } catch { return $false } }
-function Set-FullAccess([bool]$On) {
-    try {
-        $file = Get-AccessFile
-        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $file))
-        [IO.File]::WriteAllText($file, (@{ fullAccess = $On } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
-        Set-Status (T $(if ($On) { 'done.accessOn' } else { 'done.accessOff' })) $(if ($On) { 'bad' } else { 'ok' })
-    } catch { Set-Status (T 'accessFailed' @{ msg = $_.Exception.Message }) 'bad' }
-    Show-Access; Show-Summary
+# ---------- access level: chosen by the user on the MCP page of BetterGI, only shown here ----------
+# Asks BetterGI itself. Not from any file: other programs could change that
+function Update-Access {
+    if ($script:accessBusy) { $script:accessAgain = $true; return } # what is asked now may be outdated: ask once more afterwards
+    $script:accessBusy = $true
+    Start-Gui @('access') $null {
+        param($r)
+        $script:accessBusy = $false
+        if ($script:accessAgain) { $script:accessAgain = $false; Update-Access; return }
+        $script:access = $(if ($r.error) { 'unknown' } else { $r.access })
+        Show-Access; Show-Summary
+    }
 }
-# Red frame, and the red button works only after ticking the box. Cancel has the focus
-function Show-FullAccess {
-    if (-not $script:state.root -and -not (Find-Root)) { return }
-    Show-Ask (T 'accessTitle') (T 'accessText') $null @(@((T 'cancel'), 'Btn', $null), @((T 'accessGo'), 'Danger', { Set-FullAccess $true }))
-    $ui.AskBox.BorderThickness = 3
-    $ui.AskTitle.Foreground = Get-Brush $script:colors.danger
-    $ui.AskCheck.Content = T 'accessCheck'
-    $ui.AskCheck.IsChecked = $false
-    $ui.AskCheck.Visibility = 'Visible'
-    $ui.AskButtons.Children[1].IsEnabled = $false
+function Test-FullAccess { return @('full', 'oldOn') -contains $script:access }
+
+# ---------- left side: jumps to a part of the page, and shows which part is on top ----------
+$script:parts = 'Clients', 'Checks', 'Accounts', 'Access'
+$script:jumping = $false
+function Get-PartTop([string]$Part) { return $ui["$($Part)Head"].TranslatePoint((New-Object Windows.Point 0, 0), $ui.Page).Y }
+function Move-To([string]$Part) {
+    $script:jumping = $true # near the end the page cannot scroll that far: what was clicked stays marked
+    $ui["Nav$Part"].IsChecked = $true
+    $ui.Scroll.ScrollToVerticalOffset((Get-PartTop $Part) - 14) # 14: space above a heading
+    $ui.Scroll.UpdateLayout()
+    $script:jumping = $false
 }
-# not Click: screen readers tick the box without clicking it
-$ui.AskCheck.Add_Checked({ $ui.AskButtons.Children[1].IsEnabled = $true })
-$ui.AskCheck.Add_Unchecked({ $ui.AskButtons.Children[1].IsEnabled = $false })
-$ui.Overlay.Add_IsVisibleChanged({
-    if ($ui.Overlay.Visibility -eq 'Visible') { return }
-    $ui.AskBox.BorderThickness = 0
-    $ui.AskTitle.ClearValue([Windows.Controls.TextBlock]::ForegroundProperty)
-    $ui.AskCheck.Visibility = 'Collapsed'
-})
+function Show-Part {
+    if ($script:jumping) { return }
+    $at = $ui.Scroll.VerticalOffset
+    $part = @($script:parts | Where-Object { $ui["$($_)Head"].Visibility -eq 'Visible' -and (Get-PartTop $_) -le $at + 40 })
+    if ($part.Count) { $ui["Nav$($part[-1])"].IsChecked = $true }
+}
 
 # ---------- events ----------
+foreach ($part in $script:parts) { $ui["Nav$part"].Add_Click({ Move-To $this.Name.Substring(3) }) }
+$ui.Scroll.Add_ScrollChanged({ if ($_.VerticalChange) { Show-Part } })
 foreach ($l in $script:langs) { [void]$ui.LangBox.Items.Add($script:texts.$l.langName) }
 $ui.LangBox.SelectedIndex = [array]::IndexOf($script:langs, $script:lang)
 $ui.LangBox.Add_SelectionChanged({
@@ -345,6 +378,7 @@ $script:jobTimer.Add_Tick({
     Step-Jobs
 })
 $window.Add_Loaded({ $script:jobTimer.Start(); Update-All })
+$window.Add_Activated({ if ($script:access) { Update-Access } }) # back from BetterGI, the level may have changed
 $window.Add_Closed({ $script:jobTimer.Stop() })
 Show-All
 

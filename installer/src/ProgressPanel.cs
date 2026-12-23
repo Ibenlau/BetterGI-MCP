@@ -65,8 +65,8 @@ internal sealed class ProgressPanel
             var label = _steps[i].Text;
             label.Text = (i < at ? "✓ " : $"{i + 1}  ") + Lang.T("step" + _steps[i].Step);
             label.FontWeight = i == at ? FontWeights.SemiBold : FontWeights.Normal;
-            label.Foreground = Ui.Brush(i < at ? "#1F6B47" : i == at ? "#234A9A" : "#6B7280");
-            ((Border)label.Parent).Background = Ui.Brush(i < at ? "#DDF3E7" : i == at ? "#DCE5F8" : "#EEF1F6");
+            label.Foreground = Ui.Brush(i < at ? "#0F7B0F" : i == at ? "#FFFFFFFF" : "#9E000000");
+            ((Border)label.Parent).Background = Ui.Brush(i < at ? "#DFF6DD" : i == at ? "#0067C0" : "#09000000");
         }
 
         Draw();

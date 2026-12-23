@@ -10,7 +10,7 @@
 |---|---|---|
 | `--publish` | 增强版的 Release 产物目录 | 按第 10 节的编译参数编译出来，参数里要有 `-p:SelfContained=false`、`-p:PathMap=…`、`-p:Version=版本号` |
 | `--deps` | 这次编译留下的 `BetterGI.deps.json`，写着实际打进包的组件 | 分支里的 `BetterGenshinImpact/obj/Release/net8.0-windows10.0.22621.0/win-x64/`。要和 `--publish` 是同一次编译的，版本号对不上会停 |
-| `--updater` | `BetterGI-MCP.update.exe` | `node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <目录>`，要和 `--version` 同一个版本号 |
+| `--updater` | `BetterGI-MCP.update.exe` | `node installer/build.mjs --hpatchz <hpatchz.exe> --version <版本号> --out <目录>`，要和 `--version` 同一个版本号。先有签名用的公钥才能编译，见“给清单签名” |
 | `--nuget` | 可选，NuGet 包目录 | 默认 `%USERPROFILE%\.nuget\packages`，编译过就有 |
 | `--official` | 官方 BetterGI 0.68.0 的解压目录 | 只从里面取 `Assets/Map/Editor/index.html` 和 `Assets/Web/ScriptRepo/index.html` 两个文件，别的都不碰 |
 | `--node` | Node.js **v26.15.0** 官方 Windows x64 单文件 | <https://nodejs.org/dist/v26.15.0/win-x64/node.exe>，约 95 MB。脚本会核对 SHA-256，不是这一份就停 |
@@ -29,6 +29,8 @@ node.exe 的 SHA-256 写在 `pack.mjs` 开头的 `NODE` 常量里，取自 <http
 |---|---|
 | `BGI_MCP/server/` | `BGI_MCP/server/` |
 | `BGI_MCP/setup/`（含 `lang-*.mjs` 语言文件） | `BGI_MCP/setup/` |
+| `BGI_MCP/accounts/`（多账号切换，不含账号库 `data/`） | `BGI_MCP/accounts/` |
+| 最外层的双击入口 `切换账号.cmd`、`Switch-Account.cmd` | `BGI_MCP/accounts/` |
 | 最外层的双击入口 `接入AI客户端.cmd`、`反馈问题.cmd`，以及英文名的 `Connect-AI-Client.cmd`、`Report-Problem.cmd`（给非中文系统用） | `BGI_MCP/setup/` |
 | 最外层的使用说明 `使用说明.html`（简中）、`guide.zh-Hant.html`、`guide.en.html`、`guide.ja.html` | `docs/`，文件名不变 |
 
@@ -57,7 +59,7 @@ node release/pack.mjs `
 
 - **原样带上** Release 产物，但按上游发布流程去掉 `BetterGI.update.exe`、`*.pdb`、`*.lib`、`*ffmpeg*.dll`。
 - **从官方包补** 两个内置网页。
-- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`（不带测试、假程序、隐藏文件、子文件夹），两个双击入口和四份使用说明放最外层，`BGI_MCP/setup/` 里不重复放入口。
+- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`、`BGI_MCP/accounts/`（不带测试、假程序、隐藏文件、子文件夹），六个双击入口和四份使用说明放最外层，原来的文件夹里不重复放入口。`installer/` 只带编译好的 `BetterGI-MCP.update.exe`，源码和测试都不进包。
 - **写** `LICENSES/`：BetterGI 和 Node.js 的许可证原文，`源码地址.txt` 写版本号和源码网址；`第三方组件清单.txt` 和 `第三方许可证原文.txt` 按 `BetterGI.deps.json` 自动生成。
 - **写** `SHA256SUMS.txt`：每个文件一行“哈希 两个空格 相对路径”。在 Windows 上可以用 `Get-FileHash -Algorithm SHA256 文件` 对照。
 
@@ -69,7 +71,7 @@ node release/pack.mjs `
 
 ## 它会拦下什么
 
-缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`BetterGI-MCP.update.exe`、`Assets/`、官方包里的两个网页、`server.mjs`、`setup.mjs`、两个双击入口、四份使用说明、两份许可证、任何一个第三方组件的许可证原文。
+缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`BetterGI-MCP.update.exe`、`Assets/`、官方包里的两个网页、`BGI_MCP/` 里的必需文件（清单是 `pack.mjs` 的 `MUST_HAVE`）、六个双击入口、四份使用说明、两份许可证、任何一个第三方组件的许可证原文。
 
 发现下面这些也会停，**不会悄悄删掉**，要你自己去处理：
 
@@ -78,7 +80,8 @@ node release/pack.mjs `
 - 密钥：`.env`、`*.pem`、`*.key`、`*.pfx`、SSH 私钥这类文件；文本文件里像 `sk-…`、`AIza…`、`ghp_…`、私钥头这样的内容
 - 个人路径：任何文件（包括 exe、dll）里出现本机的用户目录，多半是编译时漏了 `PathMap`；文本文件里出现别人的 `C:\Users\某人\`、`/home/某人/`
 - 第三方脚本和参考代码：`BGI_MCP/`、`story-ref/`、`Repos/`，以及 `User/` 下的 `JsScript`、`AutoPathing`、`KeyMouseScript`、`ScriptGroup`
-- 两个双击入口不是 CRLF 换行
+- 双击入口不是 CRLF 换行
+- `BGI_MCP/` 里的代码用 `import` 引用了没打进包的文件（新模块漏了，或者引用了测试）
 - 使用说明里的相对链接（含 URL 编码的中文文件名）指向的文件不在包里、指到包外，或写成了绝对路径。网址和页内锚点不查
 - Release 产物最外层有和双击入口、使用说明、`SHA256SUMS.txt` 同名的文件
 - 输出目录、`输出目录.partial`、`输出目录.zip` 已经存在：不覆盖，请换个名字
@@ -103,11 +106,35 @@ node release/online.mjs --new release\out\v06\BetterGI-MCP --version 0.68.0+mcp.
 - `--tools` 里放 HDiffPatch v5.1.3 官方 Windows 64 位版的 `hdiffz.exe` 和 `hpatchz.exe`，下载地址和哈希在 `installer/build.mjs` 开头，对不上会停。
 - `--prev` 一定要给（v0.5 是第一版，没有）：没变的内容引用以前的 pack，不重复上传；历代旧版的残留清单也从这里接着传下去。
 - `--old` 给以前公开过的发布包，能从哪几版用差分升级就给哪几版。没给到的版本也能升，只是下载完整文件。
-- 先把 `release/highlights.json` 改成这一版的：版本号，四种语言各几条用户最感受得到的变化。更新完会显示在窗口里。版本号没改会停。
+- 先把 `release/highlights.json` 改成这一版的：版本号，四种语言各几条用户最感受得到的变化。更新完会显示在窗口里。版本号没改会停。发版日期还没定时，版本号先写成 `0.68.0+mcp.YYYYMMDD`：测试能过，`online.mjs` 不认，**发版当天要换成真的日期**。
+
+## 给清单签名
+
+更新程序只装用维护者私钥签过名的 `online.json`。没签名的，`publish-r2.mjs` 不让上传。
+
+**第一次，只做一回。** 在自己的终端里跑（要输口令，输入时不显示），私钥放在仓库外面：
+
+```powershell
+node release/sign.mjs keygen --out D:\keys\bettergi-mcp-main.pem
+node release/sign.mjs keygen --out E:\bettergi-mcp-spare.pem
+```
+
+公钥会自动写进 `installer/update-keys.json`，提交它，再编译更新程序。第二把是备用的：第一把丢了或泄露时，用它签一版，把第一把从公钥表里删掉，再补一把新的。两把都丢了，已经装好的用户就收不到更新了，只能重新下载安装程序。
+
+- 备用的那把直接放 U 盘（上面的 `E:`），平时拔下来；第一把也另外备份一份。口令记在别处，不和私钥放在一起。
+- **私钥和口令不提交、不上传、不贴到聊天里**，也不要交给 AI。
+
+**每次发版**，`online.mjs` 生成清单之后、发 GitHub Release 之前：
+
+```powershell
+node release/sign.mjs sign --key D:\keys\bettergi-mcp-main.pem --online release\out\v06\online
+```
+
+它直接改那个 `online.json`，并用公钥表核对一遍，钥匙不对会停。签完再改清单，要重新签。
 
 ## 传到国内下载站
 
-GitHub Release 发出去之后再做，附件要有四个：完整压缩包、`BetterGI-MCP.OnlineInst.exe`（就是 `BetterGI-MCP.update.exe` 改个名）、`online.json`、这一版的 pack。`publish-r2.mjs` 把同样的四个文件传到 `https://dl.monodock.org/bettergi-mcp/`，再更新客户端查的 `latest.json`。
+GitHub Release 发出去之后再做，附件要有四个：完整压缩包、`BetterGI-MCP.OnlineInst.exe`（就是 `BetterGI-MCP.update.exe` 改个名）、签过名的 `online.json`、这一版的 pack。`publish-r2.mjs` 把同样的四个文件传到 `https://dl.monodock.org/bettergi-mcp/`，再更新客户端查的 `latest.json`。
 
 先预览，不联网、不需要凭据：
 
@@ -138,11 +165,12 @@ node --env-file=release/.env release/publish-r2.mjs --zip … --installer … --
 ```
 node release/test.mjs
 node release/test-r2.mjs
+node release/test-sign.mjs
 node installer/test.mjs --tools <HDiffPatch 工具文件夹>
 ```
 
-`installer/test.mjs` 只能在装了 .NET 8 的 Windows 上跑：真的编译并运行安装程序，下载站用本机假的，测安装、差分升级、限流、断网续传、中途被结束后退回、文件被占用、卸载。约三分钟。
+`installer/test.mjs` 只能在装了 .NET 8 的 Windows 上，用普通权限的终端跑：真的编译并运行安装程序，下载站用本机假的，签名用当场生成的钥匙，测安装、差分升级、签名不对、两边版本不一样、限流、断网续传、中途被结束后退回、文件被占用、卸载。约四分钟。
 
-`test-r2.mjs` 在本机起一个假的下载站，测签名、上传、重跑跳过和几条拦截，不联网。`test.mjs` 测打包：
+`test-r2.mjs` 在本机起一个假的下载站，测上传、重跑跳过和几条拦截，不联网。`test-sign.mjs` 测清单签名，钥匙当场生成、用完就丢。`test.mjs` 测打包：
 
-在临时目录里造假的 Release 产物、官方包和仓库，测主路径（目录结构、排除、校验和、zip 里的中文名，以及四份说明、两个入口、语言文件都在该在的位置）和几条拦截（输出已存在、node.exe 不对、混入配置/日志/本机路径/密钥、和包里文件重名、缺必需文件、入口不是 CRLF、说明里的链接失效、参数不对）。Linux、Windows 都能跑，跑完删掉临时目录。
+在临时目录里造假的 Release 产物、官方包和仓库，测主路径（目录结构、排除、校验和、zip 里的中文名，以及四份说明、双击入口、语言文件都在该在的位置）和几条拦截（输出已存在、node.exe 不对、混入配置/日志/本机路径/密钥、和包里文件重名、缺必需文件、入口不是 CRLF、说明里的链接失效、参数不对）。另外拿真仓库的文件打一次，看有没有漏打、误打，并检查四语更新亮点条数一致。Linux、Windows 都能跑，跑完删掉临时目录。

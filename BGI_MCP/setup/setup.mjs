@@ -12,8 +12,9 @@
 // 按子域分在几个文件里：
 //   common.mjs   共用常量      clients.mjs  各客户端的配置位置    config.mjs  读写、备份、还原
 //   checks.mjs   体检          actions.mjs  接入、撤销、还原      menu.mjs    菜单
+//   cherry.mjs   Cherry Studio 的导入链接（不碰它的数据）
 //   i18n.mjs     选语言、取文案  lang-*.mjs   各语言的文案
-//   accounts.mjs 多账号切换的可选设置（菜单第 7 项）
+//   accounts.mjs 多账号切换的可选设置（菜单第 7 项）    undo.mjs   卸载前的收尾，由更新程序调用
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +24,7 @@ import { CLIENT_IDS, CLIENTS, targetName } from "./clients.mjs";
 import { pickLang, setLang, t, takeLang } from "./i18n.mjs";
 import { checkNode, formatChecks, runChecks } from "./checks.mjs";
 import { collectBackups, configure, desiredEntry, doRestore, findBackup, findBgiRoot, formatBackups } from "./actions.mjs";
+import { importToCherry } from "./cherry.mjs";
 import { confirm, lineReader, menu } from "./menu.mjs";
 
 export * from "./common.mjs";
@@ -30,9 +32,10 @@ export * from "./clients.mjs";
 export * from "./config.mjs";
 export * from "./checks.mjs";
 export * from "./actions.mjs";
+export * from "./cherry.mjs";
 export * from "./i18n.mjs";
 
-const COMMANDS = ["check", "install", "uninstall", "restore", "print"];
+const COMMANDS = ["check", "install", "uninstall", "restore", "print", "cherry"];
 
 async function restore({ clients, configPath, ctx, log, ask, backup }) {
   const list = collectBackups({ clients, configPath, ctx });
@@ -57,15 +60,15 @@ async function restore({ clients, configPath, ctx, log, ask, backup }) {
 
 /**
  * 命令行入口。写了 --lang 就换成那种语言（规则和系统语言一样，见 pickLang），没写就保持当前语言。
- * 只写了 --lang、没有别的参数时，和不带参数一样进菜单。
+ * 只写了 --lang、没有别的参数时，和不带参数一样进菜单。cherry 只给测试换成假的。
  */
-export async function main(rawArgv = process.argv.slice(2), { ctx = context(), log = console.log, ask } = {}) {
+export async function main(rawArgv = process.argv.slice(2), { ctx = context(), log = console.log, ask, cherry } = {}) {
   const { lang, rest: argv } = takeLang(rawArgv);
   if (lang === null) { log(t("arg.bad", { msg: t("arg.noLang"), help: t("help") })); return 2; }
   if (lang !== undefined) setLang(pickLang(lang));
   if (!argv.length || (argv.length === 1 && argv[0] === "menu")) {
     const reader = ask ? null : lineReader();
-    try { return await menu({ main: (a, o) => main(a, { ctx, ...o }), ask: ask ?? reader.ask, log, findRoot: findBgiRoot }); }
+    try { return await menu({ main: (a, o) => main(a, { ctx, cherry, ...o }), ask: ask ?? reader.ask, log, findRoot: findBgiRoot }); }
     finally { reader?.close(); }
   }
   let parsed;
@@ -97,11 +100,11 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   }
   const found = findBgiRoot(v["bgi-root"]), root = found.root;
   if (cmd === "check") {
-    const results = await runChecks({ root, found, clients, configPath: v.config, ctx });
+    const results = await runChecks({ root, found, clients, configPath: v.config, ctx, cherry: !explicitClient });
     log(formatChecks(results));
     return results.some((r) => r.status === BAD) ? 1 : 0;
   }
-  // install 和 print 都要先确定 BetterGI 目录和服务端
+  // install、print 和 cherry 都要先确定 BetterGI 目录和服务端
   if (!root) { log(`${found.error}\n${found.next}`); return 1; }
   if (!existsSync(SERVER)) { log(t("setup.noServer", { file: SERVER, next: t("pkg.broken") })); return 1; }
   const node = checkNode();
@@ -111,6 +114,7 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
     log(JSON.stringify({ mcpServers: { [KEY]: desiredEntry("claude", root) } }, null, 2));
     return 0;
   }
+  if (cmd === "cherry") return importToCherry({ root, dryRun: v["dry-run"], log, ...cherry });
   log(t("setup.root", { root, how: found.how }));
   const r = configure({ mode: "install", clients, root, configPath: v.config, dryRun: v["dry-run"], ctx, explicitClient });
   if (!r.touched) r.lines.push(t("install.none"));

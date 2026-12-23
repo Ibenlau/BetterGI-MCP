@@ -24,6 +24,7 @@ export default {
   node setup.mjs restore                   列出配置文件的备份；在命令行窗口里运行时可以选一个还原
   node setup.mjs restore --backup <文件>   用指定的备份还原
   node setup.mjs print                     打印一段 JSON，给其他客户端手动粘贴
+  node setup.mjs cherry                    导入到 Cherry Studio（v2.2.10 以上）。加 --dry-run 只显示导入链接
 
 可选：
   --bgi-root <目录>   BetterGI.exe 所在目录。不填就从本工具所在位置往上找
@@ -38,7 +39,7 @@ export default {
   "setup.nodeBad": "{detail}。{next}",
   "setup.root": "BetterGI 目录：{root}（{how}）",
   "print.intro": "把下面这段放进客户端的 MCP 配置。已经有 \"mcpServers\" 时，只把 \"{key}\" 这一项加进去：\n",
-  "install.none": "没有找到已装的 Claude Desktop、Cursor 或 Antigravity。其他客户端请运行：node setup.mjs print，把打印的内容粘进它的 MCP 配置。",
+  "install.none": "没有找到已装的 Claude Desktop、Cursor 或 Antigravity。用 Cherry Studio 请运行：node setup.mjs cherry。其他客户端请运行：node setup.mjs print，把打印的内容粘进它的 MCP 配置。",
   "restore.notBackup": "这不是本工具认得的备份：{path}\n先运行 node setup.mjs restore 看看有哪些备份；备份在 --config 指定的位置时，要同时写 --client 和 --config。",
   "restore.howTo": "\n要还原哪一个，运行：node setup.mjs restore --backup \"上面列出的备份路径\"",
   "restore.pick": "\n输入要还原的编号，然后按回车（直接回车取消）：",
@@ -56,10 +57,11 @@ export default {
   5  退出
   6  切换语言（Language）
   7  多账号切换（可选）：账号执行器、免 UAC
-  8  反馈问题：写一句话就能提交，不用注册账号`,
+  8  反馈问题：写一句话就能提交，不用注册账号
+  9  导入到 Cherry Studio（v2.2.10 以上）`,
   "menu.prompt": "\n请输入数字，然后按回车：",
   "menu.bye": "已退出。",
-  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 8 之间的数字。",
+  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 9 之间的数字。",
   "menu.feedbackOpen": "反馈窗口已打开。",
   "menu.feedbackMissing": "没找到 BetterGI-MCP.update.exe，安装不完整。可以到这里反馈：{url}",
   "menu.confirmUninstall": "确定要撤销接入吗？改之前会先备份。输入 y 确定，直接回车取消：",
@@ -158,6 +160,16 @@ export default {
   "after.cursor": "请重启 Cursor，或在 Cursor 的 MCP 设置里刷新。",
   "after.antigravity": "请在 Antigravity 的“设置 → Customizations”里点 Refresh 刷新 MCP 服务，或者重启 Antigravity。",
 
+  // ---------- Cherry Studio（走导入链接，见 cherry.mjs） ----------
+  "cherry.tips": "导入到 Cherry Studio，先看这三点：\n  1. 要用 Cherry Studio v{min} 以上，旧版会丢截图。\n  2. 它弹窗时确认信任。导入后默认是关着的，要到它的 MCP 页，自己打开 bettergi 的开关。\n  3. 模型选能看图、上下文 256K 以上的，比如阿里云百炼的视觉模型。用百炼的话，先打开“免费额度用完即停”，免得额度用完后自动扣费。\n以前导入过的，先在它的 MCP 页删掉旧的 bettergi，不然会有两个。",
+  "cherry.link": "导入链接（打不开时，复制整行，粘贴到浏览器地址栏，按回车）：",
+  "cherry.opened": "已请系统打开 Cherry Studio。导没导进去要在它里面看：确认信任，再到 MCP 页打开 bettergi 的开关。",
+  "cherry.openFailed": "没能打开导入链接。请先打开一次 Cherry Studio 再试，或者复制上面的链接，粘贴到浏览器地址栏，按回车。",
+  "cherry.missing": "没找到 Cherry Studio，可能没装或还没打开过",
+  "cherry.missingNext": "要用它的话，先装好 v{min} 以上并打开一次，再打开“接入AI客户端.cmd”，在 Cherry Studio 那一行点“一键导入”。不用它就不用管。",
+  "cherry.cannotRead": "它走导入链接，设置存在它自己的数据里，体检读不到，不知道接没接好",
+  "cherry.lookThere": "打开 Cherry Studio 的 MCP 页，看有没有 bettergi、开关开没开。没有的话，打开“接入AI客户端.cmd”，在 Cherry Studio 那一行点“一键导入”。BetterGI 的文件夹移动过，就删掉旧的再导入一次。",
+
   // ---------- 读写配置 ----------
   "json.at": "第 {line} 行附近格式不对",
   "json.atUnknown": "格式不对（可能是文件不完整）",
@@ -226,7 +238,7 @@ export default {
   "E06.what": "BetterGI 还没连上游戏",
   "E06.fix": "1. 打开原神，等进到游戏里。2. 在 BetterGI 首页点“启动”；如果按钮已经是“停止”，先点“停止”，再点“启动”",
   "E07.what": "游戏窗口不在最前面",
-  "E07.fix": "点一下游戏窗口。每次给 AI 发完消息，都要点一下游戏窗口，让它留在最前面",
+  "E07.fix": "点一下游戏窗口。想省事的话，在 BetterGI 的“设置 → 其他设置”里打开“游戏失去焦点时候，强制恢复激活游戏窗口”，AI 操作前会自己把游戏切回来",
   "E08.what": "游戏窗口最小化了",
   "E08.fix": "点任务栏上的原神图标，把窗口还原。AI 操作期间不要最小化",
   "E09.what": "游戏窗口被挡住，或有一部分在屏幕外",
@@ -239,4 +251,14 @@ export default {
   "E13.fix": "AI 只能操作装在这台电脑上的原神。请打开电脑版游戏再试",
   "E14.what": "BetterGI 截不到游戏画面",
   "E14.fix": "1. 在 BetterGI 首页点“停止”，再点“启动”。2. 还不行就把首页的“截图模式”换成另一种，再点“启动”",
+  "E17.what": "BetterGI 没有管理员权限，按键和鼠标都送不进游戏",
+  "E17.fix": "1. 退出 BetterGI（右下角托盘图标也要退出）。2. 重新打开它，弹出“是否允许更改”时点“是”。游戏不用关。3. 没有弹出来的话，右键点 BetterGI，选“以管理员身份运行”",
+
+  // 卸载前的收尾（undo.mjs）
+  "undo.client": "{name} 里的接入",
+  "undo.runner": "账号执行器的计划任务",
+  "undo.uacFree": "“不再弹框”的管理员任务",
+  "undo.access": "给 AI 的权限设置",
+  "undo.needAdmin": "要在弹出的权限框里点“是”才能删",
+  "undo.failed": "{what}：{msg}",
 };

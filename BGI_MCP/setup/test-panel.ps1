@@ -6,6 +6,10 @@ $env:BGI_PANEL_TEST = $Dir
 $prefs = Join-Path $Dir 'panel.json'
 [IO.File]::WriteAllText($prefs, '{"lang":"ja","game":"hk4e_cn","askedSave":true}')
 . (Join-Path $PSScriptRoot 'panel.ps1') -Node $Node -Cli (Join-Path $PSScriptRoot 'test-panel-cli.mjs') -PrefFile $prefs -NoShow
+# Not the real clipboard, and never really open the import link
+$script:clip = ''; $script:opened = ''; $script:openFails = $false
+function Set-Clip([string]$Text) { $script:clip = $Text }
+function Open-Link([string]$Link) { if ($script:openFails) { throw 'cannot open' }; $script:opened = $Link }
 
 function Wait-Until([string]$What, [scriptblock]$Cond, [int]$Seconds = 25) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -31,7 +35,8 @@ function Save-Shot([string]$Name) {
     $c = $window.Content; $c.UpdateLayout()
     $w = [int]$c.ActualWidth; $h = [int]$c.ActualHeight
     $v = New-Object Windows.Media.DrawingVisual
-    $d = $v.RenderOpen(); $d.DrawRectangle((New-Object Windows.Media.VisualBrush $c), $null, (New-Object Windows.Rect 0, 0, $w, $h)); $d.Close()
+    $r = New-Object Windows.Rect 0, 0, $w, $h
+    $d = $v.RenderOpen(); $d.DrawRectangle($window.Background, $null, $r); $d.DrawRectangle((New-Object Windows.Media.VisualBrush $c), $null, $r); $d.Close()
     $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($w * 1.5)), ([int]($h * 1.5)), 144, 144, ([Windows.Media.PixelFormats]::Pbgra32)
     $bmp.Render($v)
     $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
@@ -50,7 +55,7 @@ try {
     Wait-Idle 'language'
     $p = [IO.File]::ReadAllText($prefs) | ConvertFrom-Json
     Assert ($p.lang -eq $ShotLang -and $p.game -eq 'hk4e_cn' -and $p.askedSave) 'language saved, other fields kept'
-    Assert ($ui.Clients.Children.Count -eq 4 -and $ui.SumTitle.Text -eq (T 'sum.off')) 'nothing connected yet'
+    Assert ($ui.Clients.Children.Count -eq 5 -and $ui.SumTitle.Text -eq (T 'sum.off')) 'nothing connected yet'
     Assert ((Get-Part $ui.Clients 2 'Go').Visibility -eq 'Collapsed') 'not installed: no button'
     Save-Shot '1-start'
     Write-Output 'PASS start'
@@ -83,6 +88,24 @@ try {
     Assert ($script:state.clients[1].state -eq 'ok') 'reconnected'
     Write-Output 'PASS broken and moved'
 
+    Click (Get-Part $ui.Clients 3 'Go')
+    Assert ($ui.Overlay.Visibility -eq 'Visible' -and $ui.AskText.Text -eq (T 'cherryText') -and -not $script:opened) 'Cherry Studio: tips first'
+    Save-Shot '8-cherry'
+    Click-Answer 2; Wait-Idle 'cherry missing'
+    Assert (-not $script:opened -and $ui.Status.Text -eq (T 'cherryMissing')) 'Cherry Studio is not installed: says so, opens nothing'
+    Click-Menu $ui.Clients 3 0; Wait-Idle 'cherry copy'
+    Assert ($script:clip.StartsWith('cherrystudio://mcp/install?servers=') -and $ui.Status.Text -eq (T 'done.cherryCopied')) 'import link copied from the menu'
+    [IO.File]::WriteAllText((Join-Path $Dir 'cherry.txt'), '')
+    Click (Get-Part $ui.Clients 3 'Go'); Click-Answer 2; Wait-Idle 'cherry open'
+    Assert ($script:opened -ceq $script:clip -and $ui.Status.Text -eq (T 'done.cherryOpened')) 'import link opened'
+    Save-Shot '9-cherry-opened'
+    $script:openFails = $true; $script:clip = ''
+    Click (Get-Part $ui.Clients 3 'Go'); Click-Answer 2; Wait-Idle 'cherry fails'
+    Assert ($ui.Status.Text -eq (T 'cherryFailed')) 'link cannot be opened: says what to do'
+    Click (Get-Part $ui.Clients 3 'Go'); Click-Answer 1; Wait-Idle 'cherry copy from the question'
+    Assert ($script:clip -ceq $script:opened) 'import link copied from the question'
+    Write-Output 'PASS Cherry Studio'
+
     Click (Get-Part $ui.Accounts 1 'Go'); Save-Shot '5-ai'
     Assert (-not (Test-Path (Join-Path $Dir 'ai-switch.json'))) 'AI switching: asks first'
     Click-Answer 1; Wait-Idle 'ai on'
@@ -95,21 +118,26 @@ try {
     Assert (-not $script:acc.ai -and $script:acc.runner -eq 'off') 'off removes the runner too'
     Write-Output 'PASS AI switching'
 
-    $file = Join-Path $script:state.root 'User\mcp-access.json'
-    Click (Get-Part $ui.Access 0 'Go')
-    Assert ($ui.AskBox.BorderThickness.Left -eq 3 -and -not $ui.AskButtons.Children[1].IsEnabled) 'full access: red warning, needs the tick'
-    Click-Answer 0
-    Assert (-not (Test-Path $file) -and $ui.AskCheck.Visibility -eq 'Collapsed') 'cancel changes nothing'
-    Click (Get-Part $ui.Access 0 'Go')
-    $ui.AskCheck.IsChecked = $true
-    Save-Shot '7-access'
-    Click-Answer 1
-    Assert ([IO.File]::ReadAllText($file) -eq '{"fullAccess":true}' -and (Get-Part $ui.Access 0 'Info').Text -eq (T 'accessOnNow')) 'full access on'
-    Save-Shot '8-access-on'
-    Click (Get-Part $ui.Access 0 'Go')
-    Assert ([IO.File]::ReadAllText($file) -eq '{"fullAccess":false}') 'one click turns it off'
-    Write-Output 'PASS full access'
+    Assert ($script:access -eq 'closed' -and (Get-Part $ui.Access 0 'Go').Visibility -eq 'Collapsed') 'access level: BetterGI is closed, nothing to press'
+    $file = Join-Path $Dir 'bgi-status.json'
+    foreach ($case in @('{"accessLevel":"partial","fullAccess":false}', 'partial'), @('{"accessLevel":"full","fullAccess":true}', 'full'), @('{"fullAccess":true}', 'oldOn'), @('{"accessLevel":"restricted","fullAccess":false}', 'restricted')) {
+        [IO.File]::WriteAllText($file, $case[0])
+        Click $ui.RecheckBtn; Wait-Idle "access level $($case[1])"
+        $text = T "access.$($case[1])"
+        Assert ($script:access -eq $case[1] -and (Get-Part $ui.Access 0 'Info').Text.StartsWith($text)) "access level $($case[1]) is shown"
+        Assert ($ui.SumText.Text.Contains($text) -eq (@('full', 'oldOn') -contains $case[1])) 'full access is also shown at the top'
+        Save-Shot "7-access-$($case[1])"
+    }
+    Assert (-not (Test-Path (Join-Path $script:state.root 'User\mcp-access.json'))) 'the window does not write the old switch'
+    Write-Output 'PASS access level'
 
-    foreach ($i in 0..3) { $ui.LangBox.SelectedIndex = $i; Wait-Idle 'language'; Set-Status ''; Save-Shot "6-$($script:langs[$i])" }
+    $height = $window.Height; $window.Height = $window.MinHeight; $window.UpdateLayout()
+    foreach ($part in 'Access', 'Accounts', 'Checks', 'Clients') { Click $ui["Nav$part"]; Assert ($ui["Nav$part"].IsChecked -and ($part -eq 'Clients') -eq ($ui.Scroll.VerticalOffset -lt 40)) "left side: $part" }
+    $ui.Scroll.ScrollToEnd(); $ui.Scroll.UpdateLayout()
+    Assert (-not $ui.NavClients.IsChecked) 'scrolling moves the mark along'
+    Click $ui.NavClients; $window.Height = $height; $window.UpdateLayout()
+    Write-Output 'PASS left side'
+
+    foreach ($i in 0..3) { $ui.LangBox.SelectedIndex = $i; Wait-Idle 'language'; Set-Status ''; Save-Shot "6-$($script:langs[$i])"; Click (Get-Part $ui.Clients 3 'Go'); Save-Shot "8-cherry-$($script:langs[$i])"; Click-Answer 0 }
     Write-Output 'PASS languages'
 } finally { $window.Close() }

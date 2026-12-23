@@ -24,6 +24,7 @@ export default {
   node setup.mjs restore                   列出設定檔的備份；在命令列視窗裡執行時可以選一個還原
   node setup.mjs restore --backup <檔案>   用指定的備份還原
   node setup.mjs print                     印出一段 JSON，讓其他用戶端手動貼上
+  node setup.mjs cherry                    匯入到 Cherry Studio（v2.2.10 以上）。加 --dry-run 只顯示匯入連結
 
 選用：
   --bgi-root <資料夾>  BetterGI.exe 所在的資料夾。不填就從本工具所在位置往上找
@@ -38,7 +39,7 @@ export default {
   "setup.nodeBad": "{detail}。{next}",
   "setup.root": "BetterGI 資料夾：{root}（{how}）",
   "print.intro": "把下面這段放進用戶端的 MCP 設定。已經有 \"mcpServers\" 時，只要把 \"{key}\" 這一項加進去：\n",
-  "install.none": "沒有找到已安裝的 Claude Desktop、Cursor 或 Antigravity。其他用戶端請執行：node setup.mjs print，把印出的內容貼進它的 MCP 設定。",
+  "install.none": "沒有找到已安裝的 Claude Desktop、Cursor 或 Antigravity。用 Cherry Studio 請執行：node setup.mjs cherry。其他用戶端請執行：node setup.mjs print，把印出的內容貼進它的 MCP 設定。",
   "restore.notBackup": "這不是本工具認得的備份：{path}\n請先執行 node setup.mjs restore 看看有哪些備份；備份在 --config 指定的位置時，要同時寫 --client 和 --config。",
   "restore.howTo": "\n要還原哪一個，請執行：node setup.mjs restore --backup \"上面列出的備份路徑\"",
   "restore.pick": "\n輸入要還原的編號，然後按 Enter（直接按 Enter 取消）：",
@@ -56,10 +57,11 @@ export default {
   5  結束
   6  切換語言（Language）
   7  多帳號切換（選用）：帳號執行器、免 UAC
-  8  回報問題：寫一句話就能送出，不用註冊帳號`,
+  8  回報問題：寫一句話就能送出，不用註冊帳號
+  9  匯入到 Cherry Studio（v2.2.10 以上）`,
   "menu.prompt": "\n請輸入數字，然後按 Enter：",
   "menu.bye": "已結束。",
-  "menu.noSuch": "沒有「{a}」這一項，請輸入 1 到 8 之間的數字。",
+  "menu.noSuch": "沒有「{a}」這一項，請輸入 1 到 9 之間的數字。",
   "menu.feedbackOpen": "回報視窗已開啟。",
   "menu.feedbackMissing": "沒找到 BetterGI-MCP.update.exe，安裝不完整。可以到這裡回報：{url}",
   "menu.confirmUninstall": "確定要取消連接嗎？改之前會先備份。輸入 y 確定，直接按 Enter 取消：",
@@ -145,7 +147,7 @@ export default {
   "routes.noRoot": "要先找到 BetterGI 資料夾才能檢查",
   "routes.ok": "已有 {n} 條路線（{dir}）",
   "routes.none": "還沒有訂閱採集路線",
-  "routes.noneNext": "開著 BetterGI，跟 AI 說「幫我訂閱採集路線」就行。也可以自己打開 BetterGI 的「指令碼倉庫」，在「地图追踪」（地圖追蹤）裡訂閱「地方特产」「矿物」「食材与炼金」（這些名稱以簡體中文顯示）。不訂閱也能用看畫面、操控角色的功能，只是不能自動採集素材。",
+  "routes.noneNext": "開著 BetterGI，跟 AI 說「幫我訂閱採集路線」就行。也可以自己打開 BetterGI 的「腳本倉庫」，在「地图追踪」（地圖追蹤）裡訂閱「地方特产」「矿物」「食材与炼金」（這些名稱以簡體中文顯示）。不訂閱也能用看畫面、操控角色的功能，只是不能自動採集素材。",
 
   // ---------- 客户端 ----------
   "target.labeled": "{name}（{label}）",
@@ -157,6 +159,16 @@ export default {
   "after.claude": "請完全結束 Claude Desktop（右下角系統匣的圖示也要結束）再重新開啟。",
   "after.cursor": "請重新啟動 Cursor，或在 Cursor 的 MCP 設定裡重新整理。",
   "after.antigravity": "請在 Antigravity 的「Settings → Customizations」裡按 Refresh 重新載入 MCP 服務，或重新啟動 Antigravity。",
+
+  // ---------- Cherry Studio（走导入链接，见 cherry.mjs） ----------
+  "cherry.tips": "匯入到 Cherry Studio，先看這三點：\n  1. 要用 Cherry Studio v{min} 以上，舊版會弄丟截圖。\n  2. 它跳出視窗時確認信任。匯入後預設是關著的，要到它的 MCP 頁，自己打開 bettergi 的開關。\n  3. 模型選能看圖、上下文 256K 以上的，例如阿里雲百煉的視覺模型。用百煉的話，先打開「免费额度用完即停」（免費額度用完就停），免得額度用完後自動扣款。\n以前匯入過的，先在它的 MCP 頁刪掉舊的 bettergi，不然會有兩個。",
+  "cherry.link": "匯入連結（打不開時，複製整行，貼到瀏覽器網址列，按 Enter）：",
+  "cherry.opened": "已請系統打開 Cherry Studio。有沒有匯入成功要在它裡面看：確認信任，再到 MCP 頁打開 bettergi 的開關。",
+  "cherry.openFailed": "沒能打開匯入連結。請先打開一次 Cherry Studio 再試，或者複製上面的連結，貼到瀏覽器網址列，按 Enter。",
+  "cherry.missing": "沒找到 Cherry Studio，可能沒安裝或還沒打開過",
+  "cherry.missingNext": "要用它的話，先安裝 v{min} 以上並打開一次，再打開「Connect-AI-Client.cmd」，在 Cherry Studio 那一行按「一鍵匯入」。不用它就不用管。",
+  "cherry.cannotRead": "它走匯入連結，設定存在它自己的資料裡，檢查讀不到，不知道有沒有連接好",
+  "cherry.lookThere": "打開 Cherry Studio 的 MCP 頁，看有沒有 bettergi、開關有沒有打開。沒有的話，打開「Connect-AI-Client.cmd」，在 Cherry Studio 那一行按「一鍵匯入」。BetterGI 的資料夾移動過，就刪掉舊的再匯入一次。",
 
   // ---------- 读写配置 ----------
   "json.at": "第 {line} 行附近格式不對",
@@ -214,7 +226,7 @@ export default {
   "item.others": "有沒有別的 BetterGI 開著",
   "others.ok": "沒有",
   "E01.what": "遊戲畫面不是 1920×1080 視窗模式",
-  "E01.fix": "在遊戲裡按 Esc，打開「設定」的圖像（畫面）頁，把顯示模式改成 1920×1080 的視窗模式。要選帶「視窗」的那一項，不要選全螢幕。改完回到遊戲就行",
+  "E01.fix": "在遊戲裡按 Esc，打開「設定 → 畫面」，把「顯示模式」改成 1920×1080 的視窗模式。要選帶「視窗」的那一項，不要選全螢幕。改完回到遊戲就行",
   "E02.what": "開著另一份 BetterGI，多半是官方版",
   "E02.fix": "兩份不能同時開。在螢幕右下角的系統匣找到 BetterGI 圖示，按右鍵結束，再打開帶 MCP 的這一份（桌面上的 BetterGI-MCP，或資料夾裡的 BetterGI.exe）",
   "E03.what": "連不上 BetterGI",
@@ -226,7 +238,7 @@ export default {
   "E06.what": "BetterGI 還沒連上遊戲",
   "E06.fix": "1. 打開原神，等進到遊戲裡。2. 在 BetterGI 首頁按「啟動」；如果按鈕已經是「停止」，先按「停止」，再按「啟動」",
   "E07.what": "遊戲視窗不在最前面",
-  "E07.fix": "點一下遊戲視窗。每次傳完訊息給 AI，都要點一下遊戲視窗，讓它留在最前面",
+  "E07.fix": "點一下遊戲視窗。想省事的話，在 BetterGI 的「設定 → 其他設定」裡打開「遊戲失去焦點時，自動把遊戲視窗切回最前面」，AI 操作前會自己把遊戲切回來",
   "E08.what": "遊戲視窗最小化了",
   "E08.fix": "點工作列上的原神圖示，把視窗還原。AI 操作期間不要最小化",
   "E09.what": "遊戲視窗被擋住，或有一部分在螢幕外",
@@ -234,9 +246,19 @@ export default {
   "E10.what": "你按過緊急停止（F12），AI 不能再操控角色",
   "E10.fix": "想讓 AI 繼續的話，打開 BetterGI 首頁，把「允許 MCP 操控角色」重新打開。AI 自己打不開，這是刻意的設計",
   "E11.what": "BetterGI 裡沒有給這個動作設按鍵",
-  "E11.fix": "打開 BetterGI 的「設定」，在設定按鍵的那一區，給這個動作選上和遊戲裡一樣的按鍵",
-  "E13.what": "用的是雲端版原神",
+  "E11.fix": "在 BetterGI 的「設定 → 按鍵綁定設定」裡，給這個動作選上和遊戲裡一樣的按鍵",
+  "E13.what": "用的是雲原神網頁版",
   "E13.fix": "AI 只能操作裝在這台電腦上的原神。請打開電腦版遊戲再試",
   "E14.what": "BetterGI 截不到遊戲畫面",
   "E14.fix": "1. 在 BetterGI 首頁按「停止」，再按「啟動」。2. 還不行就把首頁的截圖模式換成另一種，再按「啟動」",
+  "E17.what": "BetterGI 沒有系統管理員權限，按鍵和滑鼠都送不進遊戲",
+  "E17.fix": "1. 結束 BetterGI（右下角系統匣圖示也要結束）。2. 重新打開它，跳出是否允許變更的視窗時按「是」。遊戲不用關。3. 沒有跳出來的話，在 BetterGI 上按右鍵，選「以系統管理員身分執行」",
+
+  // 卸载前的收尾（undo.mjs）
+  "undo.client": "{name} 裡的連接",
+  "undo.runner": "帳號執行器的排程工作",
+  "undo.uacFree": "「不再跳出」的系統管理員工作",
+  "undo.access": "給 AI 的權限設定",
+  "undo.needAdmin": "要在跳出的權限視窗裡按「是」才能刪",
+  "undo.failed": "{what}：{msg}",
 };

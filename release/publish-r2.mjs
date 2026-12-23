@@ -11,6 +11,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
+import { readKeys, verify } from './sign.mjs';
 
 const BUCKET = 'monodock-dl';
 const PREFIX = 'bettergi-mcp/';
@@ -74,10 +75,13 @@ async function describe(file, name, type, cache = IMMUTABLE) {
 }
 
 /** 要传的文件，按上传顺序。名字固定的两个（安装程序、online.json）每版都会换，所以不让缓存，放在最后 */
-export async function makePlan({ zip, installer, online, version }) {
+export async function makePlan({ zip, installer, online, version, keys = readKeys() }) {
   if (!VERSION.test(version)) throw new Error(`版本号要写成 0.68.0+mcp.20261213 这样：${version}`);
-  const list = JSON.parse(fs.readFileSync(path.join(online, 'online.json'), 'utf8'));
+  const text = fs.readFileSync(path.join(online, 'online.json'), 'utf8');
+  const list = JSON.parse(text);
   if (list.version !== version) throw new Error(`online.json 是 ${list.version} 的，不是 ${version}`);
+  // 没签名的传上去，更新程序不认，所有人都更新不了
+  if (!verify(text, keys)) throw new Error('online.json 没有签名，或者签名不对：先跑 node release/sign.mjs sign');
   // 网址里的加号有的下载工具会当成空格，和 GitHub 上的附件名一样换成减号
   const tag = version.replace('+', '-');
   const pack = `pack-${tag}.bin`;

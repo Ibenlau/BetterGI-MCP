@@ -138,7 +138,12 @@ export async function runFilesTests(ok, tmp) {
   }
 
   assert.deepEqual(unpackFiles(packFiles(state(5).reverse())), state(5));
-  for (const name of ["../x", "a/../../x", "C:/x", "/x", "a\\x"]) assert.throws(() => unpackFiles(packFiles([{ name, bytes: Buffer.from("x") }])), name);
+  const one = (name) => [{ name, bytes: Buffer.from("x") }];
+  for (const name of ["a b/登录 1.dat", ".state", "a/.x/b-1_2.bin", "a..b", "é"]) assert.deepEqual(unpackFiles(packFiles(one(name))), one(name), `存得进就要换得回：${name}`);
+  for (const name of ["../x", "a/../../x", "a/.. /x", "C:/x", "/x", "a\\x", "a//x", "x.", ""]) {
+    const stored = Buffer.from(JSON.stringify({ v: 1, files: [{ name, b64: "eA==" }] })); // 不经过存的那一步，直接拿来换回
+    for (const f of [() => packFiles(one(name)), () => unpackFiles(stored)]) assert.throws(f, { code: "LOGIN_FILES_INVALID" }, `存和换回都要拒绝：${name}`);
+  }
   const enter = "PlayerModule OnPostEnterSceneRsp\n", out = "LogoutWithConfirm: Confirm logout\n", none = "Auto login failed with code: NoAccountForAutoLogin\n";
   assert.deepEqual([out + none + enter, enter + out, none, ""].map(loggedOutSinceEnter), [false, true, true, false]);
   const T = 1797608981, at = (t) => `PlayerModule OnPostEnterSceneRsp - NowTimeStamp:${t}\n`, before = (T - 8) * 1000;

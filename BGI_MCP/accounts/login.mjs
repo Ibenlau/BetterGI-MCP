@@ -6,13 +6,21 @@
 import { dirname, join } from "node:path";
 import { AccountError } from "./errors.mjs";
 
+// 名字只能是文件夹里面的相对路径，除此之外 Windows 上能有的文件名都收（空格、中文、以点开头的）。
+// 存和换回用同一条规则：存得进去的一定换得回来，换不回来的当场就说
+const inFolder = (name) => name.split("/").every((part) => /^[^\\/:*?"<>|\0-\x1f]*[^\\/:*?"<>|\0-\x1f. ]$/.test(part)); // 末尾的点和空格 Windows 会去掉，“..”也在内
+const checkNames = (files) => {
+  const bad = files.find((f) => !inFolder(f.name));
+  if (bad) throw new AccountError("LOGIN_FILES_INVALID", `登录记录里有一个文件名不能用（${bad.name}），没有继续。登录状态没有改动`);
+  return files;
+};
+
 // 打包成固定顺序的 JSON，同样的内容得到同样的字节
-export const packFiles = (entries) => Buffer.from(JSON.stringify({ v: 1, files: [...entries].sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => ({ name: f.name, b64: f.bytes.toString("base64") })) }));
+export const packFiles = (entries) => Buffer.from(JSON.stringify({ v: 1, files: [...checkNames(entries)].sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => ({ name: f.name, b64: f.bytes.toString("base64") })) }));
 export function unpackFiles(bytes) {
   const { v, files } = JSON.parse(bytes.toString("utf8"));
-  // 名字只能是文件夹里面的相对路径
-  if (v !== 1 || !files.length || files.some((f) => !/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(f.name))) throw new Error("存下的登录文件格式不对");
-  return files.map((f) => ({ name: f.name, bytes: Buffer.from(f.b64, "base64") }));
+  if (v !== 1 || !files.length) throw new Error("存下的登录文件格式不对");
+  return checkNames(files).map((f) => ({ name: f.name, bytes: Buffer.from(f.b64, "base64") }));
 }
 
 // files.read(dir) → [{name, bytes}]（没有时是空数组）；files.write(dir, entries) 让文件夹里正好是这些文件

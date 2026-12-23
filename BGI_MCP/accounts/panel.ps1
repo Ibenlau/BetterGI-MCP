@@ -3,7 +3,7 @@
 # It never sees credentials: every action is one "node accounts.mjs <command>" call,
 # the result is JSON on stdout and "progress:<stage>" lines on stderr.
 # -NoShow only defines everything; test-panel.ps1 uses it to drive the window.
-param([string]$Node, [string]$Cli, [string]$Lang, [switch]$NoShow)
+param([string]$Node, [string]$Cli, [string]$Lang, [switch]$NoShow, [switch]$Lab) # -Lab: development only, talk to a BetterGI started with --lab
 $ErrorActionPreference = 'Stop'
 
 if (-not $Cli) { $Cli = Join-Path $PSScriptRoot 'accounts.mjs' }
@@ -53,12 +53,12 @@ function Save-Pref {
 $xaml = Read-Xaml (Join-Path $PSScriptRoot 'panel.xaml')
 $cardXaml = Read-Xaml (Join-Path $PSScriptRoot 'panel-card.xaml')
 $window = [Windows.Markup.XamlReader]::Parse($xaml)
-Set-WindowIcon
+Set-WindowLook
 $ui = @{}
 foreach ($n in 'Main', 'TabCn', 'TabGlobal', 'LangBox', 'Banner', 'BannerText', 'BannerBtn', 'List', 'AddBtn', 'Bar', 'Status', 'Hint', 'UacRow', 'UacText', 'UacBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
     $ui[$n] = $window.FindName($n)
 }
-$script:avatarColors = '#2F62C9', '#2E7D5B', '#A8562A', '#7A4BB0', '#A33A63', '#2B7A8C'
+$script:avatarColors = '#2B63B8', '#2E7D5B', '#A8562A', '#7A4BB0', '#A33A63', '#2B7A8C'
 $script:data = $null       # last overview
 $script:uac = $null        # last "uac-free status"
 $script:busy = $false
@@ -119,10 +119,9 @@ function Show-Accounts {
         $isCurrent = $a.id -eq $currentId
         $badge = & $f 'Badge'
         if ($isCurrent) {
-            (& $f 'BadgeText').Text = T 'current'; (& $f 'BadgeText').Foreground = Get-Brush '#1F6B47'; $badge.Background = Get-Brush '#DDF3E7'
-            $card.BorderBrush = Get-Brush '#7CC3A0'
+            (& $f 'BadgeText').Text = T 'current'; (& $f 'BadgeText').Foreground = Get-Brush '#0F7B0F'; $badge.Background = Get-Brush '#DFF6DD'
         } elseif ($a.status -eq 'expired') {
-            (& $f 'BadgeText').Text = T 'expired'; (& $f 'BadgeText').Foreground = Get-Brush '#8A4B10'; $badge.Background = Get-Brush '#FCE8D2'
+            (& $f 'BadgeText').Text = T 'expired'; (& $f 'BadgeText').Foreground = Get-Brush '#9D5D00'; $badge.Background = Get-Brush '#FFF4CE'
         } else { $badge.Visibility = 'Collapsed' }
         $go = & $f 'Go'
         $go.Tag = $a
@@ -131,7 +130,7 @@ function Show-Accounts {
         $go.IsEnabled = -not ($isCurrent -and $script:gameOn)
         $go.Add_Click({ Start-Switch $this.Tag @() })
         $more = & $f 'More'
-        $more.Content = [string][char]0x22EF
+        $more.Content = [string][char]0xE712
         $more.Style = $window.FindResource('Flat')
         $more.ToolTip = T 'more'
         [Windows.Automation.AutomationProperties]::SetName($more, (T 'more'))
@@ -152,7 +151,7 @@ function Show-Accounts {
     }
     if (-not $accounts.Count) {
         $tb = New-Object Windows.Controls.TextBlock
-        $tb.Text = T 'empty'; $tb.TextWrapping = 'Wrap'; $tb.TextAlignment = 'Center'; $tb.Margin = '20,60,20,20'; $tb.Foreground = Get-Brush '#6B7280'; $tb.LineHeight = 24
+        $tb.Text = T 'empty'; $tb.TextWrapping = 'Wrap'; $tb.TextAlignment = 'Center'; $tb.Margin = '20,60,20,20'; $tb.Foreground = Get-Brush '#9E000000'; $tb.LineHeight = 24
         [void]$ui.List.Children.Add($tb)
     }
     if ($script:data.current.state -eq 'unsaved') {
@@ -167,10 +166,7 @@ function Show-Texts {
     $ui.TabCn.Content = T 'cn'
     $ui.TabGlobal.Content = T 'global'
     foreach ($game in $script:tabs.Keys) {
-        $on = $script:pref.game -eq $game
-        $tab = $ui[$script:tabs[$game]]
-        $tab.Background = $(if ($on) { Get-Brush '#DCE5F8' } else { [Windows.Media.Brushes]::Transparent })
-        $tab.Foreground = Get-Brush $(if ($on) { '#234A9A' } else { '#555D6B' })
+        $ui[$script:tabs[$game]].IsChecked = $script:pref.game -eq $game
     }
     $ui.AddBtn.Content = '+  ' + (T 'add')
     $ui.Hint.Text = T 'hint'
@@ -237,9 +233,11 @@ function Resolve-ByAsking($e, $Ctx) {
 }
 
 # ---------- actions ----------
+# The game's signature changed, so Windows asked for permission although no-UAC is on: tell the user how to fix it
+function Get-LaunchHint($Launch) { if ($Launch.uac_free_stale -or $Launch.error.details.uac_free_stale) { T 'uacAgain' } else { '' } }
 # The game was just started: an open BetterGI does not notice by itself, so tell it. Adds to the status line; silent when BetterGI is not there
 function Connect-BetterGI {
-    Start-Cli @('attach') $ui.Status.Text {
+    Start-Cli (@('attach') + @(if ($Lab) { '--lab' })) $ui.Status.Text {
         param($r, $said)
         if (-not $r.bettergi -or $script:busy -or $ui.Status.Text -ne $said) { return }
         if ($r.bettergi.attached) { $ui.Status.Text = $said + (T 'bgiOn') }
@@ -261,8 +259,8 @@ function Invoke-Switch($Ctx) {
             if (Resolve-ByAsking $r.error $c) { Set-Status ''; return }
             Update-List (Get-ErrorText $r.error) 'bad'; return
         }
-        if ($r.launch -and -not $r.launch.launched) { Update-List (T 'done.noLaunch' @{ name = $c.Account.alias; why = (Get-ErrorText $r.launch.error) }) 'bad' }
-        else { Update-List (T 'done.switched' @{ name = $c.Account.alias }) 'ok'; Connect-BetterGI }
+        if ($r.launch -and -not $r.launch.launched) { Update-List ((T 'done.noLaunch' @{ name = $c.Account.alias; why = (Get-ErrorText $r.launch.error) }) + (Get-LaunchHint $r.launch)) 'bad' }
+        else { Update-List ((T 'done.switched' @{ name = $c.Account.alias }) + (Get-LaunchHint $r.launch)) 'ok'; Connect-BetterGI }
     }
 }
 
@@ -285,7 +283,7 @@ function Invoke-Add($Ctx) {
         if ($r.error) {
             if (Resolve-ByAsking $r.error $c) { Set-Status ''; return }
             Update-List (Get-ErrorText $r.error) 'bad'
-        } elseif ($r.added) { Update-List (T 'done.added' @{ name = $r.account.alias }) 'ok'; Connect-BetterGI }
+        } elseif ($r.added) { Update-List ((T 'done.added' @{ name = $r.account.alias }) + (Get-LaunchHint $r.launch)) 'ok'; Connect-BetterGI }
         elseif ($r.cancelled) { Update-List (T $(if ($r.restored) { 'done.restored' } else { 'done.cancelled' }) @{ name = $r.restored }) }
         else { Update-List (T 'done.timedOut') 'bad' }
     }

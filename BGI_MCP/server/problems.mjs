@@ -17,6 +17,7 @@ const CODES = {
   key_not_bound: "E11",
   unsupported_game: "E13", not_supported: "E13",
   capture_failed: "E14",
+  input_blocked: "E17",
 };
 
 export const howToFix = (id) => `环境问题 ${id}：${t(`${id}.what`)}。修法：${t(`${id}.fix`)}`;

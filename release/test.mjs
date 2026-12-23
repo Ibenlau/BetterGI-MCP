@@ -9,9 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { readHighlights } from './online.mjs';
 import { pack } from './pack.mjs';
 
 const PACK = fileURLToPath(new URL('./pack.mjs', import.meta.url));
+const REPO = fileURLToPath(new URL('..', import.meta.url));
 const VERSION = '0.68.0+mcp.20261213';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-pack-test-'));
 let passed = 0;
@@ -42,14 +44,19 @@ function fixture(name) {
   put(path.join(off, 'Assets', 'Web', 'ScriptRepo', 'index.html'), '<html>repo</html>');
   put(path.join(off, 'User', 'config.json'), '{"不该被带走":true}');
   const repo = path.join(base, 'repo');
-  put(path.join(repo, 'BGI_MCP', 'server', 'server.mjs'), '// server');
+  put(path.join(repo, 'BGI_MCP', 'server', 'server.mjs'), 'import { a } from "./manuals.mjs";\nawait import("../accounts/service.mjs");');
+  put(path.join(repo, 'BGI_MCP', 'server', 'manuals.mjs'), '// manuals');
   put(path.join(repo, 'BGI_MCP', 'server', 'win.ps1'), '# ps');
   put(path.join(repo, 'BGI_MCP', 'server', 'test.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'server', 'test-logic.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'setup', 'setup.mjs'), '// setup');
   put(path.join(repo, 'BGI_MCP', 'accounts', 'service.mjs'), '// accounts');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'uac-free.ps1'), '# ps');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'test.mjs'), '// test');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'accounts.mjs'), '// accounts');
+  for (const x of ['uac-free.ps1', 'win-accounts.ps1']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '# ps');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'undo.mjs'), '// undo');
+  for (const x of ['test.mjs', 'test-safety.mjs', 'test_data.json', 'core.test.mjs', 'fake-game.mjs']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '// test');
+  // 安装程序只带编译好的 exe，源码和测试不进包
+  for (const x of ['build.mjs', 'test-unit.mjs', 'test/UnitTests.cs', 'src/Seeds.cs']) put(path.join(repo, 'installer', x), '// installer');
   put(path.join(repo, 'BGI_MCP', 'accounts', 'test-panel.ps1'), '# test');
   put(path.join(repo, 'BGI_MCP', 'accounts', 'panel.ps1'), '# panel');
   put(path.join(repo, 'BGI_MCP', 'accounts', 'panel-lang.json'), '{}');
@@ -152,7 +159,8 @@ try {
     }
     for (const rel of ['BetterGI.update.exe', 'BetterGI.pdb', 'avcodec-ffmpeg-61.dll', 'x.lib', 'User/config.json',
       'BGI_MCP/server/test.mjs', 'BGI_MCP/server/test-logic.mjs', 'BGI_MCP/setup/.gitattributes',
-      'BGI_MCP/accounts/test.mjs', 'BGI_MCP/accounts/test-panel.ps1', 'BGI_MCP/accounts/切换账号.cmd', 'BGI_MCP/accounts/data/accounts.json',
+      'BGI_MCP/accounts/test.mjs', 'BGI_MCP/accounts/test-panel.ps1', 'BGI_MCP/accounts/test-safety.mjs', 'BGI_MCP/accounts/test_data.json',
+      'BGI_MCP/accounts/core.test.mjs', 'BGI_MCP/accounts/fake-game.mjs', 'installer', 'BGI_MCP/accounts/切换账号.cmd', 'BGI_MCP/accounts/data/accounts.json',
       'BGI_MCP/setup/接入AI客户端.cmd', 'BGI_MCP/setup/Connect-AI-Client.cmd']) {
       assert.ok(!has(rel), `不该有 ${rel}`);
     }
@@ -183,6 +191,31 @@ try {
     assert.ok(zip.has('BetterGI-MCP/BGI_MCP/node/node.exe'));
     assert.ok(zip.has('BetterGI-MCP/Connect-AI-Client.cmd') && zip.has('BetterGI-MCP/guide.ja.html'));
     assert.equal(zip.size, sums.length + 1 + [...zip.keys()].filter((k) => k.endsWith('/')).length);
+  });
+
+  // 上面的仓库是假的，新加的文件漏打、误打在那里看不出来，所以再拿真仓库的文件打一次
+  test('真仓库：代码和窗口文件都带上，测试和安装程序源码不带', () => {
+    const f = fixture('real');
+    const { res } = quiet({ ...f.opts, repo: REPO }, f.nodeSha256);
+    assert.equal(res.ok, true, res.problems?.join('\n'));
+    const files = fs.readFileSync(path.join(f.opts.out, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map((l) => l.slice(66));
+    for (const rel of ['server/manuals.mjs', 'server/group-start.mjs', 'server/problems.mjs', 'setup/undo.mjs', 'setup/gui.mjs',
+      'accounts/runner.mjs', 'accounts/errors.mjs', 'accounts/uid.mjs', 'accounts/win-accounts.ps1', 'accounts/uac-free.ps1']) {
+      assert.ok(files.includes(`BGI_MCP/${rel}`), `缺 BGI_MCP/${rel}`);
+    }
+    const stray = files.filter((r) => /(^|\/)(test|fake)[^/]*(\/|$)|\.test\.|\.(cs|csproj)$/i.test(r)
+      || /^(installer|release|tools|docs|site|report-server|script-server)\//i.test(r) || /^BGI_MCP\/(?!server\/|setup\/|accounts\/|node\/node\.exe$)/.test(r));
+    assert.deepEqual(stray, []);
+    // 没带的只能是测试、隐藏文件、子文件夹（账号库）和已放到最外层的入口；冒出别的说明有新类型的文件要决定带不带
+    assert.deepEqual(res.skipped.filter((s) => !/（(测试|隐藏文件|子文件夹)）$/.test(s)), []);
+  });
+
+  test('更新亮点：四语条数一样、不空着', () => {
+    const file = path.join(REPO, 'release', 'highlights.json');
+    const { version } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.match(version, /^\d+\.\d+\.\d+\+mcp\.(\d{8}(\.[2-9])?|YYYYMMDD)$/, '版本号写成这一版的，还没定日期时写 YYYYMMDD');
+    readHighlights(file, version);
+    assert.throws(() => readHighlights(file, '0.68.0+mcp.20000101'), /先改成这一版/);
   });
 
   test('输出目录已存在：不覆盖，请用户换名字', () => {
@@ -229,6 +262,9 @@ try {
     fs.rmSync(path.join(f.repo, 'BGI_MCP', 'setup', '接入AI客户端.cmd'));
     fs.rmSync(path.join(f.repo, 'docs', '使用说明.html'));
     fs.rmSync(path.join(f.repo, 'docs', 'guide.ja.html'));
+    for (const x of ['server/manuals.mjs', 'setup/undo.mjs']) fs.rmSync(path.join(f.repo, 'BGI_MCP', ...x.split('/')));
+    put(path.join(f.repo, 'BGI_MCP', 'setup', 'setup.mjs'), "import './test-undo.mjs';");
+    put(path.join(f.repo, 'BGI_MCP', 'setup', 'test-undo.mjs'), '// test');
     put(path.join(f.repo, 'BGI_MCP', 'setup', 'Connect-AI-Client.cmd'), '@echo off\nchcp 65001 >nul\n');
     put(path.join(f.pub, 'PenImc_cor3.dll'), '编译时误带了 .NET');
     fs.rmSync(path.join(f.base, 'updater.exe'));
@@ -238,7 +274,8 @@ try {
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
     for (const re of [/缺双击入口 BGI_MCP\/setup\/接入AI客户端\.cmd/, /缺使用说明 docs\/使用说明\.html/,
-      /缺使用说明 docs\/guide\.ja\.html/, /Connect-AI-Client\.cmd 的换行不是 CRLF/, /PenImc_cor3\.dll[\s\S]*SelfContained=false/, /找不到 BetterGI-MCP\.update\.exe/,
+      /缺使用说明 docs\/guide\.ja\.html/, /server\.mjs 引用的 BGI_MCP\/server\/manuals\.mjs 不在发布包里/, /仓库里缺 BGI_MCP\/setup\/undo\.mjs/,
+      /setup\.mjs 引用的 BGI_MCP\/setup\/test-undo\.mjs 不在发布包里/, /Connect-AI-Client\.cmd 的换行不是 CRLF/, /PenImc_cor3\.dll[\s\S]*SelfContained=false/, /找不到 BetterGI-MCP\.update\.exe/,
       /Has\.License 1\.0\.0 没有许可证原文/, /官方 0\.68\.0 目录里缺 Assets\/Web\/ScriptRepo\/index\.html/]) {
       assert.match(all, re);
     }

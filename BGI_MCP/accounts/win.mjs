@@ -160,6 +160,32 @@ export const winGameLog = {
   },
 };
 
+// 启用了免 UAC、而且要开的正是登记的那一份游戏（路径和启动参数都一样），就交给专职任务；
+// 否则自己启动：游戏要管理员权限，会弹 UAC，等用户点，最多 3 分钟。参数是给测试换掉的
+export const createStart = ({ games = uacFreeGames, run = taskRun, status = taskStatus, shell = ps, wait = sleep } = {}) => async ({ exe, args, cwd, biz }) => {
+  const reg = biz ? games()[biz] : null;
+  let note, stale = false;
+  if (reg) {
+    if (reg.exe.toLowerCase() === exe.toLowerCase() && (reg.args ?? "") === (args ?? "")) {
+      const since = Date.now();
+      if (await run(`GameStart-${biz}`)) {
+        // 任务先核对签名再启动，做完写下结果，一般一两秒。最多等 15 秒，等不到就当它还在启动，由调用方看进程
+        let s = null;
+        for (let i = 0; !s && i < 50; i++) { await wait(300); s = status("Start", reg.process, since); }
+        if (!s || ["started", "already_running"].includes(s.method)) return { via: "task" };
+        stale = s.method === "signature_mismatch";
+        note = stale ? "游戏的数字签名和启用免 UAC 时登记的不一样（多半是游戏更新换了签名证书），这次改用权限弹窗。请重新启用一次免 UAC，以后就不再弹框"
+          : "免 UAC 任务没能启动游戏，这次改用权限弹窗";
+      } else note = "免 UAC 任务不可用（可能被删了），改用权限弹窗";
+    } else note = "游戏路径或启动参数和启用免 UAC 时登记的不一样，这次用权限弹窗；要免弹窗，重新启用一次免 UAC";
+  }
+  // uac_free_stale：切号小窗口据此提示重新启用
+  const extra = { ...(note ? { note } : {}), ...(stale ? { uac_free_stale: true } : {}) };
+  const r = await shell("start", { exe, args, cwd }, 180_000);
+  if (r.cancelled) throw new AccountError("LAUNCH_CANCELLED", `管理员权限弹窗被取消了，游戏没有启动${stale ? `。${note}` : ""}`, stale ? extra : undefined);
+  return { via: "shell", ...extra };
+};
+
 export const winLauncher = {
   // 候选路径：① 游戏上次运行时日志里记的本体目录（最准）；② 官方启动器（国服米哈游启动器、国际服 HoYoPlay）安装目录下的默认游戏目录。是否存在由调用方核对
   async detect(game) {
@@ -178,21 +204,7 @@ export const winLauncher = {
     return out;
   },
   async exists(p) { try { return statSync(p).isFile(); } catch { return false; } },
-  // 启用了免 UAC、而且要开的正是登记的那一份游戏（路径和启动参数都一样），就交给专职任务；
-  // 否则自己启动：游戏要管理员权限，会弹 UAC，等用户点，最多 3 分钟
-  async start({ exe, args, cwd, biz }) {
-    const reg = biz ? uacFreeGames()[biz] : null;
-    let note;
-    if (reg) {
-      if (reg.exe.toLowerCase() === exe.toLowerCase() && (reg.args ?? "") === (args ?? "")) {
-        if (await taskRun(`GameStart-${biz}`)) return { via: "task" };
-        note = "免 UAC 任务不可用（可能被删了），改用权限弹窗";
-      } else note = "游戏路径或启动参数和启用免 UAC 时登记的不一样，这次用权限弹窗；要免弹窗，重新启用一次免 UAC";
-    }
-    const r = await ps("start", { exe, args, cwd }, 180_000);
-    if (r.cancelled) throw new AccountError("LAUNCH_CANCELLED", "管理员权限弹窗被取消了，游戏没有启动");
-    return { via: "shell", ...(note ? { note } : {}) };
-  },
+  start: createStart(),
   // 刚启动的游戏放到最前面：由后台启动时，Windows 会让它留在别的窗口后面（2026-12-19 实测）。最多等窗口 20 秒
   async toFront(game) { return (await ps("front", { name: game.process, waitSec: 20 }, 40_000)).front; },
 };

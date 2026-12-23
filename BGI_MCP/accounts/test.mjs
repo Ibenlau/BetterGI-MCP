@@ -3,8 +3,8 @@
 // 后半只在 Windows 上跑：真 PowerShell、真 DPAPI，写的是临时测试键 HKCU\Software\bgi-mcp-test-*，跑完删掉，不碰游戏的键。
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ const ok = (name) => { passed++; console.log(`  通过：${name}`); };
 const tmp = mkdtempSync(join(tmpdir(), "bgi-accounts-"));
 import { runAddTests } from "./test-add.mjs";
 import { runFilesTests } from "./test-files.mjs";
+import { runSafetyTests } from "./test-safety.mjs";
 import { runSingleTests } from "./test-single.mjs";
 import { A, B, B2, C, adlNow, fakeEnv, g, login, loginOnly, logoutLoginOnly, rejects, sleep } from "./test-fake.mjs";
 
@@ -468,6 +469,18 @@ const keep = (x) => { outputs.push(JSON.stringify(x)); return x; };
   ok("统一入口：包外直接跑；MSIX 里（或查不出来时）必须有指向当前位置、普通权限的执行器才走队列");
 }
 
+// 要管理员权限的步骤：整段脚本放在命令里传，不运行文件。编码后变成 8/3 倍，Windows 的命令行最长 32767
+const accountsScript = readFileSync(join(import.meta.dirname, "win-accounts.ps1"), "utf8");
+const uacFreeScript = readFileSync(join(import.meta.dirname, "uac-free.ps1"), "utf8");
+{
+  const once = (text) => assert.equal(accountsScript.split(text).length, 2, text);
+  once("$si.Verb = 'runas'");
+  once("-EncodedCommand ");
+  assert.doesNotMatch(accountsScript, /-File\b|PSCommandPath/);
+  assert.ok(uacFreeScript.length < 10_000, "uac-free.ps1 太长，命令行会放不下");
+  ok("要管理员权限的步骤都在命令里传，放得下");
+}
+
 // --- Windows：真 PowerShell、真 DPAPI，只写临时测试键 ---
 if (process.platform === "win32") {
   const { winRegistry, winProcess, winLauncher, dpapi } = await import("./win.mjs");
@@ -493,6 +506,22 @@ if (process.platform === "win32") {
   assert.equal(uacCheck([{ biz: "a", process: "notepad", exe: cmd, args: "" }]), 4, "进程名和文件名不符");
   assert.equal(uacCheck([{ biz: "a", process: "cmd", exe: cmd, args: "/c calc" }]), 4, "启动参数有不收的字符");
   ok("免 UAC 的输入检查：多个区服都能解析，没签名、名字不符、参数可疑都拒绝");
+
+  // 同样的传法，去掉提权（不弹权限框），并多放行一个只检查的 Check：脚本完整到达、参数和退出码都对
+  const plain = accountsScript.replace("$si.Verb = 'runas'", "").replace("-notin 'Install', 'Uninstall'", "-notin 'Check'");
+  writeFileSync(join(tmp, "win-accounts.ps1"), plain);
+  writeFileSync(join(tmp, "uac-free.ps1"), uacFreeScript);
+  const plainRun = (action, input) => JSON.parse(execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(tmp, "win-accounts.ps1"), action], { input: JSON.stringify(input), encoding: "utf8" }));
+  const checkGame = (exe) => plainRun("uacfree", { mode: "Check", games: Buffer.from(JSON.stringify([{ biz: "a", process: "cmd", exe, args: "" }])).toString("base64") });
+  assert.deepEqual([checkGame(cmd).code, checkGame(unsigned).code], [0, 4]);
+  const dummy = join(tmp, "bgi_mcp_test_game.exe");
+  copyFileSync(process.execPath, dummy);
+  const child = spawn(dummy, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", windowsHide: true });
+  try {
+    await new Promise((r, e) => child.once("spawn", r).once("error", e));
+    assert.equal(plainRun("close", { name: "bgi_mcp_test_game", graceSec: 1 }).method, "forced");
+  } finally { child.kill(); }
+  ok("要管理员权限的步骤：整段脚本能传到，参数和退出码都对，能关掉指定的程序");
 
   const root = `Software\\bgi-mcp-test-${randomBytes(4).toString("hex")}`;
   const key = `${root}\\原神`;
@@ -554,6 +583,7 @@ if (process.platform === "win32") {
 await runAddTests(ok);
 await runSingleTests(ok, tmp);
 await runFilesTests(ok, tmp);
+await runSafetyTests(ok, tmp);
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`账号切换：${passed} 项全部通过`);

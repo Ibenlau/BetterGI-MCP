@@ -53,6 +53,7 @@
     { "name": "BetterGI 自己训练的模型（Assets/Model）", "license": "GPL-3.0", "source": "https://github.com/babalae/bettergi-libraries", "note": "原文和附加说明在 Assets/Model/LICENSE" },
     { "name": "Yap 拾取识别模型（Assets/Model/Yap）", "license": "GPL-3.0", "source": "https://github.com/Alex-Beng/Yap", "note": "原文同 BetterGI-GPL-3.0.txt" },
     { "name": "BetterGI 的地图、模型和其他素材包（BetterGI.Assets.*）", "license": "来源仓库没有单独声明", "source": "https://github.com/babalae/bettergi-libraries", "note": "随官方 BetterGI 一起发布" },
+    { "name": "角色体型表（GameTask/Recording/Assets/avatar_body.json）", "license": "MIT", "source": "https://github.com/theBowja/genshin-db", "file": "theBowja.genshin-db.txt" },
     { "name": "WindowsInput（Fischless.WindowsInput）", "license": "MIT", "source": "https://github.com/michaelnoonan/inputsimulator", "file": "Fischless.WindowsInput.txt" },
     { "name": "地图编辑器网页（Assets/Map/Editor/index.html）", "license": "来源仓库没有声明", "source": "https://github.com/huiyadanli/bettergi-map", "note": "取自官方 BetterGI 0.68.0 安装包。内含 Vue、Leaflet、Leaflet-Geoman、CodeMirror（都是 MIT 或 BSD）" },
     { "name": "脚本仓库网页（Assets/Web/ScriptRepo/index.html）", "license": "GPL-3.0", "source": "https://github.com/zaodonganqi/bettergi-script-web", "note": "取自官方 BetterGI 0.68.0 安装包。用到的库见该仓库的 package.json" },

@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import './test-sign.mjs'; // 清单签名的测试，先跑它
 import { makePlan, sign, upload } from './publish-r2.mjs';
+import { sign as signManifest } from './sign.mjs';
 
 const VERSION = '0.68.0+mcp.20261220';
 const NAME = 'BetterGI-MCP-0.68.0-mcp.20261220.zip';
@@ -19,7 +21,11 @@ const installer = path.join(dir, 'BetterGI-MCP.update.exe');
 fs.writeFileSync(zip, crypto.randomBytes(300_000));
 fs.writeFileSync(installer, crypto.randomBytes(50_000));
 fs.writeFileSync(path.join(dir, PACK), crypto.randomBytes(80_000));
-fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify({ version: VERSION, packs: [OLD, { name: PACK, size: 80_000 }] }));
+// 只在这次测试里用的钥匙
+const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+const keys = [Object.fromEntries(Object.entries(privateKey.export({ format: 'jwk' })).filter(([k]) => ['n', 'e'].includes(k)).map(([k, v]) => [k, Buffer.from(v, 'base64url').toString('base64')]))];
+const unsigned = JSON.stringify({ format: 1, version: VERSION, packs: [OLD, { name: PACK, size: 80_000 }] });
+fs.writeFileSync(path.join(dir, 'online.json'), signManifest(unsigned, privateKey, keys));
 
 // 假 R2：存进内存，并核对正文和声明的哈希一致
 const store = new Map();
@@ -48,7 +54,7 @@ async function test(name, fn) {
 
 try {
   const env = { R2_ENDPOINT: 'http://127.0.0.1:18990', R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
-  const opts = { zip, installer, online: dir, version: VERSION };
+  const opts = { zip, installer, online: dir, version: VERSION, keys };
   const plan = await makePlan(opts);
   const quiet = () => {};
   // 假的公网：GitHub 接口，和直接读假 R2 的下载域名
@@ -104,6 +110,16 @@ try {
     store.set(`bettergi-mcp/${NAME}`, { body: Buffer.from('旧'), headers: { 'x-amz-meta-sha256': 'old' } });
     await assert.rejects(upload(plan, env, { fetch: net(), log: quiet }), /不覆盖/);
     assert.ok(!store.has('bettergi-mcp/latest.json') && !store.has('bettergi-mcp/online/online.json'));
+  });
+
+  await test('清单没签名、签完又改过，都不上传', async () => {
+    const online = path.join(dir, 'unsigned');
+    fs.mkdirSync(online);
+    fs.copyFileSync(path.join(dir, PACK), path.join(online, PACK));
+    fs.writeFileSync(path.join(online, 'online.json'), unsigned);
+    await assert.rejects(makePlan({ ...opts, online }), /没有签名/);
+    fs.writeFileSync(path.join(online, 'online.json'), signManifest(unsigned, privateKey, keys).replace('80000', '80001'));
+    await assert.rejects(makePlan({ ...opts, online }), /签名不对/);
   });
 
   await test('版本号写错、缺凭据会停', async () => {

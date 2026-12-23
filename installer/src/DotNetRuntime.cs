@@ -4,34 +4,42 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 namespace BetterGiMcp.Installer;
 
 /// <summary>
-/// BetterGI 要的 .NET 8 桌面运行时：没有就从微软官网下载安装，核对过微软的数字签名才运行
+/// BetterGI 要的 .NET 8 桌面运行时：没有就从微软官网下载安装，核对过微软公布的校验值和数字签名才运行
 /// </summary>
 internal static class DotNetRuntime
 {
     private const string Base = "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/";
-    private static readonly string[] Frameworks = { "Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App" };
-
-    internal static bool IsInstalled()
+    private const string Releases = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/8.0/releases.json";
+    /// <summary>要有的两个部分，和各自少不了的一个文件</summary>
+    private static readonly (string Name, string KeyFile)[] Frameworks =
     {
-        return Roots().Any(root => Frameworks.All(f =>
-        {
-            var dir = Path.Combine(root, "shared", f);
-            return Directory.Exists(dir) && Directory.EnumerateDirectories(dir, "8.0.*").Any();
-        }));
+        ("Microsoft.NETCore.App", "System.Private.CoreLib.dll"), ("Microsoft.WindowsDesktop.App", "WindowsBase.dll"),
+    };
+
+    internal static bool IsInstalled() => IsInstalled(Roots());
+
+    internal static bool IsInstalled(IEnumerable<string> roots) => roots.Any(root => Frameworks.All(f => Installed(root, f).Any()));
+
+    /// <summary>装好的 8.0 版本。卸载后可能留下空文件夹，所以要看关键文件在不在</summary>
+    private static IEnumerable<string> Installed(string root, (string Name, string KeyFile) framework)
+    {
+        var dir = Path.Combine(root, "shared", framework.Name);
+        return !Directory.Exists(dir) ? Array.Empty<string>()
+            : Directory.EnumerateDirectories(dir, "8.0.*").Where(d => File.Exists(Path.Combine(d, framework.KeyFile))).Select(Path.GetFileName);
     }
 
     /// <summary>装了哪些 .NET 8 桌面运行时，写进诊断报告</summary>
-    internal static IEnumerable<string> Versions() => Roots().Select(root => Path.Combine(root, "shared", Frameworks[1])).Where(Directory.Exists)
-        .SelectMany(dir => Directory.EnumerateDirectories(dir, "8.0.*")).Select(Path.GetFileName).Distinct();
+    internal static IEnumerable<string> Versions() => Roots().SelectMany(root => Installed(root, Frameworks[1])).Distinct();
 
     private static IEnumerable<string> Roots()
     {
@@ -45,51 +53,105 @@ internal static class DotNetRuntime
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
     }
 
+    /// <summary>帮手进程的退出码：安装包没通过核对</summary>
+    private const int BadPackage = -2;
+
     internal static void Install(Downloader downloader, IProgressUi ui)
     {
         ui.Phase(Step.DotNet, Lang.T("dotnetDownload"), Meter.Download);
-        var dir = Path.Combine(Path.GetTempPath(), "BetterGI-MCP-dotnet");
-        Directory.CreateDirectory(dir);
-        var version = downloader.GetText(Base + "8.0/latest.version").Trim();
-        if (!Regex.IsMatch(version, @"^8\.0\.\d{1,3}$"))
+        var package = FindPackage(downloader);
+        using var folder = new PrivateFolder();
+        var file = folder.File("windowsdesktop-runtime.exe");
+        downloader.FetchFile(package.url, file, ui.Progress);
+
+        ui.Phase(Step.DotNet, Lang.T("dotnetInstall"), Meter.Unknown);
+        Log.Write($"安装 {package.url}");
+        var code = Privilege.IsElevated ? RunSetup(file) : RunSetupElevated(file);
+        if (code == BadPackage)
         {
-            throw new InvalidDataException(Lang.T("dotnetFailed", version));
+            throw new InvalidDataException(Lang.T("dotnetSignature"));
         }
 
-        var name = $"windowsdesktop-runtime-{version}-win-x64.exe";
-        var file = Path.Combine(dir, name);
-        downloader.FetchFile($"{Base}{version}/{name}", file, ui.Progress);
-
-        // 核对签名到启动之间占着文件，不让别的程序换掉它
-        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        // 3010、1641：装好了，要重启才完全生效；1638：已经有更新的
+        if (code is not (0 or 3010 or 1641 or 1638) || !IsInstalled())
         {
-            if (!IsSignedByMicrosoft(file))
-            {
-                throw new InvalidDataException(Lang.T("dotnetSignature"));
-            }
-
-            ui.Phase(Step.DotNet, Lang.T("dotnetInstall"), Meter.Unknown);
-            Log.Write($"安装 {name}");
-            int code;
-            try
-            {
-                using var process = Process.Start(new ProcessStartInfo(file, "/install /quiet /norestart") { UseShellExecute = true, Verb = "runas" })!;
-                process.WaitForExit();
-                code = process.ExitCode;
-            }
-            catch (Win32Exception e) when (e.NativeErrorCode == 1223)
-            {
-                throw new IOException(Lang.T("dotnetDenied"));
-            }
-
-            // 3010、1641：装好了，要重启才完全生效；1638：已经有更新的
-            if (code is not (0 or 3010 or 1641 or 1638) || !IsInstalled())
-            {
-                throw new IOException(Lang.T("dotnetFailed", code));
-            }
+            throw new IOException(Lang.T("dotnetFailed", code));
         }
+    }
 
-        File.Delete(file);
+    /// <summary>用管理员权限打开自己，只做 <see cref="RunSetup"/> 这一步</summary>
+    private static int RunSetupElevated(string file)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(Program.Self, "--dotnet-setup " + Privilege.Quote(file)) { UseShellExecute = true, Verb = "runas" })!;
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        {
+            throw new IOException(Lang.T("dotnetDenied"));
+        }
+    }
+
+    /// <summary>
+    /// 要管理员权限的那一步：把安装包复制进只有管理员能改的新文件夹，在那里核对，再运行。
+    /// 校验值自己向微软查，不听调用方的；签名也要是微软的
+    /// </summary>
+    internal static int RunSetup(string source)
+    {
+        var package = FindPackage(new Downloader(Array.Empty<string>(), default));
+        using var folder = new PrivateFolder();
+        var file = folder.File(Path.GetFileName(new Uri(package.url).LocalPath));
+        File.Copy(source, file);
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            using var sha = new SHA512Cng();
+            if (!string.Equals(Paths.ToHex(sha.ComputeHash(stream)), package.hash, StringComparison.OrdinalIgnoreCase) || !IsSignedByMicrosoft(file))
+            {
+                Log.Write(".NET 安装包和微软公布的校验值或签名对不上");
+                return BadPackage;
+            }
+
+            using var process = Process.Start(new ProcessStartInfo(file, "/install /quiet /norestart") { UseShellExecute = false })!;
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+    }
+
+    /// <summary>微软公布的发布清单里，最新的 8.0 桌面运行时安装包</summary>
+    private static Package FindPackage(Downloader downloader)
+    {
+        var index = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<ReleaseIndex>(downloader.GetText(Releases));
+        return index.releases.Select(r => r.windowsdesktop).Where(d => d is not null && Regex.IsMatch(d.version, @"^8\.0\.[0-9]{1,3}\z"))
+            .OrderByDescending(d => new Version(d!.version))
+            .SelectMany(d => d!.files.Where(f => f.name == "windowsdesktop-runtime-win-x64.exe" && f.url.StartsWith(Base + d.version + "/", StringComparison.Ordinal)
+                && Regex.IsMatch(f.hash, @"^[0-9A-Fa-f]{128}\z")))
+            .FirstOrDefault() ?? throw new InvalidDataException(Lang.T("dotnetFailed", "releases.json"));
+    }
+
+    internal sealed class ReleaseIndex
+    {
+        public List<Release> releases { get; set; } = new();
+    }
+
+    internal sealed class Release
+    {
+        public Component? windowsdesktop { get; set; }
+    }
+
+    internal sealed class Component
+    {
+        public string version { get; set; } = "";
+        public List<Package> files { get; set; } = new();
+    }
+
+    internal sealed class Package
+    {
+        public string name { get; set; } = "";
+        public string url { get; set; } = "";
+        /// <summary>SHA-512</summary>
+        public string hash { get; set; } = "";
     }
 
     private static bool IsSignedByMicrosoft(string file)
