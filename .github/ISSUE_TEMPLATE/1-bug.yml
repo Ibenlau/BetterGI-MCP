@@ -1,0 +1,129 @@
+name: 反馈问题 / Bug report
+description: 更省事的办法：双击 BetterGI 文件夹里的“反馈问题.cmd”，不用账号，日志自动带上 / Easier - double-click Report-Problem.cmd in the BetterGI folder, no account needed
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 先试试软件里的反馈，更快
+        双击 BetterGI 文件夹里的 **“反馈问题.cmd”**，写一句话就能提交。不用注册账号，国内不用翻墙；日志会自动带上，用户名、路径、UID、登录信息先在你的电脑上去掉，只有开发者看得到。**国内玩家请优先用它。**
+
+        **这个页面所有人都看得到。不要贴日志、UID、账号，也不要贴右下角带 UID 的截图。**
+
+        ### Try the built-in report first
+        Double-click **Report-Problem.cmd** in the BetterGI folder and write one sentence. No account needed. Logs are attached for you, with your username, paths, UID and sign-in details removed on your PC first, and only the developers can see them.
+
+        **This page is public. Don't post logs, UIDs or accounts, or screenshots showing the UID in the bottom-right corner.**
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: BetterGI 窗口标题上的那一串。还没装好的，写“没装好” / Shown in the BetterGI window title. If you couldn't install it, write "not installed"
+      placeholder: 0.68.0+mcp.20261224
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: 区服 / Game version
+      options:
+        - 米哈游版（国服） / miHoYo (mainland China)
+        - HoYoverse 版（国际服） / HoYoverse (global)
+        - B 服 / Bilibili
+        - 云原神 / Cloud version
+        - 和游戏无关 / Not related to the game
+    validations:
+      required: true
+  - type: dropdown
+    id: game-language
+    attributes:
+      label: 游戏语言 / Game language
+      options:
+        - 简体中文
+        - 繁體中文
+        - English
+        - 日本語（仅供测试 / for testing only）
+        - Français
+        - Italiano
+        - 其他 / Other
+        - 和游戏无关 / Not related to the game
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: AI 客户端 / AI client
+      options:
+        - Claude Desktop
+        - Cursor
+        - Antigravity
+        - Cherry Studio
+        - 其他，写在下一栏 / Other (name it in the next field)
+        - 没用 AI / Not using AI
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: 客户端版本和模型 / Client version and model
+      description: AI 看不到画面、答非所问时请填，模型要能看图片 / Please fill this in if the AI can't see the screen. The model must be able to read images
+      placeholder: Cherry Studio v2.2.11, qwen3.7-plus
+  - type: dropdown
+    id: code
+    attributes:
+      label: 环境编号 / Error code
+      description: AI 或体检会说“环境问题 E01”这样的编号，可以多选。这类多半改一下设置就好，先照 AI 说的修法试一次 / The AI or the setup check may mention a code like E01. Most of these are fixed by changing a setting, so try the suggested fix first
+      multiple: true
+      options:
+        - 没有编号 / No code shown
+        - E01 游戏不是 1920×1080 窗口化 / Game not in a 1920×1080 window
+        - E02 开着另一份 BetterGI / Another BetterGI is running
+        - E03 连不上 BetterGI / Can't connect to BetterGI
+        - E04 BetterGI 和 MCP 版本对不上 / Versions don't match
+        - E05 Windows 不让 AI 客户端连接 / Windows blocks the AI client
+        - E06 BetterGI 还没连上游戏 / Not connected to the game yet
+        - E07 游戏窗口不在最前面 / Game window not in front
+        - E08 游戏窗口最小化了 / Game window minimized
+        - E09 游戏窗口被挡住 / Game window covered
+        - E10 按过急停 F12 / Emergency stop was pressed
+        - E11 这个动作没有设按键 / No key set for this action
+        - E12 没订阅采集路线 / No gathering routes subscribed
+        - E13 用的是云原神网页版 / Cloud version in a browser
+        - E14 截不到游戏画面 / Can't capture the game screen
+        - E15 AI 客户端没接好 / AI client not connected
+        - E16 Node 或 MCP 服务端有问题 / Problem with Node or the MCP server
+        - E17 BetterGI 没有管理员权限 / BetterGI not running as administrator
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 遇到了什么问题 / What went wrong
+      description: 本来想做什么，结果怎样。AI 或弹窗说了什么，可以把原话写上 / What you wanted, and what happened instead. Quote what the AI or the window said if you can
+      placeholder: 让 AI 采 20 个风车菊，它说采完了，背包里却没有 / I asked for 20 Windwheel Asters. The AI said it was done, but there were none in my bag
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么能再出现 / Steps to reproduce
+      description: 一步一行。只出现过一次也写上 / One step per line. If it only happened once, say so
+      placeholder: |
+        1. 打开 BetterGI 和原神 / Open BetterGI and the game
+        2. 对 AI 说…… / Tell the AI...
+        3. 然后…… / Then...
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截图（可以不放） / Screenshot (optional)
+      description: "**先把右下角的 UID 裁掉或涂掉**，再拖进来 / **Crop or cover the UID in the bottom-right corner first**, then drag the picture here"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 文字和截图里都没有 UID、账号、日志和密钥 / There are no UIDs, accounts, logs or API keys in my text or screenshots
+          required: true

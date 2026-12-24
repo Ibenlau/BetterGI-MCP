@@ -1,0 +1,126 @@
+name: 国际服、外语界面实测报告 / HoYoverse and language test report
+description: 在国际服或外语界面上试过，告诉我们哪些能用、哪些不行 / Tell us what works and what doesn't on the HoYoverse version or in other languages
+title: "[实测 / Test] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        目前只有米哈游版简体中文完整实测过。国际服和外语界面都要靠大家试，**“能用”和“不能用”都很有价值**。
+
+        - 有些官方功能本来就只支持简体中文，见 [README 的“支持的语言”](https://github.com/Ibenlau/BetterGI-MCP#支持的语言)，这些不用报。
+        - 不要为了测试去点祈愿、充值、分解，也不要花原石。
+        - **这里所有人都看得到，不要写 UID，截图先裁掉右下角的 UID。**
+
+        So far only the miHoYo version in Simplified Chinese has been fully tested. We rely on you for the HoYoverse version and other languages. **"It works" is just as useful as "it doesn't".**
+
+        - Some official features only support Simplified Chinese. They're listed under [Supported languages](https://github.com/Ibenlau/BetterGI-MCP/blob/main/README.en.md#supported-languages), so there's no need to report them.
+        - Please don't wish, top up, salvage or spend Primogems just to test.
+        - **Everything here is public. Don't post your UID, and crop the bottom-right corner of screenshots first.**
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / BetterGI-MCP version
+      description: BetterGI 窗口标题上的那一串 / Shown in the BetterGI window title
+      placeholder: 0.68.0+mcp.20261224
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: 区服 / Server
+      options:
+        - 美服 / America
+        - 欧服 / Europe
+        - 亚服 / Asia
+        - 港澳台服 / TW, HK, MO
+        - 米哈游版（国服） / miHoYo (mainland China)
+    validations:
+      required: true
+  - type: dropdown
+    id: game-language
+    attributes:
+      label: 游戏语言 / Game language
+      options:
+        - 繁體中文
+        - English
+        - 日本語（仅供测试 / for testing only）
+        - Français
+        - Italiano
+        - 简体中文
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: AI 客户端和模型 / AI client and model
+      placeholder: Claude Desktop，再写上模型名 / and the model name
+    validations:
+      required: true
+  - type: checkboxes
+    id: setup
+    attributes:
+      label: 测试前确认 / Setup check
+      description: 这两项不对，结果就不准 / Results aren't reliable without these
+      options:
+        - label: 原神是 1920×1080 窗口化 / The game runs at 1920×1080, windowed
+          required: true
+        - label: BetterGI 的“设置 → 原神游戏语言”和游戏里选的一样 / "Settings → Genshin Impact Language" in BetterGI matches the game
+          required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: 试过，能用的 / Tested and working
+      description: 可以多选，只选真的试过的 / Pick any number, but only things you really tried
+      multiple: true
+      options:
+        - 看画面，说得出在哪 / Reading the screen and location
+        - 走路、转镜头、交互 / Walking, camera, interacting
+        - 点游戏里的按钮 / Clicking in-game buttons
+        - 传送 / Teleporting
+        - 调游戏时间 / Changing the in-game time
+        - 数背包里的材料 / Counting items in the bag
+        - 按数量采集 / Gathering a set amount
+        - 自动战斗 / Auto combat
+        - 剧情对话 / Dialogue
+        - 自动录制和回放 / Auto recording and replay
+        - 切换账号 / Switching accounts
+        - 安装、更新和设置窗口 / Install, update and setup windows
+  - type: dropdown
+    id: fails
+    attributes:
+      label: 试过，不行的 / Tested and not working
+      multiple: true
+      options:
+        - 看画面，说得出在哪 / Reading the screen and location
+        - 走路、转镜头、交互 / Walking, camera, interacting
+        - 点游戏里的按钮 / Clicking in-game buttons
+        - 传送 / Teleporting
+        - 调游戏时间 / Changing the in-game time
+        - 数背包里的材料 / Counting items in the bag
+        - 按数量采集 / Gathering a set amount
+        - 自动战斗 / Auto combat
+        - 剧情对话 / Dialogue
+        - 自动录制和回放 / Auto recording and replay
+        - 切换账号 / Switching accounts
+        - 安装、更新和设置窗口 / Install, update and setup windows
+  - type: textarea
+    id: details
+    attributes:
+      label: 具体情况 / Details
+      description: 不行的写清楚：你说了什么，它做了什么，卡在哪个画面。认错字的，把游戏里的原文写上 / For things that failed, tell us what you asked, what it did and which screen it got stuck on. If it misread text, add the exact in-game wording
+      placeholder: |
+        传送：让它去最近的七天神像，地图打开了，但没点“传送” / Teleport: I asked for the nearest Statue of The Seven. It opened the map but didn't click the teleport button
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截图（可以不放） / Screenshot (optional)
+      description: "**先把右下角的 UID 裁掉或涂掉**，再拖进来 / **Crop or cover the UID in the bottom-right corner first**, then drag the picture here"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 文字和截图里都没有 UID 和账号 / There are no UIDs or accounts in my text or screenshots
+          required: true

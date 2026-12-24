@@ -1,1 +1,15 @@
+# 不开空白 Issue：表单里有“不要贴 UID、日志”的提醒，空白的没有
 blank_issues_enabled: false
+contact_links:
+  - name: 不想用 GitHub？用软件里的反馈 / No GitHub account? Report from the app
+    url: https://bettergi.monodock.org/
+    about: 双击 BetterGI 文件夹里的“反馈问题.cmd”，不用账号，国内不用翻墙，日志自动带上并去掉个人信息 / Double-click Report-Problem.cmd in the BetterGI folder. No account needed, and logs are attached with personal details removed
+  - name: 使用说明
+    url: https://bettergi.monodock.org/guide/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E
+    about: 安装、接入 AI、急停、常见问题。页面最上面可以换成繁中、英文、日文
+  - name: User guide
+    url: https://bettergi.monodock.org/guide/guide.en
+    about: Installing, connecting your AI, the emergency stop and common problems. Also in 繁體中文 and 日本語
+  - name: 下载和更新日志 / Downloads and release notes
+    url: https://github.com/Ibenlau/BetterGI-MCP/releases
+    about: 先看看新版是不是已经修好了 / Check whether a newer version already fixes it

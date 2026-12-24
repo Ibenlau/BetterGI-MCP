@@ -1,0 +1,65 @@
+name: 功能建议、想要的脚本 / Feature or script request
+description: 希望它多会做一件事，或者想要某个材料、任务的脚本 / Something you'd like it to do, or a script for a material or quest
+title: "[建议 / Request] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        说清楚“想做什么”就够了，不用想怎么实现。
+
+        这几样不会做：读写游戏内存、注入游戏进程、绕过反作弊；让 AI 自己去点充值和抽卡。
+
+        **这里所有人都看得到，不要写 UID 和账号。**
+
+        Just tell us what you want to get done. You don't need to work out how.
+
+        We won't do these: reading or writing game memory, injecting into the game, bypassing anti-cheat, or letting the AI click top-ups and wishes by itself.
+
+        **Everything here is public. Please don't include UIDs or accounts.**
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 是哪一种 / Type
+      options:
+        - 想要一个脚本 / A script for something
+        - AI 操作：看画面、采集、操控、录制 / AI control, gathering or recording
+        - 支持别的 AI 客户端 / Support for another AI client
+        - 安装、设置、切换账号、反馈这些窗口 / Install, setup, account or report windows
+        - 说明文档和翻译 / Guide or translation
+        - 其他 / Something else
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: 想让它做什么 / What you'd like it to do
+      placeholder: 每天自动把蒙德的风车菊都采一遍 / Gather every Windwheel Aster in Mondstadt once a day
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: 现在是怎么做的，麻烦在哪 / How you do it now, and what makes it hard
+      placeholder: 要自己一条一条选路线 / I have to pick the routes one by one
+  - type: input
+    id: target
+    attributes:
+      label: 材料、任务或地点的名字 / Name of the material, quest or place
+      description: 想要脚本的请填。写游戏里的原名，知道中文名的话一起写上 / For script requests. Use the in-game name, and add the Chinese name if you know it
+      placeholder: 风车菊 / Windwheel Aster
+  - type: dropdown
+    id: region
+    attributes:
+      label: 区服 / Game version
+      options:
+        - 米哈游版（国服） / miHoYo (mainland China)
+        - HoYoverse 版（国际服） / HoYoverse (global)
+        - 都一样 / Doesn't matter
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 提交前确认 / Before you submit
+      options:
+        - label: 没有写 UID 和账号；别人写的脚本只放链接，没有直接贴内容 / No UIDs or accounts. For scripts by other people, I only added a link
+          required: true
