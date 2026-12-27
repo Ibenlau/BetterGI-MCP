@@ -258,6 +258,12 @@ internal static class FolderGuard
                 return folder.FullName;
             }
 
+            // 文件也可能是链接，那一头不一定只有管理员能改
+            if (folder.EnumerateFiles().FirstOrDefault(IsLink) is { } link)
+            {
+                return link.FullName;
+            }
+
             foreach (var sub in folder.EnumerateDirectories())
             {
                 // BetterGI 把内置浏览器的数据文件夹对所有人放开。更新程序从不碰它，见 Paths.IsSafeRelative
@@ -271,7 +277,7 @@ internal static class FolderGuard
         return null;
     }
 
-    private static bool IsLink(FileSystemInfo folder) => (folder.Attributes & FileAttributes.ReparsePoint) != 0;
+    private static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0;
 
     private static RawSecurityDescriptor Descriptor(DirectoryInfo folder) =>
         new(folder.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access).GetSecurityDescriptorBinaryForm(), 0);

@@ -38,6 +38,8 @@ internal sealed class Options
     internal string From { get; private set; } = "双击";
     /// <summary>--text-file：只给测试用，不开窗口直接提交这个文件里的话</summary>
     internal string? TextFile { get; private set; }
+    /// <summary>--model：只给测试用，和 --text-file 一起，代替窗口里填的模型</summary>
+    internal string Model { get; private set; } = "";
     /// <summary>--seed-dir：从这个文件夹里复用一样的文件，只读。可以给几个，给了就不再自己找</summary>
     internal List<string> SeedDirs { get; } = new();
     /// <summary>--seed-drive：只给测试用，把这个文件夹当成一个盘，在里面找已有的 BetterGI</summary>
@@ -63,6 +65,7 @@ internal sealed class Options
                 case "--feedback": feedback = true; break;
                 case "--from": o.From = Next(); break;
                 case "--text-file": o.TextFile = Next(); break;
+                case "--model": o.Model = Next(); break;
                 case "--dir": dir = Next(); break;
                 case "--seed-dir": o.SeedDirs.Add(FullPath(Next())); break;
                 case "--seed-drive": o.TestDrives.Add(FullPath(Next())); break;
@@ -91,6 +94,11 @@ internal sealed class Options
         o.Mode = feedback ? Mode.Feedback : uninstall ? Mode.Uninstall : Shell.IsOurs(o.Dir) ? Mode.Update : Mode.Install;
         return o;
     }
+
+    /// <summary>换成管理员身份重开自己时带的参数，原来给的都要带上</summary>
+    /// <param name="root">安装文件夹，用户可能在窗口里换过</param>
+    internal string ToElevated(string root) => $"--elevated --dir {Privilege.Quote(root)}" + (Auto ? " -I" : "") + (Portable ? " --portable" : "")
+        + (Mode == Mode.Uninstall ? " --uninstall" : "") + string.Concat(SeedDirs.Select(dir => " --seed-dir " + Privilege.Quote(dir)));
 
     private static string FullPath(string dir)
     {
@@ -214,17 +222,19 @@ internal static class Program
     /// <summary>没做成时，安装文件夹是什么样子。装 .NET 之类还没动文件夹就失败的，也要看上次有没有留下没换完的</summary>
     internal static FolderState StateAfter(string dir, Exception e) => (e as FolderException)?.State ?? new Transaction(dir).State;
 
-    /// <summary>更新时换掉的可能就是正在运行的自己，删不掉。让新的那份等这个进程退出后来清</summary>
-    internal static void CleanupLater(string dir)
+    /// <summary>更新时换掉的、静默卸载时删掉的可能就是正在运行的自己，删不掉。让另一份等这个进程退出后来清</summary>
+    /// <param name="dir">安装文件夹</param>
+    /// <param name="cleaner">让哪一份来清，不写就用刚装好的那份</param>
+    internal static void CleanupLater(string dir, string? cleaner = null)
     {
-        var updater = Path.Combine(dir, Paths.UpdaterExe);
-        if (!Directory.Exists(Path.Combine(dir, Paths.Stage)) || !File.Exists(updater))
+        cleaner ??= Path.Combine(dir, Paths.UpdaterExe);
+        if (!Directory.Exists(Path.Combine(dir, Paths.Stage)) || !File.Exists(cleaner))
         {
             return;
         }
 
         using var self = Process.GetCurrentProcess();
-        Process.Start(new ProcessStartInfo(updater, $"--cleanup {self.Id} --dir {Privilege.Quote(dir)}{(Privilege.IsAboveUser ? " --elevated" : "")}")
+        Process.Start(new ProcessStartInfo(cleaner, $"--cleanup {self.Id} --dir {Privilege.Quote(dir)}{(Privilege.IsAboveUser ? " --elevated" : "")}")
         {
             UseShellExecute = false, WorkingDirectory = Path.GetTempPath(),
         })?.Dispose();
@@ -233,7 +243,7 @@ internal static class Program
     private static int Cleanup(Options options)
     {
         // 那个进程的权限可能比这个高，不能等它的句柄，只看它还在不在
-        for (var i = 0; i < 120 && Process.GetProcesses().Any(p => p.Id == options.CleanupFor); i++)
+        for (var i = 0; i < 120 && IsAlive(options.CleanupFor); i++)
         {
             Thread.Sleep(500);
         }
@@ -244,6 +254,7 @@ internal static class Program
             return Engine.Exclusive(options.Dir, () =>
             {
                 new Transaction(options.Dir).Clean();
+                Uninstaller.DeleteIfEmpty(options.Dir);
                 return 0;
             });
         }
@@ -251,6 +262,19 @@ internal static class Program
         {
             Log.Write(e.Message);
             return 1;
+        }
+    }
+
+    private static bool IsAlive(int process)
+    {
+        try
+        {
+            using var found = Process.GetProcessById(process);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -270,20 +294,27 @@ internal static class Program
     /// <summary>卸载要删掉自己所在的文件夹，所以换到外面的新文件夹里运行</summary>
     private static bool MoveAway(Options options)
     {
-        if (!Self.StartsWith(options.Dir + "\\", StringComparison.OrdinalIgnoreCase))
+        if (!IsInside(options.Dir))
         {
             return false;
         }
 
-        var folder = new PrivateFolder();
-        var copy = folder.File("BetterGI-MCP-uninstall.exe");
-        File.Copy(Self, copy);
-        folder.DeleteOnReboot(copy);
-        Process.Start(new ProcessStartInfo(copy, $"--uninstall --dir {Privilege.Quote(options.Dir)}{(options.Elevated ? " --elevated" : "")}")
+        Process.Start(new ProcessStartInfo(CopySelf(), $"--uninstall --dir {Privilege.Quote(options.Dir)}{(options.Elevated ? " --elevated" : "")}")
         {
             UseShellExecute = false, WorkingDirectory = Path.GetTempPath(),
         })?.Dispose();
         return true;
+    }
+
+    private static bool IsInside(string dir) => Self.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase);
+
+    private static string CopySelf()
+    {
+        var folder = new PrivateFolder();
+        var copy = folder.File("BetterGI-MCP-uninstall.exe");
+        File.Copy(Self, copy);
+        folder.DeleteOnReboot(copy);
+        return copy;
     }
 
     private static int SendFeedback(Options options)
@@ -292,12 +323,12 @@ internal static class Program
         var text = File.ReadAllText(options.TextFile!);
         try
         {
-            Log.Write($"反馈编号 {FeedbackClient.Send(report, text, options.TestSources.FirstOrDefault())}");
+            Log.Write($"反馈编号 {FeedbackClient.Send(report, text, options.Model, options.TestSources.FirstOrDefault())}");
             return 0;
         }
         catch (IOException e)
         {
-            Log.Write($"{e.Message} {FeedbackClient.Save(report, text, options.Dir)}");
+            Log.Write($"{e.Message} {FeedbackClient.Save(report, text, options.Model, options.Dir)}");
             return 1;
         }
     }
@@ -320,7 +351,14 @@ internal static class Program
                     return 1;
                 }
 
+                // 静默时要自己返回退出码，不能换到外面去运行。删完自己那份还占着，留给外面的一份来收尾
+                var cleaner = IsInside(options.Dir) ? CopySelf() : null;
                 Uninstaller.Remove(options.Dir);
+                if (cleaner is not null)
+                {
+                    CleanupLater(options.Dir, cleaner);
+                }
+
                 return 0;
             }
 

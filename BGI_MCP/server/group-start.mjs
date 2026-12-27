@@ -103,5 +103,5 @@ export function createGroupStarter({ ask, launch, hasControlPort, inTurn, sleep 
     return { withdrawn: all.some((x) => !x.sent), launched: all.some((x) => x.launched) };
   }
 
-  return { start, cancel };
+  return { start, cancel, isStarting: () => [...active].some((x) => !x.cancelled) };
 }

@@ -127,8 +127,8 @@ export function createAiScripts(root, { ask, findRoute }) {
     return Object.fromEntries([["commands", names("commands")], ["paths", names("paths")], ["images", names("templates")]].filter(([, v]) => v.length));
   }
 
-  /** 目录里的 AI 脚本。坏文件也列出来，免得模型以为没有、又用同名存不上。 */
-  const list = () => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).filter((e) => e.isDirectory() || e.name.toLowerCase().endsWith(".json")).map((e) => {
+  /** 目录里的 AI 脚本。坏文件也列出来，免得模型以为没有、又用同名存不上。名称不能以点开头，那些是别的程序放的临时文件 */
+  const list = () => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []).filter((e) => !e.name.startsWith(".") && (e.isDirectory() || e.name.toLowerCase().endsWith(".json"))).map((e) => {
     const isPackage = e.isDirectory(), name = isPackage ? e.name : e.name.slice(0, -5);
     try {
       const { description = "", savedAt, steps, generatedBy, recording } = readJson(isPackage ? join(dir, name, "process.json") : join(dir, e.name));
@@ -165,8 +165,8 @@ export function createAiScripts(root, { ask, findRoute }) {
   }
 
   /** 自动录制。停止和重新整理都马上返回，结果用 status 看。 */
-  async function record({ action, name, message, session, waitSeconds }) {
-    if (action === "status") return recordings(session, waitSeconds);
+  async function record({ action, name, message, session, waitSeconds }, signal) {
+    if (action === "status") return recordings(session, waitSeconds, signal);
     const r = compact(await ask(`record.${action}`, { start: { name }, mark: { message }, rebuild: { session } }[action], 60000));
     if (r.scripts) return withNext(r); // 0.6 之前的版本整理完才答复
     if (action === "start") return { ...r, next: "已经在录。请用户切回游戏正常玩，玩完说一声，再用 stop 停止" };
@@ -175,14 +175,14 @@ export function createAiScripts(root, { ask, findRoute }) {
   }
 
   /** 正在录的、停下后在整理的、还没存成脚本的。指定的那一次（不指定时是全部）整理完就提前返回。 */
-  async function recordings(session, waitSeconds) {
+  async function recordings(session, waitSeconds, signal) {
     const deadline = Date.now() + Math.min(50, Math.max(0, Number(waitSeconds) || 0)) * 1000;
     for (;;) {
       const { recording } = await ask("status");
       if (!recording) return { enabled: false, problem: "这一版 BetterGI 没有自动录制，请更新" };
       const { jobs: all = [], unfinished = [], ...now } = compact(recording);
       const jobs = all.filter((x) => !session || x.session === session);
-      if (jobs.some((x) => x.running) && Date.now() < deadline) { await sleep(500); continue; }
+      if (jobs.some((x) => x.running) && Date.now() < deadline && !signal?.aborted) { await sleep(500); continue; }
       return {
         ...now, ...(jobs.length && { jobs: jobs.map(withNext) }),
         ...(unfinished.length && { unfinished, unfinishedHint: "这几次录了但还没有存成脚本，原始记录都在。告诉用户，要的话用 rebuild 逐个整理" }),

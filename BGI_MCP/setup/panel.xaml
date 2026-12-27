@@ -11,7 +11,6 @@
       <DockPanel Margin="8,12,8,12" LastChildFill="False">
         <RadioButton x:Name="NavClients" DockPanel.Dock="Top" Style="{StaticResource Nav}" Tag="&#xE99A;" IsChecked="True"/>
         <RadioButton x:Name="NavChecks" DockPanel.Dock="Top" Style="{StaticResource Nav}" Tag="&#xE9D9;"/>
-        <RadioButton x:Name="NavAccounts" DockPanel.Dock="Top" Style="{StaticResource Nav}" Tag="&#xE77B;"/>
         <RadioButton x:Name="NavAccess" DockPanel.Dock="Top" Style="{StaticResource Nav}" Tag="&#xEA18;"/>
         <Button x:Name="FeedbackBtn" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Tag="&#xED15;" Margin="0"/>
         <Button x:Name="GuideBtn" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Tag="&#xE897;"/>
@@ -32,7 +31,6 @@
           <StackPanel x:Name="Page" Margin="0,0,10,0">
             <TextBlock x:Name="ClientsHead" Style="{StaticResource Head}"/><StackPanel x:Name="Clients"/>
             <TextBlock x:Name="ChecksHead" Style="{StaticResource Head}"/><StackPanel x:Name="Checks"/>
-            <TextBlock x:Name="AccountsHead" Style="{StaticResource Head}"/><StackPanel x:Name="Accounts"/>
             <TextBlock x:Name="AccessHead" Style="{StaticResource Head}"/><StackPanel x:Name="Access"/>
           </StackPanel>
         </ScrollViewer>

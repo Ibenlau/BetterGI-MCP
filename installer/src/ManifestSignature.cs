@@ -25,10 +25,12 @@ internal static class ManifestSignature
     internal static string Open(byte[] file)
     {
         var at = LastIndexOf(file, Start);
-        if (at > 0 && file.Skip(file.Length - End.Length).SequenceEqual(End))
+        if (at > 0 && LastIndexOf(file, End) == file.Length - End.Length)
         {
             var text = Encoding.ASCII.GetString(file, at + Start.Length, Math.Max(0, file.Length - End.Length - at - Start.Length));
-            var signed = file.Take(at).Concat(new[] { (byte)'}' }).ToArray();
+            var signed = new byte[at + 1];
+            Buffer.BlockCopy(file, 0, signed, 0, at);
+            signed[at] = (byte)'}';
             if (Decode(text) is { } signature && Keys.Any(key => Verify(key, signed, signature)))
             {
                 return new UTF8Encoding(false, true).GetString(signed);

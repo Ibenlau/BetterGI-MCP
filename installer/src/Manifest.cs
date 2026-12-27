@@ -62,34 +62,43 @@ internal sealed class Manifest
 
     private static readonly Regex PackTag = new(@"^v[0-9]+\.[0-9]+\.[0-9]+\+mcp\.[0-9]{8}(\.[0-9]+)?\z");
 
+    private static readonly Regex Sha256 = new(@"^[0-9a-f]{64}\z");
+
     internal static Manifest Parse(string json)
     {
-        var m = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<Manifest>(json);
-        if (m is null || m.format != 1 || m.files.Count == 0 || !Versions.IsValid(m.version)
-            || m.packs.Any(p => !PackName.IsMatch(p.name) || !PackTag.IsMatch(p.tag) || p.size < 1))
+        try
         {
-            throw new InvalidDataException(Lang.T("badManifest"));
-        }
-
-        foreach (var path in m.files.Select(f => f.path).Concat(m.obsolete.Select(o => o.path)))
-        {
-            if (!Paths.IsSafeRelative(path) || Paths.IsAccountData(path))
+            var manifest = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<Manifest>(json);
+            if (manifest.IsValid())
             {
-                throw new InvalidDataException(Lang.T("badManifest"));
+                return manifest;
             }
         }
-
-        foreach (var blob in m.files.SelectMany(f => f.diffs.Select(d => d.blob).Concat(new[] { f.blob })))
+        catch (Exception e)
         {
-            if (blob.Length != 3 || blob[0] < 0 || blob[0] >= m.packs.Count || blob[1] < 0 || blob[2] < 1
-                || blob[1] + blob[2] > m.packs[(int)blob[0]].size)
-            {
-                throw new InvalidDataException(Lang.T("badManifest"));
-            }
+            // 不是 JSON、该是数字的地方写了字、该有内容的是 null：抛出来的类型各不一样，都算清单不对
+            Log.Write(e.Message);
         }
 
-        return m;
+        throw new InvalidDataException(Lang.T("badManifest"));
     }
+
+    /// <summary>每一项都查到：JSON 里写的 null 会顶掉上面的默认值，不在这里碰一下，就要到换文件时才出错</summary>
+    private bool IsValid()
+    {
+        var paths = files.Select(f => f.path).Concat(obsolete.Select(o => o.path)).ToList();
+        return format == 1 && files.Count > 0 && Versions.IsValid(version)
+            && packs.All(p => PackName.IsMatch(p.name) && PackTag.IsMatch(p.tag) && p.size > 0)
+            && paths.All(p => Paths.IsSafeRelative(p) && !Paths.IsLocalData(p))
+            // Windows 不分大小写。同一个文件写两次，或者又写又删，会换到一半出错
+            && paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() == paths.Count
+            && files.All(f => f.size >= 0 && IsInPack(f.blob) && f.diffs.All(d => IsInPack(d.blob)))
+            && highlights.Values.All(lines => !lines.Contains(null!))
+            && files.SelectMany(f => f.known.Concat(f.diffs.Select(d => d.from)).Concat(new[] { f.sha256 })).Concat(obsolete.SelectMany(o => o.sha256)).All(Sha256.IsMatch);
+    }
+
+    private bool IsInPack(long[] blob) => blob.Length == 3 && blob[0] >= 0 && blob[0] < packs.Count && blob[1] >= 0 && blob[2] > 0
+        && blob[1] <= packs[(int)blob[0]].size - blob[2];
 }
 
 /// <summary>版本号：“官方版本+mcp.8 位日期”，同一天再发一版末尾加 .2</summary>
@@ -123,17 +132,24 @@ internal static class Paths
     /// <summary>BetterGI 内置浏览器的数据，谁都能改，更新程序从不碰</summary>
     internal const string BrowserData = "WebView2Data";
 
+    /// <summary>Windows 的设备名，带扩展名也算：CON、nul.txt、COM1.a.b</summary>
+    private static readonly Regex DeviceName = new(@"^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     internal static bool IsSafeRelative(string path) =>
         path.Length > 0 && !path.Any(char.IsControl) && path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) < 0
-        && path.Split('/').All(s => s.Length > 0 && s.Trim(' ', '.').Length > 0 && !s.EndsWith(".") && !s.EndsWith(" "))
-        && !path.StartsWith(Stage + "/", StringComparison.OrdinalIgnoreCase) && !path.StartsWith(BrowserData + "/", StringComparison.OrdinalIgnoreCase);
+        && path.Split('/').All(s => s.Length > 0 && s.Trim(' ', '.').Length > 0 && !s.EndsWith(".") && !s.EndsWith(" ") && !DeviceName.IsMatch(s))
+        && !IsIn(path, Stage) && !IsIn(path, BrowserData);
 
-    internal static bool IsUser(string path) => path.StartsWith("User/", StringComparison.OrdinalIgnoreCase);
+    /// <summary>在这个文件夹里，或者就叫这个名字</summary>
+    private static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || path[folder.Length] == '/');
 
-    internal static bool IsAccountData(string path) => path.StartsWith("BGI_MCP/accounts/data/", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsUser(string path) => IsIn(path, "User");
+
+    /// <summary>存过的账号，和脚本订阅源（里面有加密过的令牌）。发布包里不会有，清单里出现就是不对</summary>
+    internal static bool IsLocalData(string path) => IsIn(path, "BGI_MCP/accounts/data") || IsIn(path, "BGI_MCP/share/data");
 
     /// <summary>用户自己的东西。更新、回滚、卸载都不删</summary>
-    internal static bool IsProtected(string path) => IsUser(path) || IsAccountData(path);
+    internal static bool IsProtected(string path) => IsUser(path) || IsLocalData(path);
 
     /// <summary>这一版装了哪些文件，看安装文件夹里的 SHA256SUMS.txt。没装过就是空的</summary>
     internal static List<string> Installed(string root)
@@ -165,6 +181,19 @@ internal static class Paths
         {
             File.SetAttributes(file, FileAttributes.Normal);
             File.Delete(file);
+        }
+    }
+
+    /// <summary>删不掉也不要紧的临时文件：多占点地方，下次再清</summary>
+    internal static void TryDelete(string file)
+    {
+        try
+        {
+            DeleteFile(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"还在用，下次再清：{Path.GetFileName(file)}");
         }
     }
 

@@ -1,10 +1,10 @@
-// 安装、更新、卸载和反馈窗口的文字：每条都要有四种语言，占位符和换行要一致。不用编译，哪里都能跑。
+// 安装、更新、卸载和反馈窗口的文字：每条都要有简中和英文，占位符和换行要一致。不用编译，哪里都能跑。
 //   node installer/test-lang.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja'];
+const LANGS = ['zh-Hans', 'en'];
 const src = (f) => fs.readFileSync(fileURLToPath(new URL(`src/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const holders = (s) => [...s.matchAll(/\{\d+[^{}]*\}/g)].map((m) => m[0]).sort();
 const lines = (s) => s.split('\n').length;
@@ -35,4 +35,4 @@ for (const f of fs.readdirSync(fileURLToPath(new URL('src/', import.meta.url))).
   for (const [, k] of src(f).matchAll(/\bLang\.T\("(\w+)"(?!\s*\+)/g)) used.add(k);
 }
 for (const k of used) assert.ok(texts[k], `代码里用到 ${k}，但没有这条文字`);
-console.log(`安装程序的文字：${Object.keys(texts).length} 条，四种语言的占位符和换行一致`);
+console.log(`安装程序的文字：${Object.keys(texts).length} 条，简中和英文的占位符和换行一致`);

@@ -2,10 +2,11 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Web.Script.Serialization;
 
 namespace BetterGiMcp.Installer;
 
-/// <summary>不用下载站、不用真的安装就能测的部分：脱敏、认 .NET。用法见 test-unit.mjs</summary>
+/// <summary>不用下载站、不用真的安装就能测的部分：脱敏、认 .NET，其余在 FileTests。用法见 test-unit.mjs</summary>
 internal static class UnitTests
 {
     private static int _failed;
@@ -17,9 +18,35 @@ internal static class UnitTests
         Names();
         Numbers();
         Speed();
+        Elevated();
         Runtime(args[0]);
+        OneDrive();
+        FileTests.Run(args[0], Check);
         Console.WriteLine(_failed == 0 ? "安装程序的单元测试全部通过" : $"有 {_failed} 处不对");
         return _failed == 0 ? 0 : 1;
+    }
+
+    private static void OneDrive()
+    {
+        string? Env(string name) => name switch { "OneDrive" => @"D:\同步盘", "OneDriveCommercial" => @"E:\Work Files\", "OneDriveConsumer" => @"F:\", _ => null };
+        string? None(string name) => null;
+        foreach (var dir in new[] { @"D:\同步盘\BetterGI-MCP", @"d:\同步盘", @"E:\work files\x", @"C:\Home\OneDrive\x", @"C:\Home\onedrive - Contoso\x" })
+        {
+            Check(MainWindow.InOneDrive(dir, Env), $"没认出 OneDrive：{dir}");
+        }
+
+        foreach (var dir in new[] { @"D:\同步盘2\x", @"D:\BetterGI-MCP", @"E:\", @"F:\BetterGI-MCP" })
+        {
+            Check(!MainWindow.InOneDrive(dir, Env), $"误认成 OneDrive：{dir}");
+        }
+
+        string note = Lang.T("oneDrive"), nonAscii = Lang.T("nonAscii");
+        Check(MainWindow.DirWarning(@"D:\BetterGI-MCP", null, Env) is null, "普通位置不该提醒");
+        Check(MainWindow.DirWarning(@"D:\游戏", nonAscii, None) == nonAscii, "别的提醒要照旧");
+        Check(MainWindow.DirWarning(@"C:\Home\OneDrive\x", Shell.CheckDir(@"C:\Home\OneDrive\x").Warning, None) == note, "OneDrive 只提醒一次");
+        Check(MainWindow.DirWarning(@"D:\Sync\x", null, n => n == "OneDrive" ? @"D:\Sync" : null) == note, "改过名的同步文件夹也要提醒");
+        var both = MainWindow.DirWarning(@"D:\同步盘\x", nonAscii, Env)!;
+        Check(both.EndsWith(nonAscii) && both.Contains("OneDrive") && !both.Contains(note), "两样都有时都要说，只问一次");
     }
 
     private static readonly Redactor Redactor = new(@"D:\玩\BetterGI-MCP", new[] { "本机用户" }, new[] { "本机电脑" });
@@ -63,11 +90,35 @@ internal static class UnitTests
         Line("密码：abc12345，登不上", new[] { "abc12345" }, new[] { "，登不上" });
         // 日志一行太长会被截断，引号配不上
         Line("password=\"ab cd ef\n下一行", new[] { "ab", "cd", "ef" }, new[] { "下一行" });
+        // JSON 套几层都要找对配对的引号。值里有引号、以反斜杠结尾，或者从半截断开，都不能漏出后半截
+        foreach (var value in new[] { "zq1\"zq2 zq3", "zq1\\", "zq1\\\"zq2\\\\" })
+        {
+            var text = new JavaScriptSerializer().Serialize(new { password = value, ok = "留着" });
+            for (var depth = 0; depth < 5; depth++, text = new JavaScriptSerializer().Serialize(new { body = text }))
+            {
+                Line(text, new[] { "zq" }, new[] { "password", "留着" });
+                for (var end = text.IndexOf("zq", StringComparison.Ordinal); end < text.Length; end++)
+                {
+                    Line(text.Substring(0, end) + "…", new[] { "zq" }, new[] { "password" });
+                }
+            }
+        }
+
+        Line("{\\\"token\\\":\\\"\\\",\\\"ok\\\":\\\"留着\\\"}", Array.Empty<string>(), new[] { "\\\"token\\\":\\\"\\\",\\\"ok\\\":\\\"留着\\\"" });
+        Line("代理 socks5://wang:zq12@zq34@127.0.0.1:1080 连不上", new[] { "wang", "zq" }, new[] { "代理 socks5://", "127.0.0.1:1080 连不上" });
         Line("请求头 Bearer abc.def-ghi 结尾", new[] { "abc", "def", "ghi" }, new[] { "Bearer", "结尾" });
         Line("Cookie：zq12345678 zq2", new[] { "zq1", "zq2" }, new[] { "Cookie" });
         // 拼起来写，免得被当成真的密钥
         Line("用了 " + "AKIA" + "ABCDEFGH12345678 和 " + "AIza" + new string('a', 35) + " 和 " + "eyJ" + "hbGciOiJIUzI1 结尾", new[] { "ABCDEFGH", "aaaa", "hbGci" }, new[] { "用了", "结尾" });
         Line("account_id=12345678; aid=87654321", new[] { "12345678", "87654321" }, new[] { "account_id", "aid" });
+
+        // 很长的一串：又有大小写又有数字才算令牌，中间有减号、后面跟着等号都一样
+        var run = string.Concat(Enumerable.Repeat("aB3-", 10));
+        Line($"用了 {run} 和 {run}== 结尾", new[] { "aB3" }, new[] { "用了 <密钥> 和 <密钥> 结尾" });
+        foreach (var plain in new[] { run.Substring(1), run.ToLowerInvariant(), run.Replace('3', 'c'), new string('-', 60) })
+        {
+            Line($"用了 {plain} 结尾", Array.Empty<string>(), new[] { $"用了 {plain} 结尾" });
+        }
 
         foreach (var harmless in new[] { "Delay(Int32 ms, CancellationToken ct) in", "paid=12345 pyramid: 45678", "密码不对，登不上", "tokens=4096", "TextMid 无" })
         {
@@ -113,15 +164,22 @@ internal static class UnitTests
     /// <summary>日志最多十万字，里面写什么不可控，规则不能遇到怪内容就卡住</summary>
     private static void Speed()
     {
-        var pieces = new[] { "\\", "token=\"\\", "a_", "Users\\", "密码", "/c/Users/", "a.", "\"", " A" };
+        var pieces = new[] { "\\", "token=\"\\", "token=\\\\\\\"", "://", "a@", "a_", "Users\\", "密码", "/c/Users/", "a.", "\"", " A", "a-", "1-", "-", "  " };
         // 一条一条量，慢的那条直接看得出来；先跑一遍不算，让正则编译好
         Redactor.Report("a");
-        foreach (var text in pieces.Select(p => string.Concat(Enumerable.Repeat(p, 20_000 / p.Length))).SelectMany(t => new[] { t, "password=\"" + t }))
+        foreach (var text in pieces.Select(p => string.Concat(Enumerable.Repeat(p, 20_000 / p.Length))).SelectMany(t => new[] { t, "password=\"" + t, "兑换码" + t }))
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             Redactor.Report(text);
             Check(watch.ElapsedMilliseconds < 500, $"脱敏太慢：{watch.ElapsedMilliseconds} 毫秒，{text.Substring(0, 20)}");
         }
+    }
+
+    private static void Elevated()
+    {
+        var options = Options.Parse(new[] { "--portable", "-I", "--dir", @"C:\x", "--seed-dir", @"D:\a b\" });
+        var args = options.ToElevated(@"C:\c d");
+        Check(args == @"--elevated --dir ""C:\c d"" -I --portable --seed-dir ""D:\a b\\""", $"换管理员身份重开时参数不对：{args}");
     }
 
     private static void Runtime(string temp)

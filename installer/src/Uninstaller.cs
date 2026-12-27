@@ -109,9 +109,9 @@ internal static class Uninstaller
         return Shell.HasFiles(root);
     }
 
-    private static void DeleteIfEmpty(string root)
+    internal static void DeleteIfEmpty(string root)
     {
-        if (!Shell.HasFiles(root))
+        if (Directory.Exists(root) && !Shell.HasFiles(root))
         {
             Directory.Delete(root);
         }

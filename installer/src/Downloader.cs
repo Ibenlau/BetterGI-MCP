@@ -31,6 +31,7 @@ internal sealed class Downloader
     private const int RequestsPerWindow = 30;
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(10);
     private const int MaxRetries = 6;
+    private const string PartSuffix = ".part";
     private const int MaxThrottled = 30;
     /// <summary>有一边已经读到清单了，最多再等另一边这么久</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
@@ -75,7 +76,7 @@ internal sealed class Downloader
         DateTime? until = null;
         while (reads.Any(r => !r.IsCompleted) && !(DateTime.UtcNow > until))
         {
-            Sleep(TimeSpan.FromMilliseconds(100));
+            Sleep(TimeSpan.FromMilliseconds(100), _cancel);
             if (until is null && reads.Any(r => r.IsCompleted && r.Result.Manifest is not null))
             {
                 until = DateTime.UtcNow + Patience;
@@ -151,7 +152,7 @@ internal sealed class Downloader
     internal string GetText(string url)
     {
         var text = "";
-        Retry(() => Request(url, null, null, (stream, abort) => text = new StreamReader(new MemoryStream(ReadAll(stream, abort))).ReadToEnd()), MaxRetries);
+        Retry(() => Request(url, null, null, (stream, abort) => text = new StreamReader(new MemoryStream(ReadAll(stream, abort))).ReadToEnd(), _cancel), MaxRetries, _cancel);
         return text;
     }
 
@@ -161,18 +162,18 @@ internal sealed class Downloader
         long size = 0, done = 0;
         Retry(() =>
         {
-            var head = (HttpWebRequest)WebRequest.Create(url);
-            head.Method = "HEAD";
-            head.Timeout = 30_000;
-            using var response = head.GetResponse();
-            size = response.ContentLength;
-        }, MaxRetries);
+            Send(url, request => request.Method = "HEAD", (response, _) => size = response.ContentLength, _cancel);
+            if (size <= 0)
+            {
+                throw new IOException("服务器没说文件有多大");
+            }
+        }, MaxRetries, _cancel);
         var pack = new Manifest.Pack { name = Path.GetFileName(file), size = size };
         var dir = Path.GetDirectoryName(file)!;
         var segment = new Segment(0, pack, 0, size);
-        var part = file + ".part";
+        var part = file + PartSuffix;
         done = File.Exists(part) ? new FileInfo(part).Length : 0;
-        Retry(() => FetchRest(segment, part, url, n => onProgress(done += n, size), _cancel), MaxRetries);
+        Retry(() => FetchRest(segment, part, url, n => onProgress(done += n, size), _cancel), MaxRetries, _cancel);
         Paths.DeleteFile(file);
         File.Move(part, Path.Combine(dir, pack.name));
     }
@@ -203,6 +204,27 @@ internal sealed class Downloader
         {
             yield return (at, Math.Min(at + SegmentSize, end));
         }
+    }
+
+    /// <summary>上次下到一半的留着接着下，这次用不着的（比如上次要下的是更早的版本）删掉，不占着地方</summary>
+    /// <returns>留下的有多少字节</returns>
+    internal static long Tidy(IReadOnlyList<Segment> segments, string dir)
+    {
+        var wanted = new HashSet<string>(segments.SelectMany(s => new[] { s.FileName, s.FileName + PartSuffix }), StringComparer.OrdinalIgnoreCase);
+        var kept = 0L;
+        foreach (var file in Directory.CreateDirectory(dir).GetFiles())
+        {
+            if (wanted.Contains(file.Name))
+            {
+                kept += file.Length;
+            }
+            else
+            {
+                Paths.TryDelete(file.FullName);
+            }
+        }
+
+        return kept;
     }
 
     internal void Fetch(IReadOnlyList<Segment> segments, string dir, Action<long> onBytes)
@@ -258,7 +280,7 @@ internal sealed class Downloader
             return;
         }
 
-        var part = done + ".part";
+        var part = done + PartSuffix;
         if (File.Exists(part))
         {
             onBytes(Math.Min(new FileInfo(part).Length, segment.Length));
@@ -269,7 +291,7 @@ internal sealed class Downloader
             var source = _source;
             try
             {
-                Retry(() => FetchRest(segment, part, PackUrl(source, segment.Pack), onBytes, stop), MaxRetries);
+                Retry(() => FetchRest(segment, part, PackUrl(source, segment.Pack), onBytes, stop), MaxRetries, stop);
                 break;
             }
             catch (Exception e) when (e is not OperationCanceledException && tried < SourceCount)
@@ -297,9 +319,8 @@ internal sealed class Downloader
         }
 
         var from = segment.Start + file.Length;
-        Request(url, from, segment.End - 1, (stream, abort) =>
+        Request(url, from, segment.End - 1, (stream, _) =>
         {
-            using var _ = stop.Register(abort);
             var buffer = new byte[128 << 10];
             int read;
             while ((read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, segment.Length - file.Length))) > 0)
@@ -308,19 +329,17 @@ internal sealed class Downloader
                 file.Write(buffer, 0, read);
                 onBytes(read);
             }
-        });
-        stop.ThrowIfCancellationRequested();
+        }, stop);
         if (file.Length != segment.Length)
         {
             throw new IOException("连接提前断开");
         }
     }
 
-    private void Retry(Action action, int retries, CancellationToken stop = default)
+    private void Retry(Action action, int retries, CancellationToken stop)
     {
         for (int failed = 0, throttled = 0; ;)
         {
-            _cancel.ThrowIfCancellationRequested();
             stop.ThrowIfCancellationRequested();
             try
             {
@@ -339,20 +358,15 @@ internal sealed class Downloader
             catch (Exception e) when (e is IOException or WebException && ++failed <= retries && !IsMissing(e))
             {
                 Log.Write($"第 {failed} 次重试：{e.Message}");
-                Sleep(TimeSpan.FromSeconds(Math.Min(1 << failed, 20)));
+                Sleep(TimeSpan.FromSeconds(Math.Min(1 << failed, 20)), stop);
             }
         }
     }
 
     private static bool IsMissing(Exception e) => e is WebException { Response: HttpWebResponse { StatusCode: HttpStatusCode.NotFound } };
 
-    private void Request(string url, long? from, long? to, Action<Stream, Action> read, CancellationToken stop = default)
+    private void Request(string url, long? from, long? to, Action<Stream, Action> read, CancellationToken stop) => Send(url, request =>
     {
-        WaitForTurn();
-        var request = (HttpWebRequest)WebRequest.Create(url);
-        request.UserAgent = "BetterGI-MCP-Installer";
-        request.Timeout = request.ReadWriteTimeout = 30_000;
-        request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
         if (from is not null)
         {
             request.AddRange(from.Value, to!.Value);
@@ -361,36 +375,57 @@ internal sealed class Downloader
         {
             request.AutomaticDecompression = DecompressionMethods.GZip;
         }
+    }, (response, abort) =>
+    {
+        if (from is not null && (response.StatusCode != HttpStatusCode.PartialContent
+            || response.Headers["Content-Range"]?.StartsWith($"bytes {from}-{to}/", StringComparison.Ordinal) != true))
+        {
+            throw new IOException("服务器没有按范围返回内容");
+        }
 
-        using var cancelled = _cancel.Register(request.Abort);
+        using var stream = response.GetResponseStream()!;
+        read(stream, abort);
+    }, stop);
+
+    /// <param name="url">地址</param>
+    /// <param name="prepare">发出去之前改请求</param>
+    /// <param name="use">用答复。第二个参数是马上断开</param>
+    /// <param name="stop">取消时马上断开，不等超时</param>
+    private void Send(string url, Action<HttpWebRequest> prepare, Action<HttpWebResponse, Action> use, CancellationToken stop)
+    {
+        WaitForTurn(stop);
+        var request = (HttpWebRequest)WebRequest.Create(url);
+        request.UserAgent = "BetterGI-MCP-Installer";
+        request.Timeout = request.ReadWriteTimeout = 30_000;
+        request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
+        prepare(request);
         using var stopped = stop.Register(request.Abort);
         try
         {
             using var response = (HttpWebResponse)request.GetResponse();
-            if (from is not null && (response.StatusCode != HttpStatusCode.PartialContent
-                || response.Headers["Content-Range"]?.StartsWith($"bytes {from}-{to}/", StringComparison.Ordinal) != true))
+            use(response, request.Abort);
+        }
+        catch (Exception) when (stop.IsCancellationRequested)
+        {
+            // 断开时读到一半的地方会报各种错，都是因为取消
+            throw new OperationCanceledException(stop);
+        }
+        catch (WebException e)
+        {
+            // 用 Close 不用 Dispose：后者之后连状态码都读不了，IsMissing 还要看
+            e.Response?.Close();
+            if (e.Response is not HttpWebResponse { StatusCode: (HttpStatusCode)429 } busy)
             {
-                throw new IOException("服务器没有按范围返回内容");
+                throw;
             }
 
-            using var stream = response.GetResponseStream()!;
-            read(stream, request.Abort);
-        }
-        catch (WebException e) when ((int?)(e.Response as HttpWebResponse)?.StatusCode == 429)
-        {
-            var header = e.Response!.Headers["Retry-After"];
-            var seconds = int.TryParse(header, out var s) ? Math.Max(1, Math.Min(s, 120)) : (int)Window.TotalSeconds + 1;
-            e.Response.Dispose();
+            var seconds = int.TryParse(busy.Headers["Retry-After"], out var s) ? Math.Max(1, Math.Min(s, 120)) : (int)Window.TotalSeconds + 1;
             throw new ThrottledException(TimeSpan.FromSeconds(seconds));
-        }
-        catch (WebException) when (_cancel.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(_cancel);
         }
     }
 
     /// <summary>10 秒内最多 <see cref="RequestsPerWindow"/> 次，被限流时所有线程一起等</summary>
-    private void WaitForTurn()
+    private void WaitForTurn(CancellationToken stop)
     {
         while (true)
         {
@@ -416,77 +451,18 @@ internal sealed class Downloader
                 }
             }
 
-            Sleep(wait > TimeSpan.Zero ? wait + TimeSpan.FromMilliseconds(50) : TimeSpan.FromMilliseconds(50));
+            Sleep(wait > TimeSpan.Zero ? wait + TimeSpan.FromMilliseconds(50) : TimeSpan.FromMilliseconds(50), stop);
         }
     }
 
-    private void Sleep(TimeSpan time)
+    private static void Sleep(TimeSpan time, CancellationToken stop)
     {
-        _cancel.WaitHandle.WaitOne(time);
-        _cancel.ThrowIfCancellationRequested();
+        stop.WaitHandle.WaitOne(time);
+        stop.ThrowIfCancellationRequested();
     }
 
     private sealed class ThrottledException(TimeSpan wait) : Exception("429")
     {
         internal TimeSpan Wait { get; } = wait;
     }
-}
-
-/// <summary>大包里要下载的一段</summary>
-internal sealed class Segment(int packIndex, Manifest.Pack pack, long start, long end)
-{
-    internal int PackIndex { get; } = packIndex;
-    internal Manifest.Pack Pack { get; } = pack;
-    internal long Start { get; } = start;
-    internal long End { get; } = end;
-    internal long Length => End - Start;
-    internal string FileName => $"{Pack.name}.{Start}-{End}";
-}
-
-/// <summary>把下好的几段拼起来，当成一个流读其中一块内容</summary>
-internal sealed class BlobStream(string dir, IEnumerable<Segment> segments, long[] blob) : Stream
-{
-    private readonly Queue<Segment> _segments = new(segments
-        .Where(s => s.PackIndex == blob[0] && s.End > blob[1] && s.Start < blob[1] + blob[2]).OrderBy(s => s.Start));
-    private long _at = blob[1];
-    private readonly long _end = blob[1] + blob[2];
-    private FileStream? _file;
-    private long _fileEnd;
-
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        if (_at >= _end || count == 0)
-        {
-            return 0;
-        }
-
-        if (_file is null || _at >= _fileEnd)
-        {
-            _file?.Dispose();
-            var segment = _segments.Dequeue();
-            _file = new FileStream(Path.Combine(dir, segment.FileName), FileMode.Open, FileAccess.Read, FileShare.Read);
-            _file.Seek(_at - segment.Start, SeekOrigin.Begin);
-            _fileEnd = segment.End;
-        }
-
-        var read = _file.Read(buffer, offset, (int)Math.Min(count, Math.Min(_end, _fileEnd) - _at));
-        _at += read;
-        return read;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        _file?.Dispose();
-        base.Dispose(disposing);
-    }
-
-    public override bool CanRead => true;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-    public override void Flush() { }
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

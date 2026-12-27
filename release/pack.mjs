@@ -20,17 +20,16 @@ export const NODE = {
   sha256: '833569f1bb586ea2e7547383f02b5f1fc3fb70fd9204399c40625603c3794588',
 };
 
-// 上游源码编译不出、要从官方 0.68.0 包里补的两个文件
+// 上游源码编译不出、要从同版本官方包里补的两个文件
 const FROM_OFFICIAL = ['Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html'];
 // 编译时带了 SelfContained=true 才会有的 WPF 原生库。v0.5 起不再自带 .NET，见到就说明编译参数不对
 const isRuntimeDll = (rel) => /^[^/]+_cor3\.dll$/i.test(rel);
 // 在线安装、更新、卸载用的程序，由 installer/build.mjs 编译。BetterGI 按这个名字找它
 const UPDATER = 'BetterGI-MCP.update.exe';
 // 双击入口：值是源文件在 BGI_MCP/ 下的哪个文件夹，打包时放到最外层。英文名的给非中文系统用，两个行为一样
-const ENTRY_CMDS = { '接入AI客户端.cmd': 'setup', 'Connect-AI-Client.cmd': 'setup', '反馈问题.cmd': 'setup', 'Report-Problem.cmd': 'setup',
-  '切换账号.cmd': 'accounts', 'Switch-Account.cmd': 'accounts' };
-// 使用说明：源文件在 docs/，放到最外层，文件名不变。简中是正本，另三份是译本
-const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
+const ENTRY_CMDS = { '接入AI客户端.cmd': 'setup', 'Connect-AI-Client.cmd': 'setup', '反馈问题.cmd': 'setup', 'Report-Problem.cmd': 'setup' };
+// 使用说明：源文件在 docs/，放到最外层，文件名不变。简中是正本，英文是译本。AI_SETUP_AND_USAGE.md 是给 AI 看的，让它自己接入
+const GUIDES = ['使用说明.html', 'guide.en.html', 'AI_SETUP_AND_USAGE.md'];
 const TEXT_EXTS = new Set(['.json', '.js', '.mjs', '.cjs', '.html', '.htm', '.txt', '.md', '.ini', '.xml',
   '.config', '.yaml', '.yml', '.cmd', '.bat', '.ps1', '.xaml', '.csv', '.xshd', '.css', '.lua', '.py']);
 const MAX_TEXT = 64 * 1024 * 1024;
@@ -42,6 +41,7 @@ const SECRET_RES = [
   [/\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})/, 'GitHub 令牌'],
   [/\bAKIA[0-9A-Z]{16}\b/, 'AWS 密钥'],
   [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'Slack 令牌'],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, '登录令牌（JWT）'],
 ];
 // 别人家的路径：C:\Users\某人\、/home/某人/、/Users/某人/。示例里常见的占位名不算。
 const USER_PATH_RES = [
@@ -55,7 +55,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 function usage() {
   return `用法：
-  node release/pack.mjs --publish <Release 产物目录> --deps <BetterGI.deps.json> --updater <BetterGI-MCP.update.exe> --official <官方 0.68.0 目录>
+  node release/pack.mjs --publish <Release 产物目录> --deps <BetterGI.deps.json> --updater <BetterGI-MCP.update.exe> --official <同版本官方包的解压目录>
     --node <node.exe> --node-license <Node 许可证> --bgi-license <BetterGI 许可证>
     --source-url <源码地址> --version <版本号> --out <输出目录> [--zip]
 
@@ -140,6 +140,10 @@ function forbiddenReason(rel) {
   return null;
 }
 
+// 按字节转成小写再比：Windows 的路径不分大小写，有的程序会把它写成全大写、全小写
+const foldCase = (buf) => buf.toString('latin1').toLowerCase();
+
+// 本机用户目录的各种写法，都已经 foldCase 过
 function homePatterns() {
   const homes = new Set([os.homedir(), process.env.USERPROFILE, process.env.HOME]
     .filter((h) => h && h.length > 3 && path.resolve(h) !== path.parse(path.resolve(h)).root)
@@ -150,10 +154,9 @@ function homePatterns() {
       for (const sep of ['/', '\\']) { texts.add(v + sep); texts.add(lower(v) + sep); }
     }
   }
-  const pats = [];
-  for (const t of texts) pats.push(Buffer.from(t, 'utf8'), Buffer.from(t, 'utf16le'));
-  return { homes: [...homes], pats };
+  return [...new Set([...texts].flatMap((t) => [foldCase(Buffer.from(t, 'utf8')), foldCase(Buffer.from(t, 'utf16le'))]))];
 }
+const hasHome = (buf, home) => { const text = foldCase(buf); return home.some((p) => text.includes(p)); };
 
 function lineOf(text, index) {
   let n = 1;
@@ -166,12 +169,14 @@ function scanFile(src, rel, home, extraPats = []) {
   const hash = crypto.createHash('sha256');
   const found = [];
   const hits = new Set();
+  let inHome = false;
   const size = fs.statSync(src).size;
   const ext = lower(path.extname(rel));
   if (TEXT_EXTS.has(ext) && size <= MAX_TEXT) {
     const buf = fs.readFileSync(src);
     hash.update(buf);
-    for (const p of [...home.pats, ...extraPats]) if (buf.indexOf(p) >= 0) hits.add(p);
+    inHome = hasHome(buf, home);
+    for (const p of extraPats) if (buf.indexOf(p) >= 0) hits.add(p);
     const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
     for (const re of USER_PATH_RES) {
       re.lastIndex = 0;
@@ -187,8 +192,7 @@ function scanFile(src, rel, home, extraPats = []) {
       if (m) found.push(`第 ${lineOf(text, m.index)} 行像是${what}`);
     }
   } else {
-    const pats = [...home.pats, ...extraPats];
-    const overlap = Math.max(0, ...pats.map((p) => p.length)) - 1;
+    const overlap = Math.max(1, ...[...home, ...extraPats].map((p) => p.length)) - 1;
     const chunk = Buffer.alloc(16 * 1024 * 1024 + overlap);
     const fd = fs.openSync(src, 'r');
     try {
@@ -198,13 +202,14 @@ function scanFile(src, rel, home, extraPats = []) {
         if (n === 0) break;
         hash.update(chunk.subarray(carry, carry + n));
         const view = chunk.subarray(0, carry + n);
-        for (const p of pats) if (!hits.has(p) && view.indexOf(p) >= 0) hits.add(p);
+        inHome ||= hasHome(view, home);
+        for (const p of extraPats) if (!hits.has(p) && view.indexOf(p) >= 0) hits.add(p);
         carry = Math.min(overlap, view.length);
         view.copy(chunk, 0, view.length - carry);
       }
     } finally { fs.closeSync(fd); }
   }
-  if (home.pats.some((p) => hits.has(p))) found.unshift('含本机用户目录（编译时漏了 PathMap，或混进了本机文件）');
+  if (inHome) found.unshift('含本机用户目录（编译时漏了 PathMap，或混进了本机文件）');
   return { sha256: hash.digest('hex'), size, problems: found, hits };
 }
 
@@ -222,9 +227,8 @@ function sha256File(file) {
 // BGI_MCP 里缺了就不能用的入口：由 exe、cmd、窗口或别的进程按文件名打开，光查 import 查不出来
 const MUST_HAVE = ['server/server.mjs', 'server/win.ps1', 'setup/setup.mjs', 'setup/gui.mjs', 'setup/undo.mjs',
   'setup/panel.ps1', 'setup/panel.xaml', 'setup/panel-row.xaml', 'setup/panel-lang.json',
-  'accounts/accounts.mjs', 'accounts/service.mjs', 'accounts/win-accounts.ps1', 'accounts/uac-free.ps1',
-  'accounts/panel.ps1', 'accounts/panel.xaml', 'accounts/panel-card.xaml', 'accounts/panel.ico', 'accounts/panel-lang.json',
-  'accounts/panel-common.ps1', 'accounts/panel-styles.xaml', 'accounts/panel-dark.json'];
+  'setup/panel-common.ps1', 'setup/panel-styles.xaml', 'setup/panel-dark.json', 'setup/panel.ico',
+  'server/attach.mjs']; // 老用户留着的切号器要用，见它开头的说明
 // import "./a.mjs"、from "./a.mjs"、import("./a.mjs")，只看相对路径
 const IMPORT_RE = /\b(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
 
@@ -241,7 +245,7 @@ function mcpFileReason(name) {
 export function pack(opts, log = console.log, testing = {}) {
   const problems = [];
   const need = (cond, msg) => { if (!cond) problems.push(msg); return cond; };
-  const names = { publish: 'Release 产物目录', deps: 'BetterGI.deps.json', updater: UPDATER, official: '官方 0.68.0 目录', node: 'node.exe',
+  const names = { publish: 'Release 产物目录', deps: 'BetterGI.deps.json', updater: UPDATER, official: '官方包目录', node: 'node.exe',
     'node-license': 'Node 许可证', 'bgi-license': 'BetterGI 许可证', 'source-url': '源码地址',
     version: '版本号', out: '输出目录' };
   for (const [k, label] of Object.entries(names)) need(opts[k], `缺参数 --${k}（${label}）`);
@@ -300,8 +304,8 @@ export function pack(opts, log = console.log, testing = {}) {
   // 2. 官方包里补的两个网页
   for (const rel of FROM_OFFICIAL) {
     const src = path.join(dirs.official, ...rel.split('/'));
-    if (need(fs.existsSync(src) && fs.statSync(src).isFile(), `官方 0.68.0 目录里缺 ${rel}`)) {
-      plan.push({ rel, src, from: '官方 0.68.0' });
+    if (need(fs.existsSync(src) && fs.statSync(src).isFile(), `官方包目录里缺 ${rel}`)) {
+      plan.push({ rel, src, from: '官方包' });
     }
   }
 
@@ -337,15 +341,16 @@ export function pack(opts, log = console.log, testing = {}) {
     `MCP 服务端、接入工具、打包脚本：\r\nhttps://github.com/Ibenlau/BetterGI-MCP\r\n\r\n` +
     `BGI_MCP\\node\\node.exe 是 Node.js ${NODE.version} 官方 Windows x64 版本，未修改，许可证见 Node.js-LICENSE.txt。\r\n`, 'utf8') });
 
-  // 5. MCP 服务端、接入工具、多账号切换、双击入口、使用说明
-  for (const sub of ['server', 'setup', 'accounts']) {
+  // 5. MCP 服务端、接入工具、双击入口、使用说明
+  for (const sub of ['server', 'setup']) {
     const dir = path.join(repo, 'BGI_MCP', sub);
     if (!need(fs.existsSync(dir), `仓库里没有 BGI_MCP/${sub}：${dir}`)) continue;
     for (const rel of walk(dir)) {
       const name = path.posix.basename(rel);
       const secret = secretFileReason(rel);
       if (secret) { problems.push(`BGI_MCP/${sub} 里有${secret}：${rel}`); continue; }
-      const why = rel.includes('/') ? '子文件夹' : mcpFileReason(name);
+      // 本机的 accounts/data 可以是指向唯一账号库的链接，和子文件夹一样不带
+      const why = rel.includes('/') || rel === 'data（不是普通文件）' ? '子文件夹' : mcpFileReason(name);
       if (why) { skipped.push(`BGI_MCP/${sub}/${rel}（${why}）`); continue; }
       if (name in ENTRY_CMDS) continue;
       plan.push({ rel: `BGI_MCP/${sub}/${rel}`, src: path.join(dir, rel), from: '仓库' });
@@ -447,7 +452,7 @@ export function pack(opts, log = console.log, testing = {}) {
 
 function scanBuffer(buf, home) {
   const problems = [];
-  if (home.pats.some((p) => buf.indexOf(p) >= 0)) problems.push('含本机用户目录');
+  if (hasHome(buf, home)) problems.push('含本机用户目录');
   return { sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: buf.length, problems, hits: new Set() };
 }
 

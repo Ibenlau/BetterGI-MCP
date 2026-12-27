@@ -280,7 +280,31 @@ internal sealed class MainWindow : IProgressUi
         }
 
         _dir.Text = _root = dir;
+        warning = DirWarning(dir, warning, Environment.GetEnvironmentVariable);
         return warning is null || await Ask(warning, Lang.T("back"), Lang.T("installHere"));
+    }
+
+    /// <summary>装在 OneDrive 里要提醒：账号库会跟着同步。Shell.CheckDir 只看文件夹名，路径里有中文时还只提醒中文，这里补齐</summary>
+    internal static string? DirWarning(string dir, string? warning, Func<string, string?> env)
+    {
+        if (!InOneDrive(dir, env))
+        {
+            return warning;
+        }
+
+        var oneDrive = Lang.T("oneDrive");
+        // 两样都有时，最后只问一次“仍要装在这里吗”
+        return warning is null || warning == oneDrive ? oneDrive : oneDrive.Substring(0, oneDrive.LastIndexOf('\n')) + "\n\n" + warning;
+    }
+
+    /// <summary>规则和 BGI_MCP/setup/onedrive.mjs 一样：先按环境变量认（同步文件夹可以改名），再看路径里有没有带 OneDrive 的一段</summary>
+    internal static bool InOneDrive(string dir, Func<string, string?> env)
+    {
+        static string[] Parts(string? path) => (path ?? "").Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        var at = Parts(dir);
+        return new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" }.Select(name => Parts(env(name)))
+                .Any(root => root.Length > 1 && at.Take(root.Length).SequenceEqual(root, StringComparer.OrdinalIgnoreCase))
+            || at.Any(part => part.IndexOf("OneDrive", StringComparison.OrdinalIgnoreCase) >= 0);
     }
 
     /// <summary>在窗口里问一句。yes 不给就只有一个按钮</summary>
@@ -308,15 +332,13 @@ internal sealed class MainWindow : IProgressUi
     /// <summary>目录写不进去（比如在 Program Files）：换管理员身份重开自己</summary>
     private bool Elevate()
     {
-        var args = $"--elevated --dir {Privilege.Quote(_root)}" + (_options.Auto ? " -I" : "") + (_options.Mode == Mode.Uninstall ? " --uninstall" : "")
-            + string.Concat(_options.SeedDirs.Select(dir => " --seed-dir " + Privilege.Quote(dir)));
         // 装好的那一份在普通程序改不了的文件夹里，用它；全新安装、它比这份旧（不认识新参数）时用正在运行的这份
         var installed = Path.Combine(_root, Paths.UpdaterExe);
         var useInstalled = File.Exists(installed)
             && !Versions.IsNewer(FileVersionInfo.GetVersionInfo(Program.Self).ProductVersion, FileVersionInfo.GetVersionInfo(installed).ProductVersion);
         try
         {
-            Process.Start(new ProcessStartInfo(useInstalled ? installed : Program.Self, args) { UseShellExecute = true, Verb = "runas" })?.Dispose();
+            Process.Start(new ProcessStartInfo(useInstalled ? installed : Program.Self, _options.ToElevated(_root)) { UseShellExecute = true, Verb = "runas" })?.Dispose();
             Window.Close();
             return true;
         }
@@ -330,7 +352,7 @@ internal sealed class MainWindow : IProgressUi
     /// <summary>另开一个自己，失败的这个窗口留着，用户还能重试</summary>
     private void Feedback()
     {
-        Process.Start(new ProcessStartInfo(Program.Self, $"--feedback --from 安装更新失败 --dir \"{_root}\"") { UseShellExecute = false })?.Dispose();
+        Process.Start(new ProcessStartInfo(Program.Self, $"--feedback --from 安装更新失败 --dir {Privilege.Quote(_root)}") { UseShellExecute = false })?.Dispose();
     }
 
     private bool Open(string file)

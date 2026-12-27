@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { SERVER } from "./common.mjs";
 import { CLIENTS } from "./clients.mjs";
 import { LANGS, MESSAGES, setLang } from "./i18n.mjs";
-import { undo as realUndo } from "./undo.mjs";
+import { oldSwitcher, undo as realUndo } from "./undo.mjs";
 
 const tmp = mkdtempSync(join(tmpdir(), "bgi-undo 测试-"));
 const undo = (opts) => realUndo({ access: noAccess, ...opts });
@@ -70,6 +70,13 @@ try {
     assert.deepEqual(calls, []);
     const denied = await undo({ ctx, svc: svc({ enabled: false }, true, () => { throw new Error("权限弹窗被取消了，什么也没改"); }) });
     assert.deepEqual(denied, { done: [], failed: ["“不再弹框”的管理员任务：权限弹窗被取消了，什么也没改"] });
+    // 新装的没有切号器，不碰这两样；老用户升级后留着的那份，用它自己来撤
+    const old = join(tmp, "老切号器");
+    assert.equal(await oldSwitcher(old), null);
+    assert.deepEqual(await undo({ ctx, svc: await oldSwitcher(old) }), { done: [], failed: [] });
+    put(join(old, "win.mjs"), 'export const mine = "win";');
+    put(join(old, "service.mjs"), `import * as win from "./win.mjs";\nexport const createService = (o) => ({ runnerStatus: async () => ({ enabled: true, ok: o.win.mine === win.mine }), runner: async () => ({ removed: true }), uacFree: async () => ({ enabled: false }) });`);
+    assert.deepEqual(await undo({ ctx, svc: await oldSwitcher(old) }), { done: ["账号执行器的计划任务"], failed: [] });
     ok("计划任务：自己的才删，权限框点了“否”会说清楚");
   }
   {
@@ -91,7 +98,7 @@ try {
       const r = spawnSync(process.execPath, [fileURLToPath(new URL("./undo.mjs", import.meta.url)), "--lang", "en"], { encoding: "utf8", env: { ...process.env, HOME: ctx.home } });
       assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").at(-1)), { done: ["The connection in Cursor"], failed: [] }, r.stderr);
     }
-    ok("命令行：最后一行是更新程序要的 JSON，四种语言都有文案");
+    ok("命令行：最后一行是更新程序要的 JSON，两种语言都有文案");
   }
   console.log(`全部通过：${passed} 组`);
 } finally {

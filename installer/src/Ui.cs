@@ -15,7 +15,7 @@ using Microsoft.Win32;
 namespace BetterGiMcp.Installer;
 
 /// <summary>
-/// 窗口的样子。按钮、输入框的样式和深浅配色直接用设置窗口、切号窗口那两份文件（panel-styles.xaml、panel-dark.json），编译时嵌进来
+/// 窗口的样子。按钮、输入框的样式和深浅配色直接用设置窗口那两份文件（panel-styles.xaml、panel-dark.json），编译时嵌进来
 /// </summary>
 internal static class Ui
 {

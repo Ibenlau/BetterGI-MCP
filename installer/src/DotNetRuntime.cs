@@ -55,11 +55,12 @@ internal static class DotNetRuntime
 
     /// <summary>帮手进程的退出码：安装包没通过核对</summary>
     private const int BadPackage = -2;
+    private const long MaxPackage = 256L << 20;
 
     internal static void Install(Downloader downloader, IProgressUi ui)
     {
         ui.Phase(Step.DotNet, Lang.T("dotnetDownload"), Meter.Download);
-        var package = FindPackage(downloader);
+        var package = FindPackages(downloader.GetText(Releases))[0];
         using var folder = new PrivateFolder();
         var file = folder.File("windowsdesktop-runtime.exe");
         downloader.FetchFile(package.url, file, ui.Progress);
@@ -100,16 +101,30 @@ internal static class DotNetRuntime
     /// </summary>
     internal static int RunSetup(string source)
     {
-        var package = FindPackage(new Downloader(Array.Empty<string>(), default));
+        using var input = OpenPackage(source);
+        var hash = input is null ? "" : Hash(input);
+        // 下载完到用户点“是”之间，微软可能刚好又发了一版。所以公布过的 8.0 都认，不只认最新的
+        var package = input is null ? null
+            : FindPackages(new Downloader(Array.Empty<string>(), default).GetText(Releases)).Find(p => string.Equals(p.hash, hash, StringComparison.OrdinalIgnoreCase));
+        if (package is null)
+        {
+            Log.Write(".NET 安装包和微软公布的校验值对不上");
+            return BadPackage;
+        }
+
         using var folder = new PrivateFolder();
         var file = folder.File(Path.GetFileName(new Uri(package.url).LocalPath));
-        File.Copy(source, file);
+        using (var copy = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            input!.Position = 0;
+            input.CopyTo(copy);
+        }
+
         using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            using var sha = new SHA512Cng();
-            if (!string.Equals(Paths.ToHex(sha.ComputeHash(stream)), package.hash, StringComparison.OrdinalIgnoreCase) || !IsSignedByMicrosoft(file))
+            if (Hash(stream) != hash || !IsSignedByMicrosoft(file))
             {
-                Log.Write(".NET 安装包和微软公布的校验值或签名对不上");
+                Log.Write(".NET 安装包的内容变了，或者签名不是微软的");
                 return BadPackage;
             }
 
@@ -119,15 +134,39 @@ internal static class DotNetRuntime
         }
     }
 
-    /// <summary>微软公布的发布清单里，最新的 8.0 桌面运行时安装包</summary>
-    private static Package FindPackage(Downloader downloader)
+    /// <summary>安装包约 56 MB。大得离谱的不要，免得复制时把系统盘填满；是链接也不要</summary>
+    internal static FileStream? OpenPackage(string file)
     {
-        var index = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<ReleaseIndex>(downloader.GetText(Releases));
-        return index.releases.Select(r => r.windowsdesktop).Where(d => d is not null && Regex.IsMatch(d.version, @"^8\.0\.[0-9]{1,3}\z"))
+        if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0)
+        {
+            var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length <= MaxPackage)
+            {
+                return stream;
+            }
+
+            stream.Dispose();
+        }
+
+        return null;
+    }
+
+    private static string Hash(Stream stream)
+    {
+        using var sha = new SHA512Cng();
+        return Paths.ToHex(sha.ComputeHash(stream));
+    }
+
+    /// <summary>微软公布的发布清单里，各版 8.0 桌面运行时的安装包，最新的在最前</summary>
+    internal static List<Package> FindPackages(string releases)
+    {
+        var index = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Deserialize<ReleaseIndex>(releases);
+        var found = (index?.releases ?? new()).Select(r => r?.windowsdesktop).Where(d => d is { version: not null, files: not null } && Regex.IsMatch(d.version, @"^8\.0\.[0-9]{1,3}\z"))
             .OrderByDescending(d => new Version(d!.version))
-            .SelectMany(d => d!.files.Where(f => f.name == "windowsdesktop-runtime-win-x64.exe" && f.url.StartsWith(Base + d.version + "/", StringComparison.Ordinal)
-                && Regex.IsMatch(f.hash, @"^[0-9A-Fa-f]{128}\z")))
-            .FirstOrDefault() ?? throw new InvalidDataException(Lang.T("dotnetFailed", "releases.json"));
+            .SelectMany(d => d!.files.Where(f => f is { name: "windowsdesktop-runtime-win-x64.exe", url: not null, hash: not null }
+                && f.url.StartsWith(Base + d.version + "/", StringComparison.Ordinal) && Regex.IsMatch(f.hash, @"^[0-9A-Fa-f]{128}\z")))
+            .ToList();
+        return found.Count > 0 ? found : throw new InvalidDataException(Lang.T("dotnetFailed", "releases.json"));
     }
 
     internal sealed class ReleaseIndex
@@ -175,7 +214,8 @@ internal static class DotNetRuntime
             Marshal.FreeHGlobal(infoPtr);
         }
 
-        return Regex.IsMatch(X509Certificate.CreateFromSignedFile(file).Subject, @"(^|, )O=Microsoft Corporation(,|$)");
+        using var certificate = X509Certificate.CreateFromSignedFile(file);
+        return Regex.IsMatch(certificate.Subject, @"(^|, )O=Microsoft Corporation(,|$)");
     }
 
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]

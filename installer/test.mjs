@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { makeOnline as makeUnsigned, readHighlights } from '../release/online.mjs';
 import { sign } from '../release/sign.mjs';
+import { clearReplaced } from '../BGI_MCP/server/leftovers.mjs';
 import { build } from './build.mjs';
 import { reuseTests } from './test-reuse.mjs';
 import { safetyTests } from './test-safety.mjs';
@@ -58,11 +59,15 @@ const big = crypto.randomBytes(6 << 20);
 const big2 = Buffer.concat([big.subarray(0, 3 << 20), Buffer.from('新版改了这里'), big.subarray(3 << 20)]);
 const model = crypto.randomBytes(40 << 20);
 const updater = build({ hpatchz: path.join(tools, 'hpatchz.exe'), version: '0.68.0+mcp.20261220', out: at('updater'), keys: at('keys.json') });
+// 旧版自带的切号器：新版不带，更新后要原样留着
+const SWITCHER = { 'BGI_MCP/accounts/accounts.mjs': '// 旧切号器', 'BGI_MCP/accounts/panel.ps1': '# 旧窗口', '切换账号.cmd': '旧', 'Switch-Account.cmd': '旧' };
 const oldFiles = {
+  ...SWITCHER,
   'BetterGI.exe': big, 'Assets/Model/a.onnx': model, 'Assets/说明.txt': '旧', 'same.dll': '没变', 'vcruntime140_cor3.dll': '旧运行库', 'gone/old.txt': '旧',
   'BGI_MCP/server/server.mjs': '// 1', 'BGI_MCP/node/node.exe': 'node', 'BGI_MCP/setup/undo.mjs': `console.log(JSON.stringify({ done: ['假的接入'], failed: [] }))`, 'User/I18n/en.json': '{"a":1}', 'User/AutoFight/a.txt': '旧打法', 'User/old-default.txt': '旧默认',
 };
-const { 'vcruntime140_cor3.dll': _a, 'gone/old.txt': _b, 'User/old-default.txt': _c, ...rest } = oldFiles;
+const rest = { ...oldFiles };
+for (const gone of ['vcruntime140_cor3.dll', 'gone/old.txt', 'User/old-default.txt', ...Object.keys(SWITCHER)]) delete rest[gone];
 const newFiles = {
   ...rest, 'BetterGI.exe': big2, 'Assets/说明.txt': '新', 'BGI_MCP/server/server.mjs': '// 2', 'User/I18n/en.json': '{"a":2}', 'User/AutoFight/a.txt': '新打法', 'User/new-default.txt': '这一版新增',
   'BGI_MCP/server/new.mjs': '// new', 'empty.txt': '', 'BetterGI-MCP.update.exe': fs.readFileSync(updater),
@@ -98,6 +103,9 @@ const server = http.createServer((req, res) => {
   const data = fs.readFileSync(file);
   const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
   if (!range) return res.writeHead(200, { 'content-length': data.length }).end(data);
+  if (net.errors > 0) { net.errors--; return res.writeHead(500).end('x'.repeat(5000)); }
+  // 第一段没有，别的一直不答复
+  if (net.stuck) return net.stuck++ === 1 ? setTimeout(() => res.writeHead(404).end(), 1000) : undefined;
   net.onPack?.();
   net.onPack = null;
   const [from, to] = [Number(range[1]), Number(range[2])];
@@ -149,11 +157,13 @@ function usedOld(name) {
   }
   return dir;
 }
-const upgraded = expected(newDir, { ...mineHashes, 'User/old-default.txt': sha('旧默认') });
+// 从旧版更新以后，除了新版的文件还该在的
+const kept = { ...mineHashes, 'User/old-default.txt': sha('旧默认'), ...Object.fromEntries(Object.entries(SWITCHER).map(([k, v]) => [k, sha(v)])) };
+const upgraded = expected(newDir, kept);
 
 let passed = 0;
 async function test(name, fn) {
-  Object.assign(net, { recent: [], log: [], throttleAt: 0, bytes: 0, requests: 0, throttled: 0, forceThrottle: 0, retryAfter: '', cut: 0, corrupt: 0, stopAfter: Infinity, onPack: null, endless: 0 });
+  Object.assign(net, { recent: [], log: [], throttleAt: 0, bytes: 0, requests: 0, throttled: 0, forceThrottle: 0, retryAfter: '', cut: 0, corrupt: 0, stopAfter: Infinity, onPack: null, endless: 0, errors: 0, stuck: 0 });
   const start = Date.now();
   try { await fn(); } catch (e) {
     console.error(`✗ ${name}\n${fs.existsSync(at('temp', 'BetterGI-MCP-update.log')) ? fs.readFileSync(at('temp', 'BetterGI-MCP-update.log'), 'utf8').split('\n').slice(-25).join('\n') : ''}`);
@@ -171,7 +181,7 @@ try {
 
   if (part === 'all' || part === 'reuse') await reuseTests({ at, test, update, net, sha, makePackage, expected, snapshot, listFiles, newDir, newFiles, oldDir, lock, sign: (text) => sign(text, privateKey, keys) });
   if (part === 'all' || part === 'main') await mainTests(manifest);
-  if (part === 'all' || part === 'safety') await safetyTests({ at, test, update, run, updater, SOURCE, net, sha, usedOld, snapshot, expected, upgraded });
+  if (part === 'all' || part === 'safety') await safetyTests({ at, test, update, run, updater, tools, SOURCE, net, sha, usedOld, snapshot, expected, upgraded, oldDir, newDir });
   console.log(`全部通过：${passed} 项${part === 'all' ? '' : `（只跑了 ${part}）`}`);
 } finally {
   server.close();
@@ -205,8 +215,8 @@ async function mainTests(manifest) {
     assert.deepEqual(expected(dir), expected(dir, { ...upgraded, 'vcruntime140_cor3.dll': sha('用户自己放的') }));
   });
 
-  await test('限流、断线、内容传错，最后都能装好', async () => {
-    Object.assign(net, { forceThrottle: 3, retryAfter: '1', cut: 3, corrupt: 1 });
+  await test('限流、出错、断线、内容传错，最后都能装好', async () => {
+    Object.assign(net, { forceThrottle: 3, retryAfter: '1', errors: 2, cut: 3, corrupt: 1 });
     assert.equal(await update(at('bad-net')), 0);
     assert.deepEqual(expected(at('bad-net')), expected(newDir));
     assert.equal(net.throttled, 3);
@@ -250,7 +260,7 @@ async function mainTests(manifest) {
     }
   });
 
-  await test('有文件被占着换不了：全部退回旧版', async () => {
+  await test('有文件被占着换不了：全部退回旧版；再试时不用重新下载', async () => {
     const dir = usedOld('locked');
     const before = snapshot(dir);
     const file = path.join(dir, 'BGI_MCP', 'server', 'server.mjs');
@@ -259,6 +269,10 @@ async function mainTests(manifest) {
     await unlock();
     assert.equal(code, 1);
     assert.deepEqual(snapshot(dir), before);
+    net.bytes = 0;
+    assert.equal(await update(dir), 0);
+    assert.deepEqual(expected(dir), upgraded);
+    assert.equal(net.bytes, 0);
   });
 
   await test('退回旧版时也卡住：退出码 4，说明新旧混着；再运行一次就好', async () => {
@@ -302,7 +316,7 @@ async function mainTests(manifest) {
     const m = await makeOnline({ newDir: next, prev: path.join(net.dir, 'online.json'), version: '0.68.0+mcp.20261220.2', tools, out }, () => {});
     fs.copyFileSync(path.join(net.dir, m.packs[0].name), path.join(out, m.packs[0].name));
     net.other = out;
-    const want = expected(next, { ...mineHashes, 'User/old-default.txt': sha('旧默认') });
+    const want = expected(next, kept);
     for (const [i, sources] of [[SOURCE, `${SOURCE}other/`], [`${SOURCE}other/`, SOURCE]].entries()) {
       const dir = usedOld(`both${i}`);
       net.recent = [];
@@ -364,17 +378,28 @@ async function mainTests(manifest) {
     assert.ok(!fs.existsSync(path.join(dir, '.bgimcp-update')), '自己退出后没清干净');
   });
 
-  await test('BetterGI 还开着：不动文件，退出码 3', async () => {
+  await test('BetterGI 还开着：不动文件，退出码 3；下载的已经清掉，关了再来不用重新下', async () => {
     const dir = usedOld('running');
+    const stage = path.join(dir, '.bgimcp-update');
+    fs.mkdirSync(path.join(stage, 'dl'), { recursive: true });
+    fs.writeFileSync(path.join(stage, 'dl', 'pack-0.67.0-mcp.20261101.bin.0-9'), '更早一次没下完的');
     const exe = path.join(dir, 'BetterGI.exe');
     fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'PING.EXE'), exe);
     const before = snapshot(dir);
     const p = spawn(exe, ['-n', '60', '127.0.0.1'], { stdio: 'ignore' });
     await sleep(500);
     const code = await update(dir);
+    const gone = new Promise((r) => p.once('exit', r));
     p.kill();
+    await gone;
     assert.equal(code, 3);
     assert.deepEqual(snapshot(dir), before);
+    assert.deepEqual(fs.readdirSync(path.join(stage, 'dl')), []);
+    assert.ok(fs.readdirSync(path.join(stage, 'new')).every((n) => /^\d+$/.test(n)), '还原差分的临时文件没删');
+    net.bytes = 0;
+    assert.equal(await update(dir), 0);
+    assert.deepEqual(expected(dir), upgraded);
+    assert.equal(net.bytes, 0);
   });
 
   await test('AI 客户端正用着 node.exe：照样换掉，并提醒重启它', async () => {
@@ -387,9 +412,14 @@ async function mainTests(manifest) {
     fs.rmSync(log, { force: true });
     const code = await update(dir);
     assert.equal(p.exitCode, null, '不能替用户关掉 AI 客户端');
+    const stage = path.join(dir, '.bgimcp-update');
+    clearReplaced(dir); // 别的客户端重启时，这个还在用
+    assert.equal(listFiles(stage).length, 1);
     const gone = new Promise((r) => p.once('exit', r));
     p.kill();
     await gone;
+    clearReplaced(dir); // 这个也重启了
+    assert.ok(!fs.existsSync(stage), '换下来的旧 node.exe 没清掉');
     assert.equal(code, 0);
     assert.equal(fs.readFileSync(node, 'utf8'), 'node');
     const said = /AI 客户端还连着旧版|AI 用戶端還連著舊版|still using the old version|まだ古いバージョン/;
@@ -411,14 +441,15 @@ async function mainTests(manifest) {
     assert.equal(await run(updater, ['--silent', '--source', 'http://example.com/']), 2);
   });
 
-  await test('亮点：四种语言条数一样，版本号要对得上', () => {
+  await test('亮点：两种语言条数一样，版本号要对得上，旧程序要的语言也有', () => {
     const file = at('highlights.json');
-    const good = { version: '0.68.0+mcp.20261220', 'zh-Hans': ['一'], 'zh-Hant': ['一'], en: ['1'], ja: ['一'] };
+    const good = { version: '0.68.0+mcp.20261220', 'zh-Hans': ['一'], en: ['1'] };
     fs.writeFileSync(file, JSON.stringify(good));
-    assert.deepEqual(readHighlights(file, good.version).en, ['1']);
+    // v0.6 和更早的更新程序在繁中、日文系统上按自己的语言取，取不到就不显示
+    assert.deepEqual(readHighlights(file, good.version), { 'zh-Hans': ['一'], en: ['1'], 'zh-Hant': ['一'], ja: ['1'] });
     assert.throws(() => readHighlights(file, '0.68.0+mcp.20261221'), /不是这一版/);
-    fs.writeFileSync(file, JSON.stringify({ ...good, ja: [] }));
-    assert.throws(() => readHighlights(file, good.version), /ja/);
+    fs.writeFileSync(file, JSON.stringify({ ...good, en: [] }));
+    assert.throws(() => readHighlights(file, good.version), /en/);
   });
 
   await test('下一版沿用以前的 pack，只多下变了的', async () => {
@@ -434,7 +465,7 @@ async function mainTests(manifest) {
     assert.ok(net.bytes < 10_000);
     const dir = usedOld('two');
     assert.equal(await update(dir), 0);
-    assert.deepEqual(expected(dir), expected(next, { ...mineHashes, 'User/old-default.txt': sha('旧默认') }));
+    assert.deepEqual(expected(dir), expected(next, kept));
   });
 
   const uninstall = (dir) => run(updater, ['--silent', '--uninstall', '--dir', dir]);
@@ -467,13 +498,13 @@ async function mainTests(manifest) {
     assert.deepEqual(snapshot(dir), ready);
   });
 
-  await test('卸载：先撤接入，再删文件，只剩用户自己的东西', async () => {
+  await test('卸载：先撤接入，再删文件，只剩用户自己的东西和旧切号器', async () => {
     const dir = at('up');
     const log = at('temp', 'BetterGI-MCP-update.log');
     fs.rmSync(log, { force: true });
     assert.equal(await uninstall(dir), 0);
     assert.match(fs.readFileSync(log, 'utf8'), /假的接入/);
-    assert.deepEqual(listFiles(dir), [...Object.keys(MINE), 'User/I18n/en.json', 'User/new-default.txt', 'User/old-default.txt'].sort());
+    assert.deepEqual(listFiles(dir), [...Object.keys(MINE), ...Object.keys(SWITCHER), 'User/I18n/en.json', 'User/new-default.txt', 'User/old-default.txt'].sort());
     assert.equal(await uninstall(at('docs')), 1);
     assert.deepEqual(listFiles(at('docs')).length, listFiles(newDir).length + 1);
   });

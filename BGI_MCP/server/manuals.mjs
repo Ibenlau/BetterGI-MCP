@@ -17,13 +17,13 @@ const AI_SCRIPT = `# AI 脚本：步骤格式（save_script）
 每一步是一个对象，kind 是做什么，其余字段与同名工具的参数相同，例如 {"kind":"move","direction":"forward","seconds":2}。
 - 可用的动作：look、look_at、move、jump、drop、interact、switch_character、cast、attack、use_special、wait（seconds，最长 60）、click_ui、scroll、open、back、elemental_sight、aim_shot、teleport、fight。不能用 look_around、set_time、act_sequence。
 - press：点按一个字母或数字键（key），给 seconds 就按住，用在小游戏这类有专用按键的地方。能用上面的动作就不要用它，玩家可能改过键位。
-- hold：在后台按住一个键，不等它结束就接着做下一步。key 为 forward、back、left、right、sprint、jump；seconds 必填，最长 60，到时间自动抬起。用来一边按住前进一边转向、换道。
+- hold：在后台按住一个键，不等它结束就接着做下一步。key 为 forward、back、left、right、sprint、jump；seconds 必填，最长 60，到时间自动抬起。用来一边按住前进一边转向、换道。整个脚本做完时会全部松开，要按满就在后面加够 wait。
 - release：抬起 key，不给 key 就抬起全部。
 - wait_for：等画面出现条件。until 里至少给一个：scene（同 observe 的 scene）、prompt（交互提示文字）、text（画面上出现这段文字）、image（出现这张识别图，见后），后两种可加 region（[左,上,右,下] 0–1000）只看一块；seconds 默认 10，最长 60；onTimeout 为 stop 或 continue，超时后停下整个脚本或接着做。
 - repeat：把它的 steps 重复 times 次（最多 100），可带 until（写法同 wait_for）提前结束；里面最多 20 步，不能再套 repeat，不能写 at。
 - talk：推进对话直到回到大世界。choices 按顺序写要选的选项文字，例如 ["打听消息"]；选项对不上、分不清或没安排，就停下，一项都不点，结果里 options 是画面上的选项，advice 是接着怎么做。对话中途打开别的界面会停下。
 - climb：镜头转到 yawDeg（要正对着墙），按住前进往上爬，到顶就停。seconds 是最多爬多久，默认 60。先走到墙根再用。录制整理出来的还带 approach、leave（爬之前和到顶之后按坐标走准的点），改脚本时原样留着。
-- follow_guide：跟着任务导航走（同名工具）。seconds 最多走多久，默认 60，最长 180。没走到时脚本停下。
+- follow_guide：跟着任务导航走（同名工具，这里不能用 lookOnly）。seconds 最多走多久，默认 60，最长 180。没走到时脚本停下。
 - handoff：停下来交给你或用户，message 写清要做什么（解谜、要用户决定的事）。做完用 run_script 加 fromStep 从下一步接着跑。只能写在顶层。
 - snap：在这一步截一张图，跑完用 script_status 看。整个脚本最多 10 张，放在转弯、终点等关键处。
 - at：任何顶层步骤都可以写，是从脚本开始算的秒数，到这个时刻才做这一步，适合固定赛道；不写就紧接着上一步。
@@ -47,6 +47,34 @@ const AI_SCRIPT = `# AI 脚本：步骤格式（save_script）
 - steps 是每一步的结果：step 是编号（5#2.1 表示第 5 步重复的第 2 轮第 1 步），t 是开始时刻（秒），还有 completed、stopReason、warnings、problem 等。太长时中间省略，omitted 是省掉的步数。currentStep 是正在做或停下的那一步。
 - snaps 是截图说明，要看哪一张就给 snap 参数，一次一张。
 - done 只表示跑完了，有没有达到目的要看截图或画面。
+`;
+
+const HANDOFF = `# 脚本停下后怎么接着做（run_script、pause_script）
+
+现成的剧情脚本多半是“认任务栏文字 → 跑一段路 → 再认”。走到最后一段离目标还差几米到几十米、或少认一个字时，它会自己退出。这时前面都是好的，通常只差最后一步。
+
+## 先看是哪一种
+- script_status 的 state 是 failed，带 scriptErrors：脚本自己放弃了，已经退出，可以直接用动作工具。stoppedAt 是它最后认出来的：questText 任务文字，distanceM 离目标还有几米，height 高处或低处；lastLog 是它最后说的几句。
+- 有 waitingForUser 或 paused：脚本还在，只是停着等人。先 pause_script 接手，做完 resume_script 交回，不要重跑。
+- state 是 done 但有 scriptErrors：途中报过错又跑下去了，看画面确认。
+
+## 补完最后一步
+1. observe 看任务栏和画面，和 stoppedAt 对一遍。脚本认的字可能少一个、错一个，以画面为准；名字读不准时照画面上的写。
+2. 任务栏的任务图标在画面里就 look_at 对准，再 move 走过去，每次 2–4 秒，走一段看一次距离有没有变小。看不到图标就转一圈找；height 是高处、差十几米以上的，先 open map 看任务图标旁边有没有更近的锚点，点它传过去；没有再找路绕上去，不要对着墙走。离得很远（上百米）也先传送到附近。
+3. 到了以后，按任务文字做完：“与某某对话”就走到人面前 interact，一直推进到对话结束；“调查”就找交互提示；有怪先 fight。
+4. 确认任务文字变成了下一条，或距离标记没了，人也回到大世界、没有界面挡着。
+
+## 再续跑
+- 用 run_script 跑同一个脚本，name 和 settings 都和上次一样。这类脚本记着断点，或会按任务栏现在的文字找到对应的那一段，不会从头来。
+- 任务没推进就重跑，它会在原地再停一次，白等几分钟。
+- 同一处补了 2 次还过不去，就停手，把 stoppedAt 和画面告诉用户。
+- 停在另一处是正常的，照上面再做一遍。
+- “未找到指定剧情”这类是参数写错了，按 scriptErrors 改 settings，不用去游戏里走。
+
+## 换了会话再接着做
+- 新会话先看 script_status（或 bgi_status）的 lastSession：上次跑的什么、停在哪、为什么停。照 resume 里的工具和参数调用，不要自己从头来，也不要换一段剧情试。
+- 脚本还在跑或还停着等人的，script_status 直接显示它现在的进度，接着看就行，不要重跑。
+- 重跑之前先 observe：上次停下以后，用户可能自己玩过，任务已经往前走了。剧情脚本会按任务栏现在的文字对位；对不上时把情况告诉用户。
 `;
 
 const RECORDING = `# 自动录制（record_script）
@@ -99,37 +127,41 @@ const SEQUENCE = `# 连着做动作（act_sequence）和各动作的细则
 - look：水平方向按小地图核对到位，yawErrorDeg 是剩余误差；俯仰是估计值，以画面为准。yawDeg 是绝对方位，pitchDeg 却是在当前俯仰上再增减，每给一次就再抬一次，抬过头了就给负数。
 - look_at：centered 为 false 或 null 时看新画面，按新位置再用一次。对准后目标常被角色挡住，属于正常。
 - look_around：看中哪张图，先用 look 转到那张图的 yawDeg，再用 look_at。没找到目标时换个站位再看一圈，角色和跟随的宠物会挡住画面中间。
-- move：走路约每秒 2–4 米，冲刺更快但耗体力，靠近悬崖、水边时用短时间。停下的原因在 stopReason；prompt 是当前的提示，为 null 表示滑过了头、没能退回。活动里俯视地图的界面，move 用来平移地图。
-- interact：changed 为 false 说明多半没起作用；为 null 表示画面本来就在动，看不出来，要看新画面。有几个提示并列时，按的是选中的那个，先用 scroll 切换。对话中也用它推进。
+- move：走路约每秒 2–4 米，冲刺更快但耗体力，靠近悬崖、水边时用短时间。停下的原因在 stopReason；prompt 是当前的提示，为 null 表示滑过了头、没能退回。viewStill 为 true 是走完画面几乎没变，多半被挡住了，换方向绕开。活动里俯视地图的界面，move 用来平移地图。
+- interact：changed 为 false 说明多半没起作用；为 null 表示画面本来就在动，看不出来，要看新画面。有几个提示并列时，按的是选中的那个，先用 scroll 切换。对话中也用它推进；大段剧情不要一句句按，写一个只有 talk 一步的 AI 脚本。
 - scroll：在大世界里切换并列的交互提示时（例如合成台和任务痕迹挨在一起），x、y 不起作用，填 500 即可，一格换一个；prompt、promptAfter 是切换前后选中的提示，选对了再 interact。在界面里先用小的格数看一次能翻多少，滚动后条目的位置会变，按新画面重新读坐标；changed 为 false 多半是已经到头，或位置不在列表上。
 - click_ui：点了以后镜头或界面会移动的（例如活动里的角色头像），先看新画面再点下一处。活动里的实时战斗界面有暂停按钮时，暂停中多半也能下命令，可以先暂停、看清再点。
 - open：打开大地图时游戏会暂停。正在掉血、涨严寒或附近有怪，又要想一想时，先打开 map 停住，想好了再用 back 回来。
 - fight：开头要几秒识别队伍，会自己换人、放技能，不捡掉落物。timeUp 为 false 表示 BetterGI 认为打完了，或没找到敌人，也要看画面核对。有角色倒下时，BetterGI 会传送到七天神像恢复，原因在 problem。
-- teleport：有多个符合时去最近的一个，to 是实际去的地方。只支持提瓦特大地图；没解锁的点会失败，失败后可能停在地图界面。脚本停着时传送走了，要先回到原来的位置附近再交回。
-- use_special：scene 例如稻妻带着雷种子飞向雷极，图标出现时才有用。
+- teleport：有多个符合时去最近的一个，to 是实际去的地方，others 是同名的其他几个（最多 5 个）；要去其中一个，就从它的名字里多挑一个词，用空格隔开，例如“花羽会 传送锚点”。只支持提瓦特大地图；没解锁的点会失败，失败后可能停在地图界面。脚本停着时传送走了，要先回到原来的位置附近再交回。
+- use_special：scene 例如稻妻带着雷种子飞向雷极，图标出现时才有用。靠近纳塔的龙魂烛时也是它，按了附身成龙；附身后 motion 可能一直是 glide，不要当真。附身绒翼龙时，jump 给 glide: true 是起飞，在空中按住空格（AI 脚本的 hold jump）是升高。
 - aim_shot：没射中时，按射出前准星与目标的偏差修正坐标再射。满蓄力才带元素。
 - set_time：timeSet 为 true 才是已核对改成；null 是没看清，看新画面判断；false 是没改成，原因在 problem。from、to、now 是读到的原时间、表盘时间、改后时间，day 是“今日”或“次日”，误差 2 分钟左右。离目标只剩半小时左右时会走到第二天的那个时刻，不想跨天就直接等：游戏里 1 分钟是现实 1 秒。
-- follow_guide：它反复停稳、按 V、看地上的金色星光、转向、往前走一段。result：arrived 任务栏距离到了 5 米内；prompt 出现了交互提示（多半是要对话的人），接着用 interact；quest_changed 任务进了下一步，这三种算走到了。no_trail 连着两次没看到星光（太远、任务没追踪、白天浅色地面或被挡住），stuck 走不动了，time_up 到时间还没到，按 note 处理，还在路上就再用一次。distanceM、height 是任务栏写的剩余距离和高处/低处。
+- follow_guide：它反复停稳、按 V、看地上的金色星光、转向、往前走一段；任务没在追踪会先按一次 V 开始追踪。result：arrived 任务栏距离到了 5 米内；prompt 出现了交互提示（多半是要对话的人），接着用 interact；quest_changed 任务进了下一步，这三种算走到了。no_trail 没看到星光（在搜索范围里、太远、白天浅色地面或被挡住），stuck 走不动了，left_route 攀上了墙、滑翔或掉下去了，low_health 血条变红，time_up 到时间还没到，按 note 处理，还在路上就再用一次。quest、distanceM、height 是任务栏写的任务、剩余距离和高处/低处，不用再截小图去认。
+- follow_guide 的 lookOnly：镜头压到底、拉到最远，按 V 看一眼再回正，约 5 秒，result 为 looked。图里只有脚边几米，用来看路从哪边开始、旁边是不是悬崖、楼梯，看不出远处。guideVisible 是有没有认到星光；guideYawDeg 是路线开始的方位，可以直接给 look 的 yawDeg，读不出朝向时改给 guideTurnDeg（向右为正）。图的上方是那张图 yawDeg 的方向。看完镜头会停在拉到最远的位置。
 `;
 
 const MANUALS = {
-  ai_script: { title: "AI 脚本的步骤格式", description: "save_script 的步骤格式、脚本包写法、上限、示例，和怎么看运行结果", text: AI_SCRIPT },
-  recording: { title: "自动录制", description: "record_script 的录制流程、后台整理、unfinished 和 rebuild 的规则", text: RECORDING },
-  sequence: { title: "连着做动作和各动作的细则", description: "act_sequence 的组合示例、动画等待、提前停止，以及各动作工具返回字段的含义", text: SEQUENCE },
+  handoff: { tool: "run_script", title: "脚本停下后怎么接着做", description: "run_script 提前停下、离目标还差几米或认不出文字时，怎么补完最后一步再续跑", text: HANDOFF },
+  ai_script: { tool: "save_script", title: "AI 脚本的步骤格式", description: "save_script 的步骤格式、脚本包写法、上限、示例，和怎么看运行结果", text: AI_SCRIPT },
+  recording: { tool: "record_script", title: "自动录制", description: "record_script 的录制流程、后台整理、unfinished 和 rebuild 的规则", text: RECORDING },
+  sequence: { tool: "act_sequence", title: "连着做动作和各动作的细则", description: "act_sequence 的组合示例、动画等待、提前停止，以及各动作工具返回字段的含义", text: SEQUENCE },
 };
 const SCHEME = "bettergi://manual/";
 
 export const TOPICS = Object.keys(MANUALS);
-/** follow_guide 只在 --lab 下提供，其他时候手册里讲它的几行（都以它的名字开头）也去掉。 */
-export const manual = (topic, lab = false) => (lab ? MANUALS[topic].text : MANUALS[topic].text.replace(/^- follow_guide：.*\n/gm, ""));
+/** absent 是这次没提供的工具（精简档少几个）。专讲它们的手册不给。 */
+export const topicsWithout = (absent) => TOPICS.filter((name) => !absent.includes(MANUALS[name].tool));
+/** 讲没提供的工具的几行（都以它的名字开头）去掉，并列提到的也去掉。 */
+export const manual = (topic, absent) => absent.reduce((s, name) => s.replace(new RegExp(`^- ${name}：.*\\n`, "gm"), "").replaceAll(`${name}、`, ""), MANUALS[topic].text);
 
 /** MCP resources：内容和 get_manual 相同，给会自己读资源的客户端用。 */
-export const listResources = () => TOPICS.map((name) => {
+export const listResources = (absent) => topicsWithout(absent).map((name) => {
   const { title, description } = MANUALS[name];
   return { uri: SCHEME + name, name, title, description, mimeType: "text/markdown" };
 });
 /** 没有这份资源时返回 null。 */
-export function readResource(uri, lab = false) {
-  const topic = TOPICS.find((name) => SCHEME + name === uri);
-  return topic ? [{ uri, mimeType: "text/markdown", text: manual(topic, lab) }] : null;
+export function readResource(uri, absent) {
+  const topic = topicsWithout(absent).find((name) => SCHEME + name === uri);
+  return topic ? [{ uri, mimeType: "text/markdown", text: manual(topic, absent) }] : null;
 }

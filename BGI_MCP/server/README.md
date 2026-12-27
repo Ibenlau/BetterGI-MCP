@@ -1,18 +1,18 @@
-# BetterGI MCP 服务端 0.14.0（BetterGI 0.68.0）
+# BetterGI MCP 服务端 0.15.0（BetterGI 0.69.0）
 
-**简体中文** | [繁體中文](README.zh-Hant.md) | [English](README.en.md) | [日本語](README.ja.md)
+**简体中文** | [English](README.en.md)
 
 > 能调用现成脚本采集材料、管理配置组、看游戏画面、操控角色，还能让 AI 把一串动作存成脚本再跑。操控角色、采集和脚本交接已在米哈游版实测；AI 脚本只在米哈游版试过存、跑、拦截和中途停下，还没有在限时挑战里试过。整体方案见 [需求与架构](../../docs/需求与架构.md)。
 
 stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`。
 
-本文是正本。改了这里，记得同步三份译本（README.zh-Hant.md、README.en.md、README.ja.md）。
+本文是正本。改了这里，记得同步英文译本（README.en.md）。
 
 ## 工具
 
 | 工具 | 作用 | 会改变什么 |
 |---|---|---|
-| `get_manual` | 按需读一份用法手册：`ai_script` AI 脚本步骤格式、`recording` 自动录制、`sequence` 连着做动作和各动作的细则 | 只读，不需要 BetterGI |
+| `get_manual` | 按需读一份用法手册：`handoff` 脚本停下后怎么接着做、`ai_script` AI 脚本步骤格式、`recording` 自动录制、`sequence` 连着做动作和各动作的细则 | 只读，不需要 BetterGI |
 | `find_scripts` | 查已安装的路线、JS 脚本和 AI 脚本，附需要的角色、脚本设置、多少条还没刷新；AI 脚本标明“由 AI 生成” | 只读 |
 | `gather` | 采指定数量的一种材料：数背包、挑已刷新的路线、跑完再数，够了就停。缺得多时一次连跑最多 5 条再数 | **操控角色**几分钟到几十分钟 |
 | `run_script` | 运行一条路线、带参数运行一个 JS 脚本，或运行一个 AI 脚本（`ai:名称`） | **操控角色** |
@@ -35,6 +35,7 @@ stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`�
 | `teleport` | 用 BetterGI 传送到最近的七天神像、锚点，或指定的地区、秘境 | 操控角色 |
 | `drop` | 攀爬时松手落下 | 操控角色 |
 | `set_time` | 把游戏时间往后调到指定时刻，人物留在原地 | 改变游戏内时间 |
+| `follow_guide` | 跟着当前任务的导航（V 键的星光）走；`lookOnly` 只从头顶往下看一眼路线，不走 | 操控角色 |
 | `act_sequence` | 一次连着做 1–12 个动作，中间不看画面，有一步没做成就停 | 操控角色 |
 | `release_all` | 中止动作，抬起所有按键；正在跑的 AI 脚本也会停下 | 停止动作 |
 | `bgi_status` | BetterGI / 原神是否运行，当前任务，用户给 AI 选的权限档位和有没有人值守 | 只读 |
@@ -45,9 +46,9 @@ stdio 协议，Node 18.17 以上，零第三方依赖，不需要 `npm install`�
 | `bgi_cancel_task` | 取消当前任务，BetterGI 继续运行 | 停止任务 |
 | `bgi_stop` | 停止任务并关闭 BetterGI，不关游戏 | 关闭 BetterGI |
 
-共 43 个；用户允许 AI 切换账号后，另加 `account_status`、`account_switch`、`account_add`。
+共 44 个。客户端对工具数量有上限时，用[精简档](#精简档给有工具上限的客户端)。
 
-工具说明每次开会话都要全部发给模型，所以只写什么时候用和红线，长篇格式和细则放在 `manuals.mjs`，用到时才读。读法有两种，内容相同：调 `get_manual`，或用 MCP 的 `resources/read` 读 `bettergi://manual/ai_script`、`bettergi://manual/recording`、`bettergi://manual/sequence`。不开切号时 `tools/list` 不超过 14,000 字符，总说明不超过 950 字符，由 `test-logic.mjs` 把关。
+工具说明每次开会话都要全部发给模型，所以只写什么时候用和红线，长篇格式和细则放在 `manuals.mjs`，用到时才读。读法有两种，内容相同：调 `get_manual`，或用 MCP 的 `resources/read` 读 `bettergi://manual/handoff`、`bettergi://manual/ai_script`、`bettergi://manual/recording`、`bettergi://manual/sequence`。`tools/list` 不超过 14,000 字符，总说明不超过 950 字符，由 `test-logic.mjs` 把关。
 
 取消、停止和启动配置组都走本版 BetterGI 的控制口，不弹 UAC；只有打开 BetterGI 要弹一次。连的是官方版时没有控制口：不能用 `observe`，不能取消任务，不能在运行中启动配置组，停止要弹一次 UAC。
 
@@ -77,6 +78,56 @@ Claude Code 放在项目根目录的 `.mcp.json`（可从 `.mcp.example.json` �
 `--lab` 仅供开发：连接并启动处于隔离模式的 BetterGI（见 [需求与架构](../../docs/需求与架构.md) 4.2）。对官方版无效。
 
 **使用前先退出其他 BetterGI。** 同一用户只能有一个根实例，否则后启动的会连到先启动的那份。`bgi_start_group` 发现别的实例在运行会直接拒绝。
+
+### 精简档：给有工具上限的客户端
+
+TRAE CN 最多收 40 个工具、说明合计 8,000 字符，超了会直接丢掉装不下的。这类客户端在 `args` 末尾加上 `--profile compact`：
+
+```json
+"args": ["C:\\path\\to\\BetterGI-MCP\\BGI_MCP\\server\\server.mjs", "--bgi-root", "C:\\path\\to\\BetterGI-MCP", "--profile", "compact"]
+```
+
+- 工具从 44 个减到 36 个；工具说明合计不到 4,000 字符，总说明也更短。
+- 上限由测试把关：不超过 36 个，说明合计不超过 7,200 字符，整份 `tools/list` 不超过 11,500 字符。
+- 不写或写 `full` 就是默认档，和以前完全一样。写错会报错退出。
+- 还没有在 TRAE CN 里实测。
+
+少的 8 个工具，硬调会按未知工具报错：
+
+| 工具 | 改用什么 |
+|---|---|
+| `observe_sequence` | `observe` 多看几次 |
+| `look_around` | `look` 分几次转一圈 |
+| `drop`、`use_special` | 写在 `act_sequence` 或 AI 脚本的步骤里 |
+| `record_script` | 没有替代，要自动录制就用默认档 |
+| `bgi_list_groups` | `bgi_start_group` 名称对不上时会列出现有的 |
+| `bgi_get_group` | 没有替代，在 BetterGI 里看 |
+| `bgi_screenshot` | 看游戏用 `observe`；BetterGI 自己的窗口看不到 |
+
+### mini 档：给小模型
+
+加上 `--profile mini`，只留 16 个最常用的工具，说明都只有一两句，整份 `tools/list` 约 3,900 字符。用在总是挑错工具、填错参数的小模型上。没有 AI 脚本、录制、配置组、日志、`fight`；调用留下名单以外的工具会按未知工具报错。留了哪些见 `profile.mjs` 的 `MINI`。还没有用真的小模型实测过。
+
+### 看图模式：会话太大、报 413 时
+
+画面默认直接附在结果里。很多客户端每一轮都把以前的图再发一遍，会话长了请求就会太大。在 `args` 末尾加上 `--image-mode`：
+
+| 值 | 怎么给 |
+|---|---|
+| `inline`（默认） | 直接附上，和以前一样 |
+| `small` | 附小图：宽 960、JPEG 质量 76 起。同样的画面实测从平均 123 KB 降到 41 KB。旧版 BetterGI 不认识这个参数，动作后的图还是原来的大小 |
+| `file` | 存进 `%TEMP%\bgi-mcp-frames`，结果里只有 `imageFile` 路径，由客户端的读图工具打开。只留最近 40 张；截图里看得到 UID，不要把文件夹发给别人 |
+| `off` | 不给图，只剩状态文字，只适合跑现成脚本 |
+
+`--profile` 和 `--image-mode` 可以一起用。不论哪种模式，日志一次最多约 16,000 字，调度组和组里的任务最多列 100 个，采集进度只列最近 5 批。
+
+## 换会话接着做
+
+- 每次用 `run_script`、`gather` 跑东西，都把跑的什么、参数、停在哪记进 `User/McpLastRun.json`，只留最后一次，7 天后作废。参数照原样记，所以不要把密钥写进脚本设置。
+- 新会话调 `script_status` 或 `bgi_status`，会看到 `lastSession`：上次的状态、原因，和接着做该调的工具、参数（`resume`）。脚本还在跑的直接接过来看进度，不重跑。采集不能接过来，只给还差多少。
+- 剧情脚本做到第几段由它自己的断点记着，这里只负责带上“使用断点”那个设置，不另记一份。
+- `pause_script` 接手时直接附上当前画面。
+- 同一个动作、同样的参数连着 5 次，或换着花样连着 8 步，都有证据说明没起作用时，结果最前面会加一条【原地打转】。只提醒，不拦。证据是 `changed`、`switched` 为 `false`，`move` 的 `viewStill` 为 `true`，或一直报同一个错。
 
 ## 控制口
 
@@ -165,11 +216,11 @@ node BGI_MCP/server/test-logic.mjs   # 不依赖系统，Linux、Windows 都能�
 node BGI_MCP/server/test.mjs         # 只能在 Windows 上跑，开头会先跑 test-logic.mjs；要先退出 BetterGI
 ```
 
-- `test-logic.mjs`：工具列表和总说明的字数上限、手册的两种读法，日志解析、启动确认、挑路线、刷新时间，采集调度（用临时目录和假的 `ask` 跑完整的 `gather` 流程，不走管道），以及 AI 脚本的保存、查找、重名、运行结果、取消和取截图。只用 Node 自带模块，跑十秒左右，失败时退出码不为 0。
-- `test.mjs`：用临时编译的假 BetterGI 走完整协议，不碰真程序和游戏。要 PowerShell 和命名管道，所以只能在 Windows 上跑。
+- `test-logic.mjs`：工具列表和总说明的字数上限、精简档和 mini 档、换会话接着做、看图模式和原地打转提醒（`test-long-run.mjs`）、手册的两种读法（`test-protocol.mjs`），启动配置组（`test-group-start.mjs`），日志解析、启动确认、挑路线、刷新时间，采集调度（用临时目录和假的 `ask` 跑完整的 `gather` 流程，不走管道），以及 AI 脚本的保存、查找、重名、运行结果、取消和取截图。只用 Node 自带模块，跑十秒左右，失败时退出码不为 0。
+- `test.mjs`：用临时编译的假 BetterGI 走完整协议，不碰真程序和游戏。要 PowerShell 和命名管道，所以只能在 Windows 上跑。用例分在 `test-actions.mjs`、`test-scripts.mjs`，假程序在 `test-harness.mjs`，都由它带着跑。
 
 BetterGI 侧由分支里 `ServiceTests/Control/` 和 `GameTaskTests/ActionTests/` 的测试覆盖。
 
 已实机验证：普通权限连接真 BetterGI 的控制口，查状态、空闲时取消、退出、启动配置组；米哈游版 `observe`、`observe_sequence`、操控角色的工具，以及 AI 脚本的存、跑、拦截和中途停下。
 
-未经实机验证：限时挑战里的 AI 脚本、0.13.0 的改动（权限档位、冷启动先打开 BetterGI）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，传送只试过日语界面，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。
+未经实机验证：限时挑战里的 AI 脚本、0.13.0 的改动（权限档位、冷启动先打开 BetterGI）、用 `run_script` 带参数跑 JS 脚本、HoYoverse 版（初步试过看画面、调时间和点击拦截，其余没试）、取消正在运行的配置组、对官方版提权停止、原神窗口截图。

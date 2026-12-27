@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -73,7 +74,8 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             }
             catch (Exception e) when (e is not OperationCanceledException || _transaction.State != FolderState.Untouched)
             {
-                throw new FolderException(_transaction.State, e);
+                // 几个文件同时做时，错误外面会包一层，里面那个才说得清是怎么回事
+                throw new FolderException(_transaction.State, (e as AggregateException)?.Flatten().InnerExceptions[0] ?? e);
             }
         });
     }
@@ -157,9 +159,10 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
 
         Log.Write($"目标 {manifest.version}：写 {items.Count} 个文件（差分 {items.Count(i => i.Diff is not null)} 个），删 {deletes.Count} 个");
-        CheckDisk(items);
-        Directory.CreateDirectory(Path.Combine(_stage, "new"));
-        var (missing, reused) = Reuse(manifest, items);
+        var todo = items.Except(FindReady(items)).ToList();
+        // 不管是借来的还是下载的，都要在暂存区放一份
+        CheckDisk(todo.Sum(i => i.Entry.size));
+        var (missing, reused) = todo.Count == 0 ? (todo, "") : Reuse(manifest, todo);
         if (missing.Count > 0)
         {
             DownloadAndUnpack(manifest, missing, reused);
@@ -207,9 +210,30 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         .Where(o => !Paths.IsProtected(o.path) && Paths.Hash(Paths.Full(root, o.path)) is { } hash && o.sha256.Contains(hash))
         .Select(o => o.path).ToList();
 
-    private void CheckDisk(List<Item> items)
+    /// <summary>上次解压好、没来得及换上的，内容对就接着用，不用再下载。别的删掉，腾出地方</summary>
+    private List<Item> FindReady(List<Item> items)
     {
-        var need = items.Sum(i => i.Blob[2] + i.Entry.size) + (200L << 20);
+        var wanted = items.ToDictionary(i => i.Index.ToString());
+        var ready = new List<Item>();
+        foreach (var file in Directory.CreateDirectory(Path.Combine(_stage, "new")).GetFiles())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (wanted.TryGetValue(file.Name, out var item) && file.Length == item.Entry.size && Paths.Hash(file.FullName) == item.Entry.sha256)
+            {
+                ready.Add(item);
+            }
+            else
+            {
+                Paths.TryDelete(file.FullName);
+            }
+        }
+
+        return ready;
+    }
+
+    private void CheckDisk(long bytes)
+    {
+        var need = bytes + (200L << 20);
         var drive = Path.GetPathRoot(Path.GetFullPath(root))!;
         if (drive.StartsWith(@"\\", StringComparison.Ordinal))
         {
@@ -238,7 +262,7 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         long done = 0, total = items.Sum(i => i.Entry.size);
         Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancel }, item =>
         {
-            if (!seeds.Any(seed => Seeds.TryCopy(seed, item.Entry, _transaction.NewFile(item.Index))))
+            if (!seeds.Any(seed => Seeds.TryCopy(seed, item.Entry, _transaction.NewFile(item.Index), cancel)))
             {
                 lock (missing)
                 {
@@ -264,12 +288,20 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
 
     private void DownloadAndUnpack(Manifest manifest, List<Item> items, string reused)
     {
-        using var tools = new PrivateFolder();
-        using var patcher = OpenPatcher(tools.File("hpatchz.exe"));
-        for (var round = 0; items.Count > 0; round++)
+        // 没有差分要还原就不释放补丁工具：有的杀毒软件见到陌生的程序会拦
+        using var tools = items.Any(i => i.Diff is not null) ? new PrivateFolder() : null;
+        using var patcher = tools is null ? null : OpenPatcher(tools.File("hpatchz.exe"));
+        if (patcher is null)
         {
-            var dir = Path.Combine(_stage, "dl");
+            items.ForEach(i => i.Diff = null);
+        }
+
+        var dir = Path.Combine(_stage, "dl");
+        for (var round = 0; ; round++)
+        {
             var segments = Downloader.Plan(manifest, items.Select(i => i.Blob));
+            var kept = Downloader.Tidy(segments, dir);
+            CheckDisk(segments.Sum(s => s.Length) - kept + items.Sum(i => i.Entry.size));
             long done = 0, total = segments.Sum(s => s.Length);
             ui.Phase(Step.Download, (Lang.T("downloading") + " " + reused).TrimEnd(), Meter.Download);
             downloader.Fetch(segments, dir, n => ui.Progress(Interlocked.Add(ref done, n), total));
@@ -280,7 +312,7 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             var bad = new List<Item>();
             Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancel }, item =>
             {
-                if (!Unpack(item, dir, segments, patcher.Name))
+                if (!Unpack(item, dir, segments, patcher?.Name))
                 {
                     lock (bad)
                     {
@@ -292,6 +324,8 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
             });
             if (bad.Count == 0)
             {
+                // 要的都在 new 里了。等用户关掉 BetterGI 可能要很久，不占着这几百 MB
+                Downloader.Tidy(Array.Empty<Segment>(), dir);
                 return;
             }
 
@@ -316,25 +350,32 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         }
     }
 
-    private bool Unpack(Item item, string dir, List<Segment> segments, string patcher)
+    private bool Unpack(Item item, string dir, List<Segment> segments, string? patcher)
     {
         var target = _transaction.NewFile(item.Index);
-        try
+        if (item.Diff is null)
         {
-            if (item.Diff is null)
+            try
             {
                 using var source = new DeflateStream(new BlobStream(dir, segments, item.Blob), CompressionMode.Decompress);
-                return WriteAndHash(source, target) == item.Entry.sha256;
+                return WriteAndHash(source, target, item.Entry.size, cancel) == item.Entry.sha256;
             }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+        }
 
+        var patch = target + ".diff";
+        try
+        {
             using (var source = new BlobStream(dir, segments, item.Blob))
-            using (var diff = File.Create(target + ".diff"))
+            using (var diff = File.Create(patch))
             {
                 source.CopyTo(diff);
             }
 
-            RunPatch(patcher, item);
-            File.Delete(target + ".diff");
+            RunPatch(patcher!, item);
             using (var written = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.None))
             {
                 written.Flush(true);
@@ -342,14 +383,25 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
 
             return Paths.Hash(target) == item.Entry.sha256;
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or Win32Exception or IOException or UnauthorizedAccessException)
         {
+            // 比如杀毒软件拦下了补丁工具。改下完整的；要是磁盘真的有问题，那时会照实报错
+            Log.Write($"差分用不了，改下完整的：{item.Entry.path}：{e.Message}");
             return false;
+        }
+        finally
+        {
+            Paths.TryDelete(patch);
         }
     }
 
     /// <summary>写完就落盘：完成标记是落盘的，不能标记在、文件却是空的</summary>
-    internal static string WriteAndHash(Stream source, string target)
+    /// <param name="source">内容</param>
+    /// <param name="target">写到哪</param>
+    /// <param name="size">清单里写的大小。超出就停：传坏了的内容解压出来可能没完没了</param>
+    /// <param name="cancel">用户取消</param>
+    /// <returns>哈希，超出大小时是空的</returns>
+    internal static string WriteAndHash(Stream source, string target, long size, CancellationToken cancel)
     {
         using var sha = new SHA256Cng();
         using var file = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
@@ -357,6 +409,12 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
         int read;
         while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (file.Position + read > size)
+            {
+                return "";
+            }
+
             sha.TransformBlock(buffer, 0, read, null, 0);
             file.Write(buffer, 0, read);
         }
@@ -367,24 +425,35 @@ internal sealed class Engine(string root, Downloader downloader, IProgressUi ui,
     }
 
     /// <summary>每次重新释放补丁工具，和嵌在程序里的逐字节比对。返回的文件一直打开着，用完之前别的程序换不掉它</summary>
-    private static FileStream OpenPatcher(string file)
+    /// <returns>释放不出来（多半是杀毒软件拦的）就是 null，改成下载完整的文件</returns>
+    private static FileStream? OpenPatcher(string file)
     {
-        using var source = typeof(Engine).Assembly.GetManifestResourceStream("hpatchz.exe")!;
-        using (var target = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        FileStream? opened = null;
+        try
         {
-            source.CopyTo(target);
+            using var source = typeof(Engine).Assembly.GetManifestResourceStream("hpatchz.exe")!;
+            using (var target = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                source.CopyTo(target);
+            }
+
+            opened = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            source.Position = 0;
+            using var sha = new SHA256Cng();
+            if (sha.ComputeHash(source).SequenceEqual(sha.ComputeHash(opened)))
+            {
+                return opened;
+            }
+
+            Log.Write("补丁工具被改过，不用它");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"补丁工具释放不出来：{e.Message}");
         }
 
-        var opened = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-        source.Position = 0;
-        using var sha = new SHA256Cng();
-        if (sha.ComputeHash(source).SequenceEqual(sha.ComputeHash(opened)))
-        {
-            return opened;
-        }
-
-        opened.Dispose();
-        throw new InvalidDataException("hpatchz.exe");
+        opened?.Dispose();
+        return null;
     }
 
     private void RunPatch(string tool, Item item)

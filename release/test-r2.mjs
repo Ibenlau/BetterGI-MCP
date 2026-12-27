@@ -7,7 +7,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import './test-sign.mjs'; // 清单签名的测试，先跑它
-import { makePlan, sign, upload } from './publish-r2.mjs';
+import { makePlan, upload } from './publish-r2.mjs';
+import { objectUrl, sign } from './r2-sign.mjs';
 import { sign as signManifest } from './sign.mjs';
 
 const VERSION = '0.68.0+mcp.20261220';
@@ -29,9 +30,11 @@ fs.writeFileSync(path.join(dir, 'online.json'), signManifest(unsigned, privateKe
 
 // 假 R2：存进内存，并核对正文和声明的哈希一致
 const store = new Map();
+let stuck = false;
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c)).on('end', () => {
+    if (stuck) return; // 收下了，一直不答复
     const key = req.url.replace('/monodock-dl/', '');
     const body = Buffer.concat(chunks);
     const hash = crypto.createHash('sha256').update(body).digest('hex');
@@ -58,7 +61,8 @@ try {
   const plan = await makePlan(opts);
   const quiet = () => {};
   // 假的公网：GitHub 接口，和直接读假 R2 的下载域名
-  const net = (digest) => async (url) => {
+  const net = (digest) => async (url, { signal }) => {
+    assert.ok(signal, `没带时限：${url}`);
     if (url.startsWith('https://api.github.com/')) {
       assert.ok(url.endsWith('/v0.68.0%2Bmcp.20261220'));
       return Response.json({ assets: plan.files.map((f) => ({ name: path.basename(f.name), digest: digest ?? `sha256:${f.sha256}` })) });
@@ -75,6 +79,14 @@ try {
       headers: { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': empty, 'x-amz-date': '20130524T000000Z' },
     });
     assert.ok(auth.endsWith('Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41'), auth);
+    // 文档里上传的例子，对象名带 $，要编码成 %24
+    const put = sign({
+      method: 'PUT', pathname: objectUrl('https://examplebucket.s3.amazonaws.com', 'test$file.text').pathname, region: 'us-east-1',
+      keyId: 'AKIA' + 'IOSFODNN7EXAMPLE', secret: 'wJalrXUtnFEMI/K7MDENG/' + 'bPxRfiCYEXAMPLEKEY',
+      headers: { date: 'Fri, 24 May 2013 00:00:00 GMT', host: 'examplebucket.s3.amazonaws.com', 'x-amz-content-sha256': crypto.createHash('sha256').update('Welcome to Amazon S3.').digest('hex'), 'x-amz-date': '20130524T000000Z', 'x-amz-storage-class': 'REDUCED_REDUNDANCY' },
+    });
+    assert.ok(put.endsWith('Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd'), put);
+    assert.equal(objectUrl(env.R2_ENDPOINT, 'b', "甲 a+b/c(1)!'*.zip").pathname, '/b/%E7%94%B2%20a%2Bb/c%281%29%21%27%2A.zip');
   });
 
   await test('四个文件都传上去，latest.json 指向安装程序，再跑一次会跳过', async () => {
@@ -122,6 +134,15 @@ try {
     await assert.rejects(makePlan({ ...opts, online }), /签名不对/);
   });
 
+  await test('下载站一直不答复：过一阵就停，说清是哪个文件', async () => {
+    stuck = true;
+    try {
+      await assert.rejects(upload(plan, { ...env, R2_IDLE_MS: '300' }, { fetch: net(), log: quiet }), /HEAD bettergi-mcp\/BetterGI-MCP-.*\.zip：0\.3 秒没有动静/);
+    } finally {
+      stuck = false;
+    }
+  });
+
   await test('版本号写错、缺凭据会停', async () => {
     await assert.rejects(makePlan({ ...opts, version: '0.68.0-mcp.1' }), /版本号/);
     await assert.rejects(makePlan({ ...opts, version: '0.68.0+mcp.20261221' }), /online\.json 是/);
@@ -130,5 +151,6 @@ try {
   console.log(`全部通过：${passed} 项`);
 } finally {
   server.close();
+  server.closeAllConnections();
   fs.rmSync(dir, { recursive: true, force: true });
 }

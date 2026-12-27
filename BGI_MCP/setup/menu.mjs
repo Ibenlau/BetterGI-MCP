@@ -33,7 +33,7 @@ export function lineReader(input = process.stdin, output = process.stdout) {
   };
 }
 
-/** 确认：当前语言下的 y、yes（中文另有“是”，日文另有“はい”）算确定，其他都算取消。 */
+/** 确认：当前语言下的 y、yes（中文另有“是”）算确定，其他都算取消。 */
 export async function confirm(ask, prompt) {
   return isYes(await ask(prompt));
 }
@@ -81,13 +81,13 @@ export async function menu({ main, ask, log, findRoot }) {
     const a = await ask(t("menu.prompt"));
     if (a === null || a === "5") { log(t("menu.bye")); return 0; }
     log("");
-    if (a === "1" || a === "2" || a === "9") {
+    if (a === "1" || a === "2" || a === "8") {
       if (!rootArgs.length && !findRoot().root) {
         const root = await askRoot({ ask, log, findRoot });
         if (!root) continue;
         rootArgs = ["--bgi-root", root];
       }
-      await main([{ 1: "install", 2: "check", 9: "cherry" }[a], ...rootArgs], { log });
+      await main([{ 1: "install", 2: "check", 8: "cherry" }[a], ...rootArgs], { log });
     } else if (a === "3") {
       if (await confirm(ask, t("menu.confirmUninstall"))) await main(["uninstall"], { log });
       else log(t("cancelled"));
@@ -96,9 +96,6 @@ export async function menu({ main, ask, log, findRoot }) {
     } else if (a === "6") {
       await pickLanguage({ ask, log });
     } else if (a === "7") {
-      const { accountsMenu } = await import("./accounts.mjs");
-      await accountsMenu({ ask, log });
-    } else if (a === "8") {
       openFeedback({ log });
     } else {
       log(t("menu.noSuch", { a }));

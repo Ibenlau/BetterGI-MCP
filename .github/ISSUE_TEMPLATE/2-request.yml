@@ -25,7 +25,7 @@ body:
         - 想要一个脚本 / A script for something
         - AI 操作：看画面、采集、操控、录制 / AI control, gathering or recording
         - 支持别的 AI 客户端 / Support for another AI client
-        - 安装、设置、切换账号、反馈这些窗口 / Install, setup, account or report windows
+        - 安装、设置、反馈这些窗口 / Install, setup or report windows
         - 说明文档和翻译 / Guide or translation
         - 其他 / Something else
     validations:

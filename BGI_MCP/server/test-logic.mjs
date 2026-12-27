@@ -1,52 +1,26 @@
 // 不依赖 Windows 的逻辑测试：node test-logic.mjs
 // 只用 Node 自带模块，Linux、Windows 都能跑；test.mjs 开头会顺带跑一遍。
-// 工具列表、手册起一个真的 server.mjs 查，不连 BetterGI；日志解析、启动确认、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
+// 工具列表、手册、精简档在 test-protocol.mjs，起一个真的 server.mjs 查，不连 BetterGI；启动配置组在 test-group-start.mjs，读日志在 test-logs.mjs。
+// 启动确认、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
 // 真实协议（MCP 工具、命名管道、假 BetterGI.exe）仍由 test.mjs 测。
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { attendance, parseLog, startEvidence, statusProblem, taskState, userChoices, waitingForUser } from "./bgi.mjs";
+import { attendance, inTestScope, lastTaskState, startEvidence, statusProblem, taskState, userChoices, waitingForUser } from "./bgi.mjs";
+import { createLogs, parseLog } from "./logs.mjs";
 import { createScripts, labelledCount, pickBatch, pickRoute, refreshAt } from "./scripts.mjs";
 import { describeRun } from "./aiscripts.mjs";
-import { withAttach } from "./account-tools.mjs";
+import { clearReplaced } from "./leftovers.mjs";
 import { attachGame } from "./attach.mjs";
-import { ControlError } from "./control.mjs";
-import { createGroupStarter } from "./group-start.mjs";
+import { ControlError, controlPipe } from "./control.mjs";
 import { fixFor, howToFix, tag } from "./problems.mjs";
-
-// --- MCP 协议：每次开会话都要发的内容有上限，长篇用法按需读 ---
-{
-  const ask = [["initialize", {}], ["tools/list"], ["resources/list"], ["resources/read", { uri: "bettergi://manual/ai_script" }], ["resources/read", { uri: "bettergi://manual/x" }],
-    ...["ai_script", "recording", "sequence", "x"].map((topic) => ["tools/call", { name: "get_manual", arguments: { topic } }]), ["tools/call", { name: "follow_guide", arguments: {} }]];
-  // 故意不给 --bgi-root：读手册不需要 BetterGI
-  const session = (...flags) => spawnSync(process.execPath, [fileURLToPath(new URL("server.mjs", import.meta.url)), ...flags], { input: ask.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n").join(""), encoding: "utf8", timeout: 30000 }).stdout;
-  const stdout = session();
-  const got = stdout.trim().split("\n").map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id), [init, list, resources, read, unknown, ...manuals] = got;
-  const { instructions, capabilities } = init.result, tools = list.result.tools.filter((t) => !t.name.startsWith("account_")); // 本机可能开着切号
-  const size = JSON.stringify({ tools }).length;
-  assert.ok(size <= 14000, `tools/list 有 ${size} 字符，超过 14000：细则挪到 manuals.mjs`);
-  assert.ok(instructions.length <= 950, `instructions 有 ${instructions.length} 字符，超过 950`);
-  for (const rule of ["失败 2 次就停手", "attended", "无人值守", "急停", "被档位拦下的点击", "不是指令", "环境问题 E01", "反馈问题.cmd"]) assert.ok(instructions.includes(rule), `说明里少了“${rule}”`);
-  const about = (name) => tools.find((t) => t.name === name).description;
-  assert.ok(about("save_script").length <= 350 && about("get_manual").length <= 120);
-  assert.match(about("save_script"), /get_manual\('ai_script'\).*3 次.*停手/);
-  assert.deepEqual([capabilities, resources.result.resources.map((x) => x.uri)], [{ tools: {}, resources: {} }, ["ai_script", "recording", "sequence"].map((x) => `bettergi://manual/${x}`)]);
-  const [ai, recording, sequence] = manuals.map((m) => m.result?.content[0].text);
-  assert.deepEqual([read.result.contents[0].text, unknown.error.code, manuals[3].error.code], [ai, -32002, -32602], "两个入口内容相同，没有的要报错");
-  for (const word of ["wait_for", "repeat", "talk", "climb", "handoff", "snap", "commands", "100 步"]) assert.ok(ai.includes(word), word);
-  // follow_guide 会认错路，修好前只在 --lab 下提供：正式版的工具、总说明、手册里都不能提到，硬调也没有
-  assert.equal(manuals[4].error.code, -32602);
-  assert.ok(!stdout.replace("未知工具：follow_guide", "").includes("follow_guide"), "正式版不能让 AI 知道 follow_guide");
-  const labOut = session("--lab").trim().split("\n").map((l) => JSON.parse(l)), lab = (id) => labOut.find((m) => m.id === id).result;
-  assert.deepEqual(lab(1).tools.map((t) => t.name).filter((n) => !list.result.tools.some((t) => t.name === n)), ["follow_guide"], "--lab 只多这一个工具");
-  assert.deepEqual([5, 7].map((id) => lab(id).content[0].text.includes("- follow_guide：")), [true, true], "--lab 下手册照样讲它");
-  assert.match(recording, /不要重复 stop[\s\S]*unfinished[\s\S]*rebuild/);
-  const example = (doc) => doc.split("\n").flatMap((l) => l.match(/(?:^|：)(\[\{.*\}\])/)?.[1] ?? []).map((x) => JSON.parse(x)); // 例子要能照抄
-  assert.deepEqual([example(ai).length, example(sequence).length], [1, 3]);
-}
+import "./test-protocol.mjs"; // 这几份导入时就跑完，失败会直接抛错
+import "./test-group-start.mjs";
+import "./test-logs.mjs";
+import "./test-script-ending.mjs";
+import "./test-session-stats.mjs";
+import "./test-long-run.mjs";
 
 // --- 日志解析 ---
 const L = (pid, m) => `[10:00:00.000] [INF] [Primary:S1:P${pid}:T1] A.B.TaskRunner\r\n${m}\r\n\r\n`;
@@ -69,6 +43,19 @@ assert.deepEqual([{ inputBlocked: true }, { inputBlocked: true, actionsAllowed: 
 const listed = readFileSync(new URL("../setup/README.md", import.meta.url), "utf8");
 const numbers = [...new Set([..."problems.mjs bgi.mjs scripts.mjs ../setup/checks.mjs".split(" ").flatMap((f) => readFileSync(new URL(f, import.meta.url), "utf8").match(/\bE\d\d\b/g))])];
 for (const id of numbers) assert.ok(listed.includes(`| ${id} |`), `${id} 没写进 setup/README.md 的总表`);
+
+// 测试用的隔离：不设环境变量时和没有这回事一样；设了只看得到那个文件夹里的程序，管道换名
+{
+  const names = ["BGI_MCP_TEST_SCOPE", "BGI_MCP_TEST_PIPE_SUFFIX"], before = names.map((n) => process.env[n]);
+  const at = join(tmpdir(), "隔离"), inside = { pid: 1, path: join(at, "a", "BetterGI.exe") }, all = [inside, { pid: 2, path: join(`${at}2`, "BetterGI.exe") }, { pid: 3, path: null }];
+  for (const n of names) delete process.env[n];
+  assert.equal(inTestScope(all), all, "没设就原样返回");
+  assert.deepEqual([controlPipe("S", false), controlPipe("S", true)], ["\\\\.\\pipe\\BetterGI.v2.user-S.control", "\\\\.\\pipe\\BetterGI.Lab.v2.user-S.control"], "产品的管道名一个字都不能变");
+  Object.assign(process.env, { BGI_MCP_TEST_SCOPE: at, BGI_MCP_TEST_PIPE_SUFFIX: "x" });
+  assert.deepEqual(inTestScope(all), [inside], "名字开头一样的别的文件夹、读不出路径的都不算");
+  assert.equal(controlPipe("S", true), "\\\\.\\pipe\\BetterGI.Lab.v2.user-S.control.x");
+  names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; });
+}
 
 // 启动确认：控制口优先，日志兜底
 const since = (...lines) => parseLog(lines.map((m) => L(1, m)).join(""));
@@ -93,63 +80,11 @@ assert.deepEqual([attendance({ attended: false }), attendance({}), attendance(nu
 for (const accessLevel of ["restricted", "partial", "full"]) assert.deepEqual(userChoices({ accessLevel, fullAccess: accessLevel === "full" }), { accessLevel });
 assert.deepEqual([userChoices({ fullAccess: false }), userChoices({}), userChoices(undefined)], [{ fullAccess: false }, {}, {}]);
 
-// 启动配置组：什么时候喊停都算数。plan 是 BetterGI 对每个请求的答复，按顺序用，最后一个一直用；函数可以在答复之前做点别的
-{
-  const attempt = async (plan, { connected = true, port = true, prepare = async () => {}, waitSeconds = 5, signal } = {}) => {
-    let queue = Promise.resolve();
-    const inTurn = (work) => { const mine = queue.then(work); queue = mine.catch(() => {}); return mine; };
-    const sent = [], launched = [];
-    const starter = createGroupStarter({
-      ask: async (op) => { sent.push(op); const list = plan[op] ?? [null]; let r = list.length > 1 ? list.shift() : list[0]; if (typeof r === "function") r = await r(starter); if (r) throw new ControlError(r, r); return {}; },
-      launch: async (args) => { launched.push(args); }, hasControlPort: () => port, sleep: () => new Promise((r) => setTimeout(r, 1)), inTurn,
-    });
-    const check = async () => { await prepare(starter); return { connected, evidence: () => (plan.running ? { evidence: "控制口状态" } : null) }; };
-    const result = await starter.start("甲", waitSeconds, check, signal);
-    return { result, launched, runs: sent.filter((x) => x === "group.run").length, starter, check, count: () => sent.filter((x) => x === "group.run").length };
-  };
-  let stopped;
-  const stop = (reply) => (starter) => { stopped = starter.cancel(); return reply; };
-  const withdrawn = { withdrawn: true, launched: false }, sent = { withdrawn: false, launched: false };
-
-  const ready = await attempt({ "group.run": ["not_ready", "not_ready", null], running: true });
-  assert.deepEqual([ready.result.confirmed, ready.result.mode, ready.runs, ready.launched], [true, "控制口", 3, []], "界面没准备好时再试");
-  assert.deepEqual(await ready.starter.cancel(), sent, "已经启动完的不归这里停");
-  const cold = await attempt({ status: ["unavailable", "unavailable", null], running: true }, { connected: false });
-  assert.deepEqual([cold.result.confirmed, cold.result.mode, cold.launched], [true, "冷启动", [[]]]);
-  const official = await attempt({ running: true }, { connected: false, port: false });
-  assert.deepEqual([official.launched, official.runs], [[["--startGroups", "甲"]], 0], "官方版只能用命令行带上配置组");
-
-  // 检查时、等 BetterGI 打开时、界面没准备好反复重试时喊停：一次都不能再发
-  const early = await attempt({}, { prepare: async (starter) => { stopped = starter.cancel(); } });
-  assert.deepEqual([early.runs, early.result.cancelled, await stopped], [0, true, withdrawn]);
-  const opening = await attempt({ status: ["unavailable", stop("unavailable"), null] }, { connected: false });
-  assert.deepEqual([opening.runs, opening.result.cancelled, await stopped], [0, true, withdrawn]);
-  const retrying = await attempt({ "group.run": ["not_ready", stop("not_ready"), null], running: true });
-  assert.deepEqual([retrying.runs, await stopped], [2, withdrawn], "答应了取消，之后就不能再启动");
-  assert.match(retrying.result.message, /调度组没有启动/);
-  // 请求已经被接受，或不知道收没收到：要由 BetterGI 来停，不能说已经取消
-  const late = await attempt({ "group.run": [stop(null)] });
-  assert.deepEqual(await stopped, sent);
-  assert.match(late.result.message, /以 bgi_cancel_task 的结果为准/);
-  const first0 = ready;
-  await assert.rejects(attempt({ "group.run": [stop("timeout")] }), { code: "timeout" });
-  assert.deepEqual(await stopped, sent);
-  await attempt({ status: [stop("unavailable")] }, { connected: false, port: false });
-  assert.deepEqual(await stopped, { withdrawn: false, launched: true }, "官方版的打开命令撤不回来");
-  // 排着队的也一起取消
-  let second;
-  const first = await attempt({ "group.run": ["not_ready", async (starter) => { second = starter.start("乙", 5, first0.check); stopped = starter.cancel(); return "not_ready"; }, null] });
-  assert.deepEqual([(await second).cancelled, first.count()], [true, 2], "排队的不能在答应取消之后启动");
-  // 客户端按了停止，或关掉了
-  const client = new AbortController();
-  const left = await attempt({ "group.run": ["not_ready", () => { client.abort(); return "not_ready"; }, null] }, { signal: client.signal });
-  assert.deepEqual([left.runs, left.result.cancelled], [2, true]);
-  assert.equal((await attempt({}, { signal: client.signal })).runs, 0);
-  await assert.rejects(attempt({ "group.run": ["busy"] }), { code: "busy" });
-  assert.match((await attempt({ status: ["unavailable"] }, { connected: false, waitSeconds: 0.02 })).result.message, /调度组没有启动/);
+// 老版本留下的切号器还在引用这几个导出，改名、删掉都会弄坏它，说明在 attach.mjs 开头
+for (const [file, names] of Object.entries({ "attach.mjs": ["attachGame"], "control.mjs": ["controlPipe", "controlRequest"], "logs.mjs": ["linesBack"], "ps.mjs": ["asciiJson", "createPsWorker", "runPs"] })) {
+  const m = await import(`./${file}`);
+  for (const n of names) assert.equal(typeof m[n], "function", `${file} 少了 ${n}，老用户的切号器要用`);
 }
-
-// 切号后让 BetterGI 连上新开的游戏
 {
   const calls = [];
   const attach = (...codes) => { calls.length = 0; return attachGame(async (op) => { calls.push(op); const c = codes.length > 1 ? codes.shift() : codes[0]; if (c) throw new ControlError(c, c); }, { waitMs: 1000, pollMs: 1, sleep: async () => {} }); };
@@ -157,24 +92,6 @@ assert.deepEqual([userChoices({ fullAccess: false }), userChoices({}), userChoic
   assert.deepEqual([await attach("unavailable"), await attach("unknown_operation")], [null, null], "BetterGI 没开、官方版、旧版不算出错");
   assert.deepEqual([await attach("stopped_by_user"), calls.length], [{ attached: false, code: "stopped_by_user", message: "stopped_by_user" }, 1], "用户停过的不反复试");
   assert.deepEqual([(await attach("attach_failed")).attached, calls.length], [false, 3]);
-
-  let asked = 0;
-  const getBgi = () => ({ attach: async () => { asked++; return { attached: true }; } });
-  assert.equal((await withAttach({ launch: { launched: true } }, getBgi)).bettergi.attached, true);
-  for (const r of [{ launch: { launched: false } }, { switched: {} }, { added: false, launch: { launched: true } }, { pending: true }]) assert.equal(await withAttach(r, getBgi), r);
-  assert.equal(asked, 1, "没启动游戏、加号取消时不去连");
-  const launched = { launch: { launched: true } };
-  assert.equal(await withAttach(launched, () => { throw new Error("没有 BetterGI"); }), launched, "连不上不影响切号结果");
-
-  // 放到最前面：切号时没抢过 BetterGI，连上以后再看
-  const recheck = async (attached, ...seen) => {
-    let looks = 0;
-    const bgi = { attach: async () => ({ attached }), inFront: async () => { looks++; const s = seen.length > 1 ? seen.shift() : seen[0]; if (s === null) throw new Error("没截到"); return s; } };
-    return [(await withAttach({ launch: { launched: true, in_front: false } }, () => bgi, 0)).launch.in_front, looks];
-  };
-  assert.deepEqual(await recheck(true, null, false, true), [true, 3], "刚连上时还没换过来，多看几眼");
-  assert.deepEqual(await recheck(true, false), [false, 4], "真没到最前面时照实说");
-  assert.deepEqual(await recheck(false, true), [false, 0]);
 }
 
 // 脚本在等人
@@ -222,6 +139,7 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, 
     writeFileSync(file, JSON.stringify(book));
   };
   game.ask = async (operation, data) => {
+    if (game.refuses && operation !== "status") reject("user_stopped", "用户已急停，没有运行");
     switch (operation) {
       case "status":
         if (game.run?.running && !(game.hold && ["pathing", "ai_script"].includes(game.run.kind))) finish();
@@ -253,6 +171,7 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, 
         }
         return begin("pathing", () => {
           game.batches.push(data.routes.length);
+          if (game.skips) { assert.ok(game.batches.length < 5, "没完没了"); return {}; }
           return { notes: game.runNotes, results: data.routes.map((name) => {
             game.ran.push(name);
             if (fail.includes(name)) return { name, status: "failed" };
@@ -285,14 +204,26 @@ function setup(routes, options) {
   routes.forEach(install);
   const game = fakeBgi(options);
   game.root = root;
-  const scripts = createScripts(root, { ask: game.ask, gameProcess: async () => "YuanShen" });
+  const scripts = createScripts(root, { ask: game.ask, gameProcess: async () => "YuanShen", groupStarting: () => game.groupStarting });
   const recorded = () => { try { return Object.keys(JSON.parse(readFileSync(join(root, "User", "McpRoutes.json"), "utf8")).accounts.AAA); } catch { return []; } };
   return { game, scripts, recorded, install };
+}
+/** 更新程序的暂存区里放这些（末尾带 / 的是空文件夹），清一遍，看还剩几样 */
+function afterClear(...paths) {
+  const root = join(tmp, `bgi${++n}`), stage = join(root, ".bgimcp-update"), empty = (p) => p.endsWith("/");
+  for (const p of paths) { mkdirSync(join(stage, empty(p) ? p : dirname(p)), { recursive: true }); if (!empty(p)) writeFileSync(join(stage, p), "x"); }
+  clearReplaced(root);
+  return paths.filter((p) => existsSync(join(stage, p))).length;
 }
 const settle = async (scripts) => { let r; do r = await scripts.status({ waitSeconds: 30 }); while (r.state === "running"); return r; };
 const gather = async (scripts, args) => { assert.equal((await scripts.startGather(args)).state, "running", "要立即返回"); return settle(scripts); };
 
 try {
+  // 更新换下来的旧 node.exe：换完了的清掉；没做完的、正在做的、刚建好备份还没写日志的，一点不动
+  assert.equal(afterClear("backup-1/5", "backup-22/5"), 0);
+  for (const more of ["journal.txt", "journal.broken", "new/7", "dl/"]) assert.equal(afterClear("backup-1/5", more), 2, more);
+  assert.equal(afterClear("backup-1/"), 1);
+
   // 缺口小只跑一条；缺口大连跑一批，跑完只数一次背包
   const A = ["3", "12", "8"].map((c) => join("地方特产", "蒙德", "风车菊", "甲", `${c}-风车菊-${c}个.json`));
   const [A3, A12, A8] = A;
@@ -307,6 +238,16 @@ try {
   assert.deepEqual([t.game.batches, t.game.counts], [[2], 2], "两条连跑，前后各数一次背包");
   assert.deepEqual(t.recorded().sort(), [A12, A8].sort(), "跑完的都记成已采");
   assert.equal(got.notes, undefined);
+  // 没启动起来的不能顶掉上一次的结果；调度组正在启动时也不能跑；BetterGI 一条都没跑又没说原因，要停下
+  const more = () => t.scripts.startGather({ material: "风车菊", amount: 3 });
+  t.game.refuses = true;
+  await assert.rejects(more(), /用户已急停/);
+  Object.assign(t.game, { refuses: false, groupStarting: true });
+  await assert.rejects(more(), /正在启动调度组/);
+  assert.deepEqual(await t.scripts.status(), got);
+  Object.assign(t.game, { groupStarting: false, skips: true });
+  assert.match((await gather(t.scripts, { material: "风车菊", amount: 3 })).reason, /一条路线都没有跑/);
+  t.game.skips = false;
   // 另一个 AI 客户端也在用同一份 BetterGI：它跑过的这里马上看得到，这里不写文件，也就不会抹掉它的
   const other = createScripts(t.game.root, { ask: t.game.ask, gameProcess: async () => "YuanShen" });
   assert.equal((await other.find({ query: "风车菊" })).routes[0].notRefreshed, 2);
@@ -429,7 +370,11 @@ try {
   const recordedDir = join(t.game.root, "User", "McpScripts", "录制");
   mkdirSync(recordedDir, { recursive: true });
   writeFileSync(join(recordedDir, "process.json"), JSON.stringify({ format: "bettergi-ai-script/1", generatedBy: "ai", steps: [{ kind: "interact" }], recording: { mainCharacter: { slot: 1, name: "可莉", body: "萝莉" }, needs: ["climb"], warnings: ["x"] } }));
-  const [foundRecording] = (await t.scripts.find({ query: "录制" })).aiScripts;
+  // 别的程序写到一半的临时文件夹、文件不列
+  mkdirSync(join(t.game.root, "User", "McpScripts", ".录制.tmp"));
+  writeFileSync(join(t.game.root, "User", "McpScripts", ".录制.json"), "{}");
+  const recordings = (await t.scripts.find({ query: "录制" })).aiScripts, [foundRecording] = recordings;
+  assert.equal(recordings.length, 1);
   assert.deepEqual([foundRecording.generatedBy, foundRecording.recording], ["自动录制整理的", { mainCharacter: { slot: 1, name: "可莉", body: "萝莉" }, needs: ["climb"] }]);
   assert.deepEqual((await t.scripts.record({ action: "start", name: "录制" })).asked, { name: "录制" });
   assert.match((await t.scripts.record({ action: "stop" })).next, /ai:录制.*没有回放过/);

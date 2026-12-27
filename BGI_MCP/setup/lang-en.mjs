@@ -18,8 +18,8 @@ export default {
 
   node setup.mjs                           Menu (double-clicking "Connect-AI-Client.cmd" opens a window instead)
   node setup.mjs check                     Find what isn't set up right
-  node setup.mjs install                   Connect Claude Desktop, Cursor, Antigravity (only the ones installed)
-  node setup.mjs install --client cursor   Connect just one: claude, cursor or antigravity
+  node setup.mjs install                   Connect DSH, Codex, Claude Code, TRAE, Claude Desktop, Cursor, Antigravity, Kilo Code, 5ire (only the ones installed)
+  node setup.mjs install --client cursor   Connect just one: dsh, codex, claude-code, trae, claude, cursor, antigravity, kilo or 5ire
   node setup.mjs uninstall                 Disconnect. Only removes the bettergi entry
   node setup.mjs restore                   List config backups. In a terminal window you can pick one to restore
   node setup.mjs restore --backup <file>   Restore from this backup
@@ -29,17 +29,21 @@ export default {
 Options:
   --bgi-root <folder>   Folder with BetterGI.exe. If left out, it looks upward from this tool's folder
   --config <file>       Use this client config file (only together with one --client)
+  --profile <level>     Tools the AI gets: full, compact (a few less) or mini (about a dozen, for weaker models)
+  --image-mode <mode>   How the AI gets pictures: inline, small, file (saved to disk, path only) or off
   --dry-run             Preview only: say what would change, touch no files
-  --lang <language>     Language: zh-Hans, zh-Hant, en, ja. If left out, follows the system language`,
+  --lang <language>     Language: zh-Hans or en. If left out, follows the system language`,
   "arg.bad": "Something is wrong with the options: {msg}\n\n{help}",
   "arg.noLang": "Put a language after --lang, for example --lang en",
   "arg.client": "--client can only be {list} or all. You wrote {got}",
+  "arg.choice": "--{name} can only be {list}. You wrote {got}",
   "arg.configNeedsClient": "With --config, also say which client, for example --client claude",
   "setup.noServer": "Can't find the MCP server: {file}\n{next}",
   "setup.nodeBad": "{detail}. {next}",
   "setup.root": "BetterGI folder: {root} ({how})",
   "print.intro": "Put the text below into the client's MCP config. If it already has \"mcpServers\", add only the \"{key}\" entry:\n",
-  "install.none": "No installed Claude Desktop, Cursor or Antigravity found. For Cherry Studio, run node setup.mjs cherry. For other clients, run node setup.mjs print and paste the output into its MCP config.",
+  "print.file": "Add the text below to {file}. If an old bettergi entry is there, replace it:\n",
+  "install.none": "No installed DeepSeek Harness (DSH), Codex, Claude Code, TRAE, Claude Desktop, Cursor, Antigravity, Kilo Code or 5ire found. For Cherry Studio, run node setup.mjs cherry. For other clients, run node setup.mjs print and paste the output into its MCP config.",
   "restore.notBackup": "This isn't a backup made by this tool: {path}\nRun node setup.mjs restore first to see the backups. If the backup is next to a --config file, write both --client and --config.",
   "restore.howTo": "\nTo restore one, run: node setup.mjs restore --backup \"backup path listed above\"",
   "restore.pick": "\nType the number to restore, then press Enter (just Enter to cancel): ",
@@ -50,18 +54,17 @@ Options:
   "menu.title": "BetterGI MCP setup tool\nOnly changes the bettergi entry in your AI client's config. It backs up first and checks the file after writing.",
   "menu.items": `
 What would you like to do?
-  1  Connect: let the installed Claude Desktop, Cursor, Antigravity use BetterGI
+  1  Connect: let the installed DSH, Codex, Claude Code, TRAE, Claude Desktop, Cursor, Antigravity, Kilo Code, 5ire use BetterGI
   2  Check-up: find what isn't set up right
   3  Disconnect: remove the bettergi entry from these clients
   4  Restore a backup: put a config file back the way it was
   5  Exit
   6  Language
-  7  Multiple accounts (optional): account runner, no-UAC mode
-  8  Report a problem: one sentence is enough, no account needed
-  9  Import into Cherry Studio (v2.2.10 or later)`,
+  7  Report a problem: one sentence is enough, no account needed
+  8  Import into Cherry Studio (v2.2.10 or later)`,
   "menu.prompt": "\nType a number, then press Enter: ",
   "menu.bye": "Bye.",
-  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 9.",
+  "menu.noSuch": "There's no option \"{a}\". Please type a number from 1 to 8.",
   "menu.feedbackOpen": "The report window is open.",
   "menu.feedbackMissing": "BetterGI-MCP.update.exe is missing, so the installation is incomplete. You can report here instead: {url}",
   "menu.confirmUninstall": "Disconnect for sure? A backup is made first. Type y to go ahead, or just press Enter to cancel: ",
@@ -70,38 +73,6 @@ What would you like to do?
   "menu.langTitle": "Choose a language:",
   "menu.langPrompt": "\nType a number, then press Enter (just Enter to go back to the menu): ",
   "menu.langDone": "Switched to English.",
-
-  // ---------- 多账号切换 ----------
-  "acc.title": "\nMultiple accounts (optional)\n  Let the AI switch accounts: {ai}\n  Account runner: {runner}\n  No-UAC mode: {uac}\n\n  1  Turn \"Let the AI switch accounts\" on or off: when it's on, you can tell the AI to switch to another account. Without the AI you don't need this: double-click \"Switch-Account.cmd\"\n  2  Turn on the account runner: AI clients installed from the Microsoft Store, like Claude Desktop, need it to switch accounts (a scheduled task with normal rights, no elevation)\n  3  Turn off the account runner\n  4  Turn on no-UAC mode: no Windows permission prompt when the game is closed or started for you\n  5  Remove no-UAC mode\n  6  Add an account: starts the game; sign in (QR code or password) and enter the game, and it is saved automatically",
-  "acc.aiConfirm": "When this is on, the AI can switch and add accounts for you. It asks before closing the game.\nSwitching replaces the account list the game itself remembers, so use either this or the in-game account list (and scripts that rely on it), not both.\nType y to turn it on, or just press Enter to cancel: ",
-  "acc.askRunner": "If your AI client came from the Microsoft Store (such as Claude Desktop), it also needs the account runner to switch accounts. If so, type y to turn that on too. Otherwise just press Enter: ",
-  "acc.aiOn": "The AI can now switch accounts. Fully quit your AI client and open it again to apply this.",
-  "acc.aiOff": "Turned off. The AI can no longer switch accounts, and your saved accounts are still there. Fully quit your AI client and open it again to apply this.",
-  "acc.prompt": "\nType a number, then press Enter (just Enter goes back): ",
-  "acc.on": "on",
-  "acc.off": "off",
-  "acc.stale": "on, but pointing to the wrong place (was the folder moved?). Please turn it on again",
-  "acc.done": "Done.",
-  "acc.hk4e_cn": "miHoYo",
-  "acc.hk4e_global": "HoYoverse",
-  "acc.noGame": "Couldn't find the game. Start the game once, then come back.",
-  "acc.uacConfirm": "No-UAC mode adds two tasks to Task Scheduler that run as administrator. They can only close and start the game below, take no other program or command, and check the game's digital signature before starting it:\n{games}\nIf the game moves, turn this on again. Windows will ask for permission once: click Yes. Type y to go ahead, or just press Enter to cancel: ",
-  "acc.uacOffConfirm": "Removing no-UAC mode deletes those two tasks; closing and starting the game will ask for permission again. Windows asks once to remove them too. Type y to go ahead, or just press Enter to cancel: ",
-  "acc.uacDone": "No-UAC mode is on:\n{games}",
-  "acc.failed": "That didn't work: {msg} ({code})",
-  "acc.notWindows": "Multiple accounts only work on Windows.",
-  "acc.noSuch": "There's no option \"{a}\".",
-  "acc.askAlias": "Name the new account, then press Enter (just Enter cancels): ",
-  "acc.closeConfirm": "The game is running and has to be closed first. If you're in the middle of a quest or a Domain, finish it first. Type y to close it, or just Enter to cancel: ",
-  "acc.discardConfirm": "{msg}\nType y to continue without saving, or just Enter to cancel: ",
-  "acc.closing": "Closing the game...",
-  "acc.launching": "Clearing the current sign-in and starting the game...",
-  "acc.waiting": "The game has started: sign in to the new account in the game (QR code or password) and enter the game. It is saved as soon as you are in. To give up, just close the game.",
-  "acc.saving": "You are in the game. Saving...",
-  "acc.added": "Added: {alias}{uid}",
-  "acc.addCancelled": "Cancelled, nothing added. {restored}",
-  "acc.restored": "Switched back to \"{alias}\".",
-  "acc.timedOut": "{note}",
 
   // ---------- 体检 ----------
   "status.ok": "OK",
@@ -131,12 +102,15 @@ What would you like to do?
   "cfg.noFile": "Not connected yet ({file} doesn't exist){unverified}",
   "cfg.noDir": "Can't find {dir}. It may not be installed, or hasn't been opened yet",
   "cfg.noDirNext": "Install {name} and open it once, then connect: {how}",
+  "cfg.manualCheck": "{file} is written in an unusual way, so this tool can't tell whether it is connected",
   "cfg.broken": "{file} {error}",
   "cfg.brokenNext": "{name} won't be able to read it either. Fix it in Notepad, or use \"Restore a backup\" to go back to an earlier version.",
   "cfg.noKey": "Not connected yet (no bettergi in {file}){unverified}",
   "cfg.points": "Points to this copy ({file}){unverified}",
   "cfg.diff": "Points to a different copy: {diffs}",
   "cfg.diffNext": "{how}. That points it to this copy (after a backup).",
+  "cfg.movedCheck": "This version of {name} keeps its settings in its own data, which this check can't read, so it's unknown whether it is connected",
+  "cfg.movedNext": "Open the Tools page in {name} and see if bettergi is there and switched on. If it isn't there, open \"Connect-AI-Client.cmd\", click Copy command next to {name} and follow the steps. If the BetterGI folder was moved, delete the old entry and add it again.",
   "cfg.unknownOs": "On this system it's unknown where its config file is",
   "cfg.unknownOsNext": "If it's installed, use --config to name the config file and check again.",
   "diff.node": "Node is {old}, but this run uses {now}",
@@ -155,10 +129,21 @@ What would you like to do?
   "label.store": "Store",
   "label.oldStore": "older Store version",
   "label.oldPlace": "old location",
+  "label.kiloJson": "kilo.json",
+  "label.traeCn": "China edition",
+  "label.traeIntl": "international edition",
+  "label.traeSolo": "SOLO China edition",
   "where": "Config file: {file}{unverified}",
+  "after.dsh": "If DSH is open it reloads the config by itself. If the bettergi tools don't show up, quit DSH and open it again.",
+  "after.codex": "Quit Codex completely and open it again (the CLI, the desktop app and the editor extension share this config). In the CLI, type /mcp to see whether bettergi is connected.",
+  "after.claudeCode": "Quit Claude Code and open it again, then type /mcp to see whether bettergi is connected.",
+  "after.trae": "Quit TRAE completely and open it again, then check bettergi under Settings → MCP. If it isn't there, open Raw Config there and paste the JSON. Get it with print --client trae: it includes the compact tool set. The general config has more tools than TRAE accepts.",
   "after.claude": "Quit Claude Desktop completely (including its tray icon at the bottom right), then open it again.",
   "after.cursor": "Restart Cursor, or refresh in Cursor's MCP settings.",
   "after.antigravity": "In Antigravity, go to \"Settings → Customizations\" and click Refresh to reload MCP servers, or restart Antigravity.",
+  "after.kilo": "Close VS Code completely and open it again. Then check in Kilo Code under \"Settings → Agent Behaviour → MCP Servers\" that bettergi is connected.",
+  "after.5ire": "Quit 5ire completely and open it again. Then check on its Tools page that bettergi is there and switched on. If it is missing or won't connect, connect once more to get a command you can paste yourself.",
+  "after.5ireMoved": "This version of 5ire no longer reads this file. Make changes on the Tools page in 5ire: if you don't need bettergi any more, delete it there.",
 
   // ---------- Cherry Studio（走导入链接，见 cherry.mjs） ----------
   "cherry.tips": "Before you import into Cherry Studio:\n  1. Use Cherry Studio v{min} or later. Older versions lose screenshots.\n  2. Confirm that you trust it when Cherry Studio asks. It is off after importing, so turn on the bettergi switch yourself on the MCP page.\n  3. Pick a model that can see images and has a context of 256K or more, such as a vision model on Alibaba Cloud Model Studio (Bailian). On Bailian, first turn on \"免费额度用完即停\" (stop when the free quota runs out), or you will be charged once it is used up.\nIf you imported it before, delete the old bettergi on the MCP page first. Otherwise there will be two.",
@@ -171,11 +156,12 @@ What would you like to do?
   "cherry.lookThere": "Open the MCP page in Cherry Studio and see if bettergi is there and switched on. If it isn't there, open \"Connect-AI-Client.cmd\" and click Import next to Cherry Studio. If the BetterGI folder was moved, delete the old entry and import again.",
 
   // ---------- 读写配置 ----------
+  "toml.broken": "is not valid TOML",
   "json.at": "something is wrong near line {line}",
   "json.atUnknown": "the format is wrong (the file may be cut off)",
   "json.invalid": "is not valid JSON: {where}",
   "json.notObject": "has no { } object at the top level",
-  "json.serversNotObject": "has an mcpServers that isn't a { } object",
+  "json.serversNotObject": "has a {section} entry that isn't a { } object",
   "read.fail": "can't be read ({code})",
   "backup.fail": "Backup failed ({code})",
   "backup.mismatch": "Backup failed (the backup doesn't match the original)",
@@ -200,7 +186,13 @@ What would you like to do?
   "fail.write": "Writing failed ({code}). The original file wasn't changed.\n  Close {name} and try again. If that doesn't help, check whether the folder is read-only.",
   "cfg.skipUnknownOs": "{name}: on this system it's unknown where its config file is. Skipped. You can name the file with --config.",
   "cfg.skipMissing": "{name}: can't find its config folder ({dirs}). It seems not installed or never opened. Skipped.",
+  "cfg.pasteInstead": "  No folder was created for it. Install it and open it once, then connect again. Or paste this into Settings → MCP → Raw Config in the client:\n{json}",
   "cfg.wontTouch": "{name}: nothing changed. {at}\n  This file {error}. To avoid breaking it, this tool won't overwrite it.\n  Fix it in Notepad (or open it again from {client}'s settings), or use \"Restore a backup\" to go back to an earlier version, then run this again.",
+  "cfg.manual": "{name}: nothing changed, you need to add it yourself. {at}\n  This file is written in an unusual way and an automatic change might break it. Open it in Notepad and add the text below at the end. If an old bettergi entry is there, replace it:\n{json}",
+  "cfg.manualRemove": "{name}: nothing changed, you need to remove it yourself. {at}\n  This file is written in an unusual way and an automatic change might break it. Open it in Notepad and delete the bettergi entry.",
+  "cfg.comments": "{name}: nothing changed, you need to add it yourself. {at}\n  This file has comments, and changing it automatically would lose them. Open it in Notepad and add the text below. If it already has \"mcp\", add only the \"bettergi\" entry (replace the old one if there is one):\n{json}",
+  "cfg.commentsRemove": "{name}: nothing changed, you need to remove it yourself. {at}\n  This file has comments, and changing it automatically would lose them. Open it in Notepad and delete the \"bettergi\" entry inside \"mcp\".",
+  "cfg.moved": "{name}: nothing changed, you need to add it yourself.\n  This version of 5ire reads its config file only the first time it is opened, so writing to it now has no effect. Open the Tools page in 5ire and click Local to add a tool (delete an old bettergi first). Name it bettergi, paste the line below as the command, save, then switch it on:\n{text}",
   "cfg.same": "{name}: already connected, nothing changed. {at}",
   "cfg.absent": "{name}: wasn't connected, nothing to change. {at}",
   "cfg.dry": "{name}: preview only. It {plan}; nothing else changes. {at}",
@@ -225,6 +217,10 @@ What would you like to do?
   // ---------- 环境问题的编号和修法。AI 的报错和体检共用，总表在 README.md ----------
   "item.others": "Other BetterGI running",
   "others.ok": "None",
+  "item.oneDrive": "Folder location",
+  "oneDrive.ok": "Not in a OneDrive folder",
+  "oneDrive.in": "It is in a OneDrive folder ({dir}). Saved account sign-ins (encrypted) and lock files get uploaded, and OneDrive may create conflict copies, lock files or slow things down",
+  "oneDrive.next": "Quit BetterGI and your AI client, move the whole folder out of OneDrive, such as to D:\\BetterGI-MCP, then connect again from the new location",
   "E01.what": "The game is not in a 1920×1080 window",
   "E01.fix": "In the game, press Esc and open “Settings → Graphics”. Set the display mode to 1920×1080 Windowed. Pick the option that says windowed, not fullscreen. Then go back to the game",
   "E02.what": "Another BetterGI is running, most likely the official version",
@@ -238,7 +234,7 @@ What would you like to do?
   "E06.what": "BetterGI is not connected to the game yet",
   "E06.fix": "1. Open Genshin Impact and wait until you are in the game. 2. On the Start page in BetterGI, click “Start”. If the button already says “Stop”, click “Stop” first, then “Start”",
   "E07.what": "The game window is not in front",
-  "E07.fix": "Click the game window. To skip this, in BetterGI open “Settings → Other Settings” and turn on “Force-Refocus the Game Window When It Loses Focus”; the game is then brought back to the front before each AI action",
+  "E07.fix": "Click the game window. If “Force-Refocus the Game Window When It Loses Focus” is still off in BetterGI’s “Settings → Other Settings”, turn it on; the game is then brought back to the front before each AI action",
   "E08.what": "The game window is minimized",
   "E08.fix": "Click the Genshin Impact icon on the taskbar to bring the window back. Don't minimize it while the AI is playing",
   "E09.what": "The game window is covered, or partly off the screen",

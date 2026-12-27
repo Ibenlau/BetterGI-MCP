@@ -1,36 +1,32 @@
-# Setup window: connect AI clients, see what is not ready, accounts, feedback. Opened by the two .cmd entries.
+# Setup window: connect AI clients, see what is not ready, feedback. Opened by the two .cmd entries.
 # ASCII only: PowerShell 5.1 reads files without a BOM in the system code page. All texts are in panel-lang.json.
-# Every action is one "node gui.mjs <command>" call with JSON on stdout. Shared parts: ../accounts/panel-common.ps1
+# Every action is one "node gui.mjs <command>" call with JSON on stdout. Look and shared functions: panel-common.ps1
 # -NoShow only defines everything; test-panel.ps1 uses it to drive the window.
 param([string]$Node, [string]$Cli, [string]$Lang, [string]$PrefFile, [switch]$NoShow)
 $ErrorActionPreference = 'Stop'
 
 $here = $PSScriptRoot
-$accountsDir = Join-Path $here '..\accounts'
 if (-not $Cli) { $Cli = Join-Path $here 'gui.mjs' }
 if (-not $Node) {
     $Node = Join-Path $here '..\node\node.exe'
     if (-not (Test-Path -LiteralPath $Node)) { $Node = 'node' }
 }
-. (Join-Path $accountsDir 'panel-common.ps1')
+. (Join-Path $here 'panel-common.ps1')
 if (-not $NoShow) {
     Set-AppId 'BetterGI-MCP.Setup'
     if (-not (Enter-Single)) { exit 0 }
 }
 
-# ---------- texts. The language is shared with the account window: same file, other fields are kept ----------
+# ---------- texts ----------
 $script:texts = [IO.File]::ReadAllText((Join-Path $here 'panel-lang.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
-if (-not $PrefFile) { $PrefFile = Join-Path $accountsDir 'data\panel.json' }
-function Read-Pref { try { return [IO.File]::ReadAllText($PrefFile, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { return [pscustomobject]@{} } }
+if (-not $PrefFile) { $PrefFile = Join-Path $here 'data\panel.json' }
 function Save-Lang {
     try {
-        $pref = Read-Pref
-        $pref | Add-Member -NotePropertyName lang -NotePropertyValue $script:lang -Force
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $PrefFile))
-        [IO.File]::WriteAllText($PrefFile, ($pref | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+        [IO.File]::WriteAllText($PrefFile, (@{ lang = $script:lang } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
     } catch { }
 }
-$saved = (Read-Pref).lang
+$saved = $(try { ([IO.File]::ReadAllText($PrefFile, [Text.Encoding]::UTF8) | ConvertFrom-Json).lang } catch { })
 if ($script:langs -contains $Lang) { $script:lang = $Lang }
 elseif ($script:langs -contains $saved) { $script:lang = $saved }
 else { $script:lang = Get-DefaultLang ([Globalization.CultureInfo]::CurrentCulture.Name) }
@@ -41,12 +37,11 @@ $window = [Windows.Markup.XamlReader]::Parse((Read-Xaml (Join-Path $here 'panel.
 Set-WindowLook
 $window.Height = [Math]::Min(760, [Windows.SystemParameters]::WorkArea.Height - 20)
 $ui = @{}
-foreach ($n in 'Main', 'Heading', 'LangBox', 'NavClients', 'NavChecks', 'NavAccounts', 'NavAccess', 'Scroll', 'Page', 'Summary', 'SumIcon', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccountsHead', 'Accounts', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
+foreach ($n in 'Main', 'Heading', 'LangBox', 'NavClients', 'NavChecks', 'NavAccess', 'Scroll', 'Page', 'Summary', 'SumIcon', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
     $ui[$n] = $window.FindName($n)
 }
 $script:state = $null      # last "state": clients, guide, root
 $script:checks = $null     # last "check"
-$script:acc = $null        # last "accounts"
 $script:access = $null     # last "access": restricted, partial, full, oldOff, oldOn, closed, other, unknown
 $script:accessBusy = $false
 $script:accessAgain = $false
@@ -61,7 +56,7 @@ function Start-Gui([string[]]$What, $Ctx, [scriptblock]$Then) {
 }
 function Set-Busy([bool]$On, [string]$Text = '') {
     $script:busy = $On
-    foreach ($n in 'Clients', 'Accounts', 'RecheckBtn', 'LangBox') { $ui[$n].IsEnabled = -not $On }
+    foreach ($n in 'Clients', 'RecheckBtn', 'LangBox') { $ui[$n].IsEnabled = -not $On }
     $ui.Bar.Visibility = $(if ($On) { 'Visible' } else { 'Collapsed' })
     if ($On) { Set-Status $Text }
 }
@@ -110,10 +105,12 @@ function Show-Clients {
     $ui.Clients.Children.Clear()
     if (-not $script:state) { return }
     foreach ($c in $script:state.clients) {
-        $color = $(switch ($c.state) { 'ok' { 'ok' } 'missing' { 'off' } 'off' { 'off' } default { 'bad' } })
+        $color = $(switch ($c.state) { 'ok' { 'ok' } 'missing' { 'off' } 'off' { 'off' } 'moved' { '' } 'comments' { 'off' } default { 'bad' } })
         $go = $(switch ($c.state) {
             'off' { , @((T 'connect'), 'Primary', { Connect-Client $this.Tag }) }
             'other' { , @((T 'reconnect'), 'Primary', { Connect-Client $this.Tag }) }
+            'comments' { , @((T 'copy'), 'Primary', { Copy-Config $this.Tag }) } # the file has comments: the user pastes it
+            'moved' { , @((T 'copyCommand'), 'Btn', { Copy-Config $this.Tag }) } # 5ire no longer reads its file: added inside 5ire
             default { $null } })
         $menu = @()
         if ($c.connected) { $menu += , @((T 'disconnect'), { Show-Disconnect $this.Tag }) }
@@ -138,17 +135,6 @@ function Show-Checks {
     }
     $good = @($script:checks | Where-Object { $_.status -eq 'ok' } | ForEach-Object { $_.item })
     if ($good.Count) { Add-Row $ui.Checks 0xE9D9 'ok' (T $(if ($bad.Count) { 'restOk' } else { 'allOk' })) ($good -join (T 'sep')) $null $null $null }
-}
-function Show-Accounts {
-    $ui.Accounts.Children.Clear()
-    Add-Row $ui.Accounts 0xE8AB '' (T 'switcher') (T 'switcherText') $null @((T 'open'), 'Btn', { Open-Switcher }) $null
-    if (-not $script:acc) { return }
-    $on = $script:acc.ai
-    $stale = $on -and $script:acc.runner -ne 'on' -and $script:acc.needsRunner # the folder was moved, or Claude came later
-    $go = $(if ($stale) { , @((T 'fix'), 'Primary', { Set-Ai 'on' }) } elseif ($on) { , @((T 'turnOff'), 'Btn', { Show-AiOff }) } else { , @((T 'turnOn'), 'Btn', { Show-AiOn }) })
-    $menu = @()
-    if ($stale) { $menu += , @((T 'turnOff'), { Show-AiOff }) }
-    Add-Row $ui.Accounts 0xE99A $(if ($stale) { 'bad' } elseif ($on) { 'ok' } else { 'off' }) (T 'ai') (T $(if ($stale) { 'aiStale' } elseif ($on) { 'aiOnNow' } else { 'aiOffNow' })) $null $go $menu
 }
 function Show-Access {
     $ui.Access.Children.Clear()
@@ -184,8 +170,8 @@ function Show-All {
     $window.Title = T 'title'
     $ui.Heading.Text = T 'title'
     foreach ($p in @('RecheckBtn', 'recheck'), @('GuideBtn', 'guide'), @('FeedbackBtn', 'feedback')) { $ui[$p[0]].Content = T $p[1] }
-    foreach ($p in @('ClientsHead', 'clients'), @('ChecksHead', 'checks'), @('AccountsHead', 'accounts'), @('AccessHead', 'accessHead')) { $ui[$p[0]].Text = T $p[1]; $ui[$p[0].Replace('Head', '').Insert(0, 'Nav')].Content = T $p[1] }
-    Show-Summary; Show-Clients; Show-Checks; Show-Accounts; Show-Access
+    foreach ($p in @('ClientsHead', 'clients'), @('ChecksHead', 'checks'), @('AccessHead', 'accessHead')) { $ui[$p[0]].Text = T $p[1]; $ui[$p[0].Replace('Head', '').Insert(0, 'Nav')].Content = T $p[1] }
+    Show-Summary; Show-Clients; Show-Checks; Show-Access
 }
 
 # ---------- loading ----------
@@ -214,8 +200,7 @@ function Update-Checks {
         Show-Checks; Show-Summary
     }
 }
-function Update-Accounts { Start-Gui @('accounts') $null { param($r) if (-not $r.error) { $script:acc = $r; Show-Accounts } } }
-function Update-All { Update-State; Update-Checks; Update-Accounts; Update-Access }
+function Update-All { Update-State; Update-Checks; Update-Access }
 
 # ---------- AI clients ----------
 function Connect-Client($Client) {
@@ -257,13 +242,14 @@ function Show-Backup($Ctx) {
     $buttons += , @((T 'restoreGo'), 'Primary', { param($c) Invoke-Change @('restore', $c.List[$c.At].path) (T 'done.restored' @{ name = $c.Name }) })
     Show-Ask (T 'restoreTitle' @{ name = $b.name }) (T 'restoreText' @{ when = $b.when; about = $b.about; i = $Ctx.At + 1; n = $Ctx.List.Count }) $Ctx $buttons
 }
-function Copy-Config {
+# $Client: $null for the other clients; otherwise one that the user has to set up by hand, see gui.mjs
+function Copy-Config($Client) {
     if (-not $script:state.root -and -not (Find-Root)) { return }
-    Start-Gui @('print') $null {
-        param($r)
+    Start-Gui (@('print') + @($Client.id | Where-Object { $_ })) $Client {
+        param($r, $c)
         if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad'; return }
         if (-not $r.ok) { Set-Status $r.text 'bad'; return }
-        Copy-Text $r.json (T 'done.copied')
+        Copy-Text $r.json $(if ($c) { T "done.copied.$($c.state)" @{ file = $r.file } } else { T 'done.copied' })
     }
 }
 function Set-Clip([string]$Text) { [Windows.Clipboard]::SetDataObject($Text, $true) }
@@ -299,25 +285,6 @@ function Find-Root {
     return $true
 }
 
-# ---------- accounts ----------
-function Open-Switcher { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "{0}" -Node "{1}"' -f [IO.Path]::GetFullPath((Join-Path $accountsDir 'panel.ps1')), $Node) }
-function Show-AiOn {
-    Show-Ask (T 'ai') ((T 'aiOnText') + $(if ($script:acc.needsRunner) { "`n" + (T 'aiRunner') })) $null @(@((T 'cancel'), 'Btn', $null), @((T 'turnOn'), 'Primary', { Set-Ai 'on' }))
-}
-function Show-AiOff { Show-Ask (T 'ai') (T 'aiOffText') $null @(@((T 'cancel'), 'Btn', $null), @((T 'turnOff'), 'Primary', { Set-Ai 'off' })) }
-function Set-Ai([string]$To) {
-    Set-Busy $true (T 'working')
-    $what = @("ai-$To")
-    if ($To -eq 'on' -and $script:acc.needsRunner) { $what += 'runner' }
-    Start-Gui $what $To {
-        param($r, $to)
-        Set-Busy $false
-        if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad' }
-        else { Set-Status ((@(T "done.ai$to") + @($r.warnings | Where-Object { $_ })) -join "`n") 'ok' }
-        Update-Accounts
-    }
-}
-
 # ---------- access level: chosen by the user on the MCP page of BetterGI, only shown here ----------
 # Asks BetterGI itself. Not from any file: other programs could change that
 function Update-Access {
@@ -334,7 +301,7 @@ function Update-Access {
 function Test-FullAccess { return @('full', 'oldOn') -contains $script:access }
 
 # ---------- left side: jumps to a part of the page, and shows which part is on top ----------
-$script:parts = 'Clients', 'Checks', 'Accounts', 'Access'
+$script:parts = 'Clients', 'Checks', 'Access'
 $script:jumping = $false
 function Get-PartTop([string]$Part) { return $ui["$($Part)Head"].TranslatePoint((New-Object Windows.Point 0, 0), $ui.Page).Y }
 function Move-To([string]$Part) {

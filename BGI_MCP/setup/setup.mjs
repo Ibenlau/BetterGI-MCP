@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 // BetterGI MCP 接入和体检小工具。零第三方依赖，Node 18.17 以上。
 // 用法见 README.md，或运行：node setup.mjs --help。不带参数运行时显示菜单，双击入口打开的是设置窗口（panel.ps1，后台是 gui.mjs）。
-// 界面语言：先看 --lang，没写就跟系统语言（见 i18n.mjs）。支持简中、繁中、英文、日文。
+// 界面语言：先看 --lang，没写就跟系统语言（见 i18n.mjs）。支持简中和英文。
 //
 // 只做这几件事：把 bettergi 这一项写进 AI 客户端的配置、撤销这一项、从备份还原、检查哪里没配好。
 // 不启动 BetterGI 和游戏，不改注册表，不要管理员权限，不联网。
-// 例外是菜单第 7 项（accounts.mjs，用户自己选才做）：多账号切换的执行器和免 UAC 会加计划任务，免 UAC 启用、卸载各弹一次权限框。
-// 第 8 项只是打开反馈窗口（BetterGI-MCP.update.exe --feedback），联网提交由那个窗口做。
+// 菜单第 7 项只是打开反馈窗口（BetterGI-MCP.update.exe --feedback），联网提交由那个窗口做。
 // 客户端配置里可能有别的服务的密钥，所以除了 bettergi 这一项，配置内容一律不打印。
 //
 // 按子域分在几个文件里：
 //   common.mjs   共用常量      clients.mjs  各客户端的配置位置    config.mjs  读写、备份、还原
 //   checks.mjs   体检          actions.mjs  接入、撤销、还原      menu.mjs    菜单
+//   blocks.mjs   Codex 的 TOML、DSH 的 YAML 里只改我们那一块
 //   cherry.mjs   Cherry Studio 的导入链接（不碰它的数据）
 //   i18n.mjs     选语言、取文案  lang-*.mjs   各语言的文案
-//   accounts.mjs 多账号切换的可选设置（菜单第 7 项）    undo.mjs   卸载前的收尾，由更新程序调用
+//   undo.mjs     卸载前的收尾，由更新程序调用
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,9 +23,11 @@ import { BAD, KEY, OK, SERVER, context } from "./common.mjs";
 import { CLIENT_IDS, CLIENTS, targetName } from "./clients.mjs";
 import { pickLang, setLang, t, takeLang } from "./i18n.mjs";
 import { checkNode, formatChecks, runChecks } from "./checks.mjs";
-import { collectBackups, configure, desiredEntry, doRestore, findBackup, findBgiRoot, formatBackups } from "./actions.mjs";
+import { collectBackups, configure, doRestore, findBackup, findBgiRoot, formatBackups, snippetOf } from "./actions.mjs";
 import { importToCherry } from "./cherry.mjs";
 import { confirm, lineReader, menu } from "./menu.mjs";
+import { IMAGE_MODES } from "../server/images.mjs";
+import { PROFILES } from "../server/profile.mjs";
 
 export * from "./common.mjs";
 export * from "./clients.mjs";
@@ -75,6 +77,7 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, options: {
       client: { type: "string" }, "bgi-root": { type: "string" }, config: { type: "string" }, backup: { type: "string" },
+      profile: { type: "string" }, "image-mode": { type: "string" },
       "dry-run": { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
     } });
   } catch (e) { log(t("arg.bad", { msg: e.message, help: t("help") })); return 2; }
@@ -84,6 +87,10 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   const clientArg = v.client ?? "all";
   if (clientArg !== "all" && !CLIENTS[clientArg]) { log(t("arg.client", { list: CLIENT_IDS.join(t("sep.list")), got: clientArg })); return 2; }
   if (v.config && clientArg === "all") { log(t("arg.configNeedsClient")); return 2; }
+  // 给服务端的两个参数，写错了客户端里只会显示连不上，所以在这里就查
+  for (const [name, allowed] of Object.entries({ profile: PROFILES, "image-mode": IMAGE_MODES }))
+    if (v[name] !== undefined && !allowed.includes(v[name])) { log(t("arg.choice", { name, list: allowed.join(t("sep.list")), got: v[name] })); return 2; }
+  const flags = { "--profile": v.profile, "--image-mode": v["image-mode"] };
   const clients = clientArg === "all" ? CLIENT_IDS : [clientArg];
   const explicitClient = clientArg !== "all";
 
@@ -110,13 +117,14 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   const node = checkNode();
   if (node.status !== OK) { log(t("setup.nodeBad", { detail: node.detail, next: node.next })); return 1; }
   if (cmd === "print") {
-    log(t("print.intro", { key: KEY }));
-    log(JSON.stringify({ mcpServers: { [KEY]: desiredEntry("claude", root) } }, null, 2));
+    const id = explicitClient ? clientArg : "claude", given = Object.entries(flags).flatMap(([k, x]) => (x ? [k, x] : []));
+    log(CLIENTS[id].codec || CLIENTS[id].snippet ? t("print.file", { file: CLIENTS[id].targets(ctx)[0]?.file ?? CLIENTS[id].name }) : t("print.intro", { key: KEY }));
+    log(snippetOf(id, root, process.execPath, given.length ? given : undefined));
     return 0;
   }
   if (cmd === "cherry") return importToCherry({ root, dryRun: v["dry-run"], log, ...cherry });
   log(t("setup.root", { root, how: found.how }));
-  const r = configure({ mode: "install", clients, root, configPath: v.config, dryRun: v["dry-run"], ctx, explicitClient });
+  const r = configure({ mode: "install", clients, root, configPath: v.config, dryRun: v["dry-run"], ctx, explicitClient, flags });
   if (!r.touched) r.lines.push(t("install.none"));
   log(r.lines.join("\n"));
   return r.ok ? 0 : 1;

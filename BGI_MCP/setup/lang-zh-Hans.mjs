@@ -18,8 +18,8 @@ export default {
 
   node setup.mjs                           中文菜单（双击“接入AI客户端.cmd”打开的是窗口）
   node setup.mjs check                     检查哪里没配好
-  node setup.mjs install                   接入 Claude Desktop、Cursor、Antigravity（只接已装的）
-  node setup.mjs install --client cursor   只接入一个：claude、cursor 或 antigravity
+  node setup.mjs install                   接入 DSH、Codex、Claude Code、TRAE、Claude Desktop、Cursor、Antigravity、Kilo Code、5ire（只接已装的）
+  node setup.mjs install --client cursor   只接入一个：dsh、codex、claude-code、trae、claude、cursor、antigravity、kilo 或 5ire
   node setup.mjs uninstall                 撤销接入，只删 bettergi 这一项
   node setup.mjs restore                   列出配置文件的备份；在命令行窗口里运行时可以选一个还原
   node setup.mjs restore --backup <文件>   用指定的备份还原
@@ -29,17 +29,21 @@ export default {
 可选：
   --bgi-root <目录>   BetterGI.exe 所在目录。不填就从本工具所在位置往上找
   --config <文件>     指定客户端配置文件（只能和一个 --client 一起用）
+  --profile <档位>    给 AI 的工具：full 全部，compact 少几个，mini 只留十几个，给弱一点的模型用
+  --image-mode <方式> 画面怎么给 AI：inline 原样，small 缩小，file 存成文件只给路径，off 不给
   --dry-run           只看不写：说明会改什么，不动任何文件
-  --lang <语言>       界面语言：zh-Hans、zh-Hant、en、ja。不填就跟系统语言`,
+  --lang <语言>       界面语言：zh-Hans、en。不填就跟系统语言`,
   "arg.bad": "参数不对：{msg}\n\n{help}",
   "arg.noLang": "--lang 后面要写语言，例如 --lang en",
   "arg.client": "--client 只能是 {list} 或 all，你写的是 {got}",
+  "arg.choice": "--{name} 只能是 {list}，你写的是 {got}",
   "arg.configNeedsClient": "用 --config 时要同时写清是哪个客户端，例如 --client claude",
   "setup.noServer": "没找到 MCP 服务端：{file}\n{next}",
   "setup.nodeBad": "{detail}。{next}",
   "setup.root": "BetterGI 目录：{root}（{how}）",
   "print.intro": "把下面这段放进客户端的 MCP 配置。已经有 \"mcpServers\" 时，只把 \"{key}\" 这一项加进去：\n",
-  "install.none": "没有找到已装的 Claude Desktop、Cursor 或 Antigravity。用 Cherry Studio 请运行：node setup.mjs cherry。其他客户端请运行：node setup.mjs print，把打印的内容粘进它的 MCP 配置。",
+  "print.file": "把下面这段加进 {file}。里面已经有旧的 bettergi 时，换掉旧的：\n",
+  "install.none": "没有找到已装的 DeepSeek Harness（DSH）、Codex、Claude Code、TRAE、Claude Desktop、Cursor、Antigravity、Kilo Code 或 5ire。用 Cherry Studio 请运行：node setup.mjs cherry。其他客户端请运行：node setup.mjs print，把打印的内容粘进它的 MCP 配置。",
   "restore.notBackup": "这不是本工具认得的备份：{path}\n先运行 node setup.mjs restore 看看有哪些备份；备份在 --config 指定的位置时，要同时写 --client 和 --config。",
   "restore.howTo": "\n要还原哪一个，运行：node setup.mjs restore --backup \"上面列出的备份路径\"",
   "restore.pick": "\n输入要还原的编号，然后按回车（直接回车取消）：",
@@ -50,18 +54,17 @@ export default {
   "menu.title": "BetterGI MCP 接入工具\n只改 AI 客户端配置里的 bettergi 这一项，改之前先备份，改完读回核对。",
   "menu.items": `
 请选择要做什么：
-  1  接入：让已装的 Claude Desktop、Cursor、Antigravity 用上 BetterGI
+  1  接入：让已装的 DSH、Codex、Claude Code、TRAE、Claude Desktop、Cursor、Antigravity、Kilo Code、5ire 用上 BetterGI
   2  体检：查一查哪里没配好
   3  撤销接入：从这些客户端里删掉 bettergi 这一项
   4  还原备份：把配置文件换回以前备份的样子
   5  退出
   6  切换语言（Language）
-  7  多账号切换（可选）：账号执行器、免 UAC
-  8  反馈问题：写一句话就能提交，不用注册账号
-  9  导入到 Cherry Studio（v2.2.10 以上）`,
+  7  反馈问题：写一句话就能提交，不用注册账号
+  8  导入到 Cherry Studio（v2.2.10 以上）`,
   "menu.prompt": "\n请输入数字，然后按回车：",
   "menu.bye": "已退出。",
-  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 9 之间的数字。",
+  "menu.noSuch": "没有“{a}”这一项，请输入 1 到 8 之间的数字。",
   "menu.feedbackOpen": "反馈窗口已打开。",
   "menu.feedbackMissing": "没找到 BetterGI-MCP.update.exe，安装不完整。可以到这里反馈：{url}",
   "menu.confirmUninstall": "确定要撤销接入吗？改之前会先备份。输入 y 确定，直接回车取消：",
@@ -70,38 +73,6 @@ export default {
   "menu.langTitle": "选择语言：",
   "menu.langPrompt": "\n输入编号，然后按回车（直接回车返回菜单）：",
   "menu.langDone": "已换成简体中文。",
-
-  // ---------- 多账号切换 ----------
-  "acc.title": "\n多账号切换（可选）\n  允许 AI 切换账号：{ai}\n  账号执行器：{runner}\n  免 UAC：{uac}\n\n  1  开启或关闭“允许 AI 切换账号”：开启后，可以跟 AI 说“切到某某号”。不用 AI 的话不用开，双击“切换账号.cmd”就能换号\n  2  启用账号执行器：Claude 桌面版这类从微软商店装的 AI 客户端，要靠它才能切号（普通权限的计划任务，不提权）\n  3  关闭账号执行器\n  4  启用免 UAC：替你关游戏、开游戏时不再弹 Windows 权限框\n  5  卸载免 UAC\n  6  添加账号：启动游戏，你扫码登录、进到游戏里后自动存下来",
-  "acc.aiConfirm": "开启后，AI 能替你切换和添加账号，关游戏前会先问你。\n切号会换掉游戏自己记住的账号列表，和游戏里的账号选择框、靠它切号的脚本，两种办法选一种用。\n输入 y 开启，直接回车取消：",
-  "acc.askRunner": "AI 客户端如果是从微软商店安装的（比如 Claude 桌面版），还要启用“账号执行器”才能切号。是的话输入 y 一起启用，不是就直接回车：",
-  "acc.aiOn": "已允许 AI 切换账号。完全退出 AI 客户端，再打开就生效。",
-  "acc.aiOff": "已关闭，AI 不能再切换账号，存过的号都还在。完全退出 AI 客户端，再打开就生效。",
-  "acc.prompt": "\n请输入数字，然后按回车（直接回车返回菜单）：",
-  "acc.on": "已启用",
-  "acc.off": "没启用",
-  "acc.stale": "已启用，但指向的位置不对（文件夹移动过？），请重新启用",
-  "acc.done": "完成。",
-  "acc.hk4e_cn": "米哈游",
-  "acc.hk4e_global": "HoYoverse",
-  "acc.noGame": "没找到游戏本体：先开一次游戏，再来启用。",
-  "acc.uacConfirm": "免 UAC 会在任务计划程序里加两个以管理员身份运行的任务，只能关闭、启动下面这份游戏，不接受别的程序或命令；启动前还会核对游戏的数字签名：\n{games}\n游戏换了位置要重新启用。启用时会弹一次 Windows 权限框，请点“是”。输入 y 确定，直接回车取消：",
-  "acc.uacOffConfirm": "卸载免 UAC 会删掉那两个任务，以后关游戏、开游戏会照常弹权限框。卸载时也会弹一次权限框。输入 y 确定，直接回车取消：",
-  "acc.uacDone": "已启用免 UAC：\n{games}",
-  "acc.failed": "没有成功：{msg}（{code}）",
-  "acc.notWindows": "多账号切换只能在 Windows 上用。",
-  "acc.noSuch": "没有“{a}”这一项。",
-  "acc.askAlias": "给新号起个名字，然后按回车（直接回车取消）：",
-  "acc.closeConfirm": "游戏开着，加号要先关掉它。如果正在过剧情或打副本，建议先打完再来。输入 y 关掉，直接回车取消：",
-  "acc.discardConfirm": "{msg}\n输入 y 不保存并继续，直接回车取消：",
-  "acc.closing": "正在关游戏……",
-  "acc.launching": "正在清掉当前登录、启动游戏……",
-  "acc.waiting": "游戏启动了：请在游戏里扫码（或输密码）登录新号，并进到游戏里，进去后会自动保存。不想加了，直接关掉游戏。",
-  "acc.saving": "已进到游戏里，正在保存……",
-  "acc.added": "加好了：{alias}{uid}",
-  "acc.addCancelled": "已取消，没加号。{restored}",
-  "acc.restored": "已换回“{alias}”。",
-  "acc.timedOut": "{note}",
 
   // ---------- 体检 ----------
   "status.ok": "正常",
@@ -131,12 +102,15 @@ export default {
   "cfg.noFile": "还没接入（{file} 不存在）{unverified}",
   "cfg.noDir": "没找到 {dir}，可能没装或还没打开过",
   "cfg.noDirNext": "装好并打开过一次 {name} 后，再接入：{how}",
+  "cfg.manualCheck": "{file} 的写法比较特别，本工具看不出接没接好",
   "cfg.broken": "{file} {error}",
   "cfg.brokenNext": "{name} 自己也会读不了。请用记事本打开修好，或者用“还原备份”换回以前的版本。",
   "cfg.noKey": "还没接入（{file} 里没有 bettergi）{unverified}",
   "cfg.points": "指向现在这份（{file}）{unverified}",
   "cfg.diff": "指向的不是现在这份：{diffs}",
   "cfg.diffNext": "{how}，会改成现在这份（先备份）。",
+  "cfg.movedCheck": "这一版 {name} 把设置存在自己的数据里，体检读不到，不知道接没接好",
+  "cfg.movedNext": "打开 {name} 的“工具”页，看有没有 bettergi、开关开没开。没有的话，打开“接入AI客户端.cmd”，在 {name} 那一行点“复制命令”，照提示自己加。BetterGI 的文件夹移动过，就删掉旧的再加一次。",
   "cfg.unknownOs": "这个系统上不知道它的配置文件在哪",
   "cfg.unknownOsNext": "如果装了它，可以用 --config 指定配置文件再查。",
   "diff.node": "Node 是 {old}，现在用的是 {now}",
@@ -155,10 +129,21 @@ export default {
   "label.store": "商店版",
   "label.oldStore": "较早的商店版",
   "label.oldPlace": "旧位置",
+  "label.kiloJson": "kilo.json",
+  "label.traeCn": "国内版",
+  "label.traeIntl": "国际版",
+  "label.traeSolo": "SOLO 国内版",
   "where": "配置文件：{file}{unverified}",
+  "after.dsh": "DSH 开着的话会自己重新读配置；没看到 bettergi 的工具，就退出 DSH 再打开。",
+  "after.codex": "请完全退出 Codex 再打开（命令行、桌面版、编辑器插件共用这份配置）。命令行里输入 /mcp 能看到 bettergi 有没有连上。",
+  "after.claudeCode": "请退出 Claude Code 再打开，输入 /mcp 看 bettergi 有没有连上。",
+  "after.trae": "请完全退出 TRAE 再打开，到“设置 → MCP”看 bettergi 有没有连上。没有的话，在那里打开“Raw Config”（原始配置），粘贴 JSON；要粘贴的内容用 print --client trae 打印，它带着精简档；别处复制的通用配置工具太多，TRAE 装不下。",
   "after.claude": "请完全退出 Claude Desktop（右下角托盘图标也要退出）再打开。",
   "after.cursor": "请重启 Cursor，或在 Cursor 的 MCP 设置里刷新。",
   "after.antigravity": "请在 Antigravity 的“设置 → Customizations”里点 Refresh 刷新 MCP 服务，或者重启 Antigravity。",
+  "after.kilo": "请完全关掉 VS Code 再打开，然后到 Kilo Code 的“Settings → Agent Behaviour → MCP Servers”里看 bettergi 有没有连上。",
+  "after.5ire": "请完全退出 5ire 再打开，到它的“工具”页看有没有 bettergi、开关开没开。没有或连不上，就再接入一次，会给出要自己粘贴的命令。",
+  "after.5ireMoved": "这一版 5ire 已经不读这个文件。要改的话，请到 5ire 的“工具”页：不用了，就在那里删掉 bettergi。",
 
   // ---------- Cherry Studio（走导入链接，见 cherry.mjs） ----------
   "cherry.tips": "导入到 Cherry Studio，先看这三点：\n  1. 要用 Cherry Studio v{min} 以上，旧版会丢截图。\n  2. 它弹窗时确认信任。导入后默认是关着的，要到它的 MCP 页，自己打开 bettergi 的开关。\n  3. 模型选能看图、上下文 256K 以上的，比如阿里云百炼的视觉模型。用百炼的话，先打开“免费额度用完即停”，免得额度用完后自动扣费。\n以前导入过的，先在它的 MCP 页删掉旧的 bettergi，不然会有两个。",
@@ -171,11 +156,12 @@ export default {
   "cherry.lookThere": "打开 Cherry Studio 的 MCP 页，看有没有 bettergi、开关开没开。没有的话，打开“接入AI客户端.cmd”，在 Cherry Studio 那一行点“一键导入”。BetterGI 的文件夹移动过，就删掉旧的再导入一次。",
 
   // ---------- 读写配置 ----------
+  "toml.broken": "不是合法的 TOML",
   "json.at": "第 {line} 行附近格式不对",
   "json.atUnknown": "格式不对（可能是文件不完整）",
   "json.invalid": "不是合法的 JSON，{where}",
   "json.notObject": "最外层不是 { } 对象",
-  "json.serversNotObject": "里面的 mcpServers 不是 { } 对象",
+  "json.serversNotObject": "里面的 {section} 不是 { } 对象",
   "read.fail": "读不了这个文件（{code}）",
   "backup.fail": "备份失败（{code}）",
   "backup.mismatch": "备份失败（备份读回来和原文件不一样）",
@@ -200,7 +186,13 @@ export default {
   "fail.write": "写入失败（{code}），原文件没有被改。\n  请关掉 {name} 再试；如果还不行，看看这个文件夹是不是只读。",
   "cfg.skipUnknownOs": "{name}：这个系统上不知道它的配置文件在哪，跳过。可以用 --config 指定文件。",
   "cfg.skipMissing": "{name}：没找到它的配置目录（{dirs}），像是没装或还没打开过，跳过。",
+  "cfg.pasteInstead": "  没有替它新建文件夹。装好并打开过一次再来接入；或在它的“设置 → MCP → Raw Config”（原始配置）里粘贴下面这段：\n{json}",
   "cfg.wontTouch": "{name}：没有改动。{at}\n  这个文件{error}。为免弄坏，本工具不会覆盖它。\n  请用记事本打开修好（或者在 {client} 的设置里重新打开它），或者用“还原备份”换回以前的版本，再运行一次。",
+  "cfg.manual": "{name}：没有改动，要自己加。{at}\n  这个文件的写法比较特别，自动改可能弄坏。请用记事本打开它，把下面这段加在末尾；里面已经有旧的 bettergi 就换掉：\n{json}",
+  "cfg.manualRemove": "{name}：没有改动，要自己删。{at}\n  这个文件的写法比较特别，自动改可能弄坏。请用记事本打开它，删掉 bettergi 这一项。",
+  "cfg.comments": "{name}：没有改动，要自己加。{at}\n  这个文件里有注释，自动改会弄丢注释。请用记事本打开它，把下面这段加进去；里面已经有 \"mcp\" 时，只加 \"bettergi\" 这一项（原来有旧的就换掉）：\n{json}",
+  "cfg.commentsRemove": "{name}：没有改动，要自己删。{at}\n  这个文件里有注释，自动改会弄丢注释。请用记事本打开它，删掉 \"mcp\" 里的 \"bettergi\" 这一项。",
+  "cfg.moved": "{name}：没有改动，要自己加。\n  这一版 5ire 只在第一次打开时读配置文件，现在写进去也不起作用。请打开 5ire 的“工具”页，点“本地”新建一个（有旧的 bettergi 先删掉），名称写 bettergi，命令粘贴下面这一行，保存后打开开关：\n{text}",
   "cfg.same": "{name}：已经接好了，这次没有改动。{at}",
   "cfg.absent": "{name}：本来就没有接入，不用改。{at}",
   "cfg.dry": "{name}：只看不写，{plan}，其他内容不动。{at}",
@@ -225,6 +217,10 @@ export default {
   // ---------- 环境问题的编号和修法。AI 的报错和体检共用，总表在 README.md ----------
   "item.others": "有没有别的 BetterGI 开着",
   "others.ok": "没有",
+  "item.oneDrive": "安装位置",
+  "oneDrive.ok": "不在 OneDrive 同步文件夹里",
+  "oneDrive.in": "放在 OneDrive 同步文件夹里（{dir}）。存过的账号登录记录（已加密）和锁文件会被传上云，还可能出现冲突副本，或者文件被占住、用着变慢",
+  "oneDrive.next": "退出 BetterGI 和 AI 客户端，把整个文件夹挪到 OneDrive 外面，比如 D:\\BetterGI-MCP，再在新位置重新接入",
   "E01.what": "游戏画面不是 1920×1080 窗口化",
   "E01.fix": "在游戏里按 Esc，打开“设置 → 图像”，把“显示模式”改成“1920×1080 窗口”。要选带“窗口”的那一项，不要选全屏。改完回到游戏就行",
   "E02.what": "开着另一份 BetterGI，多半是官方版",
@@ -238,7 +234,7 @@ export default {
   "E06.what": "BetterGI 还没连上游戏",
   "E06.fix": "1. 打开原神，等进到游戏里。2. 在 BetterGI 首页点“启动”；如果按钮已经是“停止”，先点“停止”，再点“启动”",
   "E07.what": "游戏窗口不在最前面",
-  "E07.fix": "点一下游戏窗口。想省事的话，在 BetterGI 的“设置 → 其他设置”里打开“游戏失去焦点时候，强制恢复激活游戏窗口”，AI 操作前会自己把游戏切回来",
+  "E07.fix": "点一下游戏窗口。如果 BetterGI“设置 → 其他设置”里的“游戏失去焦点时候，强制恢复激活游戏窗口”还没打开，打开它，AI 操作前会自己把游戏切回来",
   "E08.what": "游戏窗口最小化了",
   "E08.fix": "点任务栏上的原神图标，把窗口还原。AI 操作期间不要最小化",
   "E09.what": "游戏窗口被挡住，或有一部分在屏幕外",

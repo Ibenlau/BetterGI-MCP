@@ -38,7 +38,7 @@
     <EmbeddedResource Include="$(HPatchz)" LogicalName="hpatchz.exe" />
     <!-- 核对更新清单用的公钥 -->
     <EmbeddedResource Include="$(UpdateKeys)" LogicalName="update-keys.json" />
-    <!-- 窗口用的 XAML，运行时读。样式和深浅配色与设置窗口、切号窗口是同一份文件 -->
-    <EmbeddedResource Include="src\*.xaml;..\BGI_MCP\accounts\panel-styles.xaml;..\BGI_MCP\accounts\panel-dark.json" LogicalName="%(Filename)%(Extension)" />
+    <!-- 窗口用的 XAML，运行时读。样式和深浅配色与设置窗口是同一份文件 -->
+    <EmbeddedResource Include="src\*.xaml;..\BGI_MCP\setup\panel-styles.xaml;..\BGI_MCP\setup\panel-dark.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

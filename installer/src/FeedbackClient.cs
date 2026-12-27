@@ -15,11 +15,14 @@ internal static class FeedbackClient
     private const string Server = "https://report.monodock.org/";
     private const string Project = "bettergi-mcp";
 
+    /// <summary>答复最多读这么多字。我们的只有几十个字，更长的是上网认证页之类，不能让它一直读下去</summary>
+    private const int MaxReply = 1 << 20;
+
     /// <returns>反馈编号</returns>
     /// <exception cref="IOException">没发出去，Message 是给用户看的话</exception>
-    internal static int Send(Report report, string text, string? testSource)
+    internal static int Send(Report report, string text, string model, string? testSource)
     {
-        var body = Encoding.UTF8.GetBytes(report.ToJson(text));
+        var body = Encoding.UTF8.GetBytes(report.ToJson(text, model));
         var request = (HttpWebRequest)WebRequest.Create((testSource ?? Server) + Project);
         request.Method = "POST";
         request.ContentType = "application/json";
@@ -62,7 +65,8 @@ internal static class FeedbackClient
         try
         {
             using var reader = new StreamReader(response.GetResponseStream()!, Encoding.UTF8);
-            return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(reader.ReadToEnd()) ?? new();
+            var text = new char[MaxReply];
+            return new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(new string(text, 0, reader.ReadBlock(text, 0, text.Length))) ?? new();
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or WebException)
         {
@@ -72,12 +76,12 @@ internal static class FeedbackClient
     }
 
     /// <summary>发不出去时存一份在本机，用户可以直接把文件发给我们</summary>
-    internal static string Save(Report report, string text, string root)
+    internal static string Save(Report report, string text, string model, string root)
     {
         var name = $"feedback-{DateTime.Now:yyyyMMdd}.txt";
         var log = Path.Combine(root, "log");
         var file = Path.Combine(Directory.Exists(log) && Shell.CanWrite(log) ? log : Path.GetTempPath(), name);
-        File.WriteAllText(file, report.Preview(text), Encoding.UTF8);
+        File.WriteAllText(file, report.Preview(text, model), Encoding.UTF8);
         return file;
     }
 }

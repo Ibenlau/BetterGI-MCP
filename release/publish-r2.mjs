@@ -11,6 +11,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
+import { objectUrl, sha256, sign } from './r2-sign.mjs';
 import { readKeys, verify } from './sign.mjs';
 
 const BUCKET = 'monodock-dl';
@@ -19,24 +20,11 @@ const PUBLIC_BASE = `https://dl.monodock.org/${PREFIX}`;
 const RELEASE_API = 'https://api.github.com/repos/Ibenlau/BetterGI-MCP/releases/tags/';
 const VERSION = /^\d+\.\d+\.\d+\+mcp\.\d{8}(\.\d+)?$/;
 
-const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
-const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
-
-// AWS 签名第 4 版。headers 的键要小写，且已含 host、x-amz-date、x-amz-content-sha256
-export function sign({ method, pathname, headers, keyId, secret, region = 'auto' }) {
-  const time = headers['x-amz-date'];
-  const scope = `${time.slice(0, 8)}/${region}/s3/aws4_request`;
-  const names = Object.keys(headers).sort();
-  const signed = names.join(';');
-  const canonical = [method, pathname, '', ...names.map((n) => `${n}:${headers[n]}`), '', signed, headers['x-amz-content-sha256']].join('\n');
-  const key = [region, 's3', 'aws4_request'].reduce(hmac, hmac(`AWS4${secret}`, time.slice(0, 8)));
-  const signature = hmac(key, ['AWS4-HMAC-SHA256', time, scope, sha256(canonical)].join('\n')).toString('hex');
-  return `AWS4-HMAC-SHA256 Credential=${keyId}/${scope}, SignedHeaders=${signed}, Signature=${signature}`;
-}
-
 // body：不给（HEAD）、Buffer，或 { file, size, sha256 }
 async function r2(env, method, key, body, extra = {}) {
-  const url = new URL(`/${BUCKET}/${key}`, env.R2_ENDPOINT);
+  // 连着两分钟一点动静都没有，就当断了。传几百 MB 要多久说不准，所以不限总时间。R2_IDLE_MS 只给测试用
+  const idle = Number(env.R2_IDLE_MS ?? 120_000);
+  const url = objectUrl(env.R2_ENDPOINT, BUCKET, key);
   const size = body ? body.size ?? body.length : 0;
   const headers = {
     ...extra,
@@ -46,7 +34,8 @@ async function r2(env, method, key, body, extra = {}) {
   };
   headers.authorization = sign({ method, pathname: url.pathname, headers, keyId: env.R2_ACCESS_KEY_ID, secret: env.R2_SECRET_ACCESS_KEY });
   if (body) headers['content-length'] = size;
-  const req = (url.protocol === 'http:' ? http : https).request(url, { method, headers });
+  const req = (url.protocol === 'http:' ? http : https).request(url, { method, headers, timeout: idle });
+  req.on('timeout', () => req.destroy(new Error(`${method} ${key}：${idle / 1000} 秒没有动静，当成断了。重跑一次，传过的会跳过`)));
   const answer = new Promise((resolve, reject) => {
     req.on('error', reject);
     req.on('response', (res) => {
@@ -95,7 +84,8 @@ export async function makePlan({ zip, installer, online, version, keys = readKey
   return { files, olderPacks: list.packs.filter((p) => p.name !== pack), latest: { version, ...brief(files[2]), full: brief(files[0]) } };
 }
 
-export async function upload({ files, olderPacks, latest }, env, { fetch = globalThis.fetch, log = console.log } = {}) {
+export async function upload({ files, olderPacks, latest }, env, { fetch: open = globalThis.fetch, log = console.log } = {}) {
+  const fetch = (url, init) => open(url, { ...init, signal: AbortSignal.timeout(60_000) });
   const missing = ['R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'].filter((k) => !env[k]);
   if (missing.length) throw new Error(`缺环境变量：${missing.join('、')}，写法见 release/README.md`);
   const endpoint = new URL(env.R2_ENDPOINT);

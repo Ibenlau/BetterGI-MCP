@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace BetterGiMcp.Installer;
@@ -52,8 +53,8 @@ internal static class Seeds
     /// <summary>
     /// 把一个文件复制到暂存区，边复制边算哈希：核对的就是写下去的那些字节，来源中途变了也混不进来
     /// </summary>
-    /// <returns>和清单完全一致才是 true</returns>
-    internal static bool TryCopy(string seed, Manifest.Entry entry, string target)
+    /// <returns>和清单完全一致才是 true。不是的话，写到一半的会删掉</returns>
+    internal static bool TryCopy(string seed, Manifest.Entry entry, string target, CancellationToken cancel)
     {
         try
         {
@@ -66,19 +67,18 @@ internal static class Seeds
             // 三种共享都放开：别的程序照样能读、写、删、改名
             using (var stream = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan))
             {
-                if (Engine.WriteAndHash(stream, target) == entry.sha256)
+                if (Engine.WriteAndHash(stream, target, entry.size, cancel) == entry.sha256)
                 {
                     return true;
                 }
             }
-
-            Paths.DeleteFile(target);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or NotSupportedException or ArgumentException)
         {
             Log.Write($"借用不了，改为下载：{entry.path}：{e.Message}");
         }
 
+        Paths.TryDelete(target);
         return false;
     }
 

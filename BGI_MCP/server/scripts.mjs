@@ -4,12 +4,16 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { AI_PREFIX, BGI_PREFIX, createAiScripts, describeRun } from "./aiscripts.mjs";
+import { createLastRun, describeLast, isSameRun } from "./last-run.mjs";
+import { gaveUpReason, scriptEnding } from "./script-ending.mjs";
 
 const POLL_MS = 500;
 /** 一批最多连跑几条。太多的话，采够了也停不下来，中途取消时没数的也多 */
 const MAX_BATCH = 5;
 /** 平均每条不到这么久就失败，说明没有出发：光传送就要 6 秒以上 */
 const REFUSED_MS = 5000;
+/** 采集进度里最多列最近几批，路线多时每查一次都会很长 */
+const MAX_RAN = 5;
 const DEFAULT_REFRESH = "46小时";
 const REFRESH = Object.fromEntries(Object.entries({
   "12小时": "「冷鲜肉」 发光髓 蝴蝶翅膀 晶蝶 晶核 鳗肉 螃蟹 禽肉 青蛙 鳅鳅宝玉 神秘的肉 兽肉 蜥蜴尾巴 鱼肉",
@@ -82,9 +86,9 @@ const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
 
 /**
  * @param {string} root BetterGI 目录
- * @param {{ask: Function, gameProcess: Function}} bgi 向 BetterGI 发请求；查游戏进程名（区分国服和国际服）
+ * @param {{ask: Function, gameProcess: Function, recentLog: Function}} bgi 向 BetterGI 发请求；查游戏进程名（区分国服和国际服）；读日志末尾
  */
-export function createScripts(root, { ask, gameProcess }) {
+export function createScripts(root, { ask, gameProcess, groupStarting = () => false, recentLog = () => [] }) {
   const routeDir = join(root, "User", "AutoPathing");
   const scriptDir = join(root, "User", "JsScript");
   const recordFile = join(root, "User", "McpRoutes.json"); // BetterGI 写，这里只读：{ last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
@@ -93,6 +97,7 @@ export function createScripts(root, { ask, gameProcess }) {
     if (found.length !== 1) throw new Error(found.length ? `有 ${found.length} 条叫“${name}”的路线，请写完整路径：${found.slice(0, 5).join("、")}` : `没有安装路线“${name}”，没有保存。请用 find_scripts 查到的文件夹加文件名`);
     return found[0];
   } });
+  const lastRun = createLastRun(root);
   let job = null; // 同一时间只有一个，结束后保留到下一个开始
   let lastId = 0;
 
@@ -169,9 +174,12 @@ export function createScripts(root, { ask, gameProcess }) {
       ...((shown.length < groups.size || found.length > 10 || written.length > 10) && { note: "结果太多，只列了一部分，请加上地区或作者再查" }),
     };
   }
+  /** 设置文件叫什么由脚本作者写在清单里，只认脚本自己文件夹里的：写成 ../ 的话，就能借它把别处的内容读给 AI */
   function settingsOf({ folder, settingsUi }) {
     try {
-      return readJson(join(scriptDir, folder, settingsUi)).filter((x) => x.name).map(({ name, type, label, options, cascadeOptions, default: value }) =>
+      const own = join(scriptDir, folder), file = join(own, settingsUi);
+      if (!file.startsWith(own + sep)) return undefined;
+      return readJson(file).filter((x) => x.name).map(({ name, type, label, options, cascadeOptions, default: value }) =>
         ({ name, type, label: String(label ?? "").trim().slice(0, 100), ...(options && { options: options.slice(0, 30) }), ...(cascadeOptions && { cascadeOptions }), ...(value !== undefined && { default: value }) }));
     } catch { return undefined; }
   }
@@ -181,8 +189,21 @@ export function createScripts(root, { ask, gameProcess }) {
   async function run(current, operation, data, field = "run", onUpdate = undefined) {
     if (current.cancelled) return { cancelled: true };
     const { id } = await ask(operation, data, 15000);
+    // 马上记下来，不等第一次轮询：会话这时候断了，下一个会话也知道有东西在跑
+    if (field === "run" && operation === "project.run") await ask("status").then((state) => remember(current, id, state)).catch(() => {});
     current.launched(true);
-    let stopSent = false;
+    return follow(current, id, field, onUpdate);
+  }
+
+  function remember(current, id, state) {
+    if (state.run?.id !== id) return;
+    Object.assign(current, { runId: id, processId: state.processId });
+    lastRun.save(current);
+  }
+
+  /** 等已经开始的一次运行结束。 */
+  async function follow(current, id, field = "run", onUpdate = undefined) {
+    let stopSent = false, isNew = field === "run";
     for (let failures = 0; ;) {
       await sleep(POLL_MS);
       if (current.abandoned) throw new Error("MCP 服务端正在退出");
@@ -191,7 +212,14 @@ export function createScripts(root, { ask, gameProcess }) {
       catch (e) { if (++failures >= 5) throw e; continue; } // 一条路线要跑几分钟，偶尔一次没答复不算失败
       const now = state[field];
       if (now?.id !== id) throw new Error("BetterGI 中途重启，或开始了别的运行，结果不明");
-      if (!now.running) return now;
+      if (isNew && now.kind !== "inventory") {
+        isNew = false;
+        if (current.runId !== id) remember(current, id, state);
+      }
+      if (!now.running) {
+        current.processId = state.processId;
+        return now;
+      }
       if (now.progress) current.current = now.progress;
       onUpdate?.(now);
       // 取消时这一次可能刚发出去、还没开始，要再停一次
@@ -199,16 +227,24 @@ export function createScripts(root, { ask, gameProcess }) {
     }
   }
 
+  function begin(fields, work) {
+    const current = job = { id: ++lastId, startedAt: Date.now(), ...fields, state: "running" };
+    const started = new Promise((ok) => { current.launched = ok; });
+    current.finished = work(current).catch((e) => Object.assign(current, current.cancelled ? { state: "cancelled", reason: "已取消" } : { state: "failed", reason: e.message }))
+      .finally(() => { delete current.current; if (!current.abandoned) lastRun.save(current); }); // 只是服务端要退出，脚本还在跑，留着“正在跑”给下一个会话接
+    return { current, started };
+  }
+
   /** 后台执行，立即返回。work 里改 job 的字段，随时可查。 */
   async function start(fields, work) {
     if (job?.state === "running") throw new Error(`上一个任务还没结束（${job.kind} ${job.target}）。用 script_status 查看，或先用 bgi_cancel_task 取消`);
-    const current = job = { id: ++lastId, ...fields, state: "running" };
-    let launched;
-    const started = new Promise((ok) => { launched = ok; });
-    current.launched = launched;
-    current.finished = work(current).catch((e) => Object.assign(current, current.cancelled ? { state: "cancelled", reason: "已取消" } : { state: "failed", reason: e.message })).finally(() => { delete current.current; });
+    if (groupStarting()) throw new Error("正在启动调度组，没有运行。等 bgi_start_group 有了结果再说，或先用 bgi_cancel_task 取消");
+    const last = job, { current, started } = begin(fields, work);
     // 等第一次运行启动，急停、正忙、连不上这类情况能当场说清
-    if (!(await Promise.race([started, current.finished.then(() => false)])) && current.state === "failed") throw new Error(current.reason);
+    if (!(await Promise.race([started, current.finished.then(() => false)])) && current.state === "failed") {
+      if (job === current) job = last; // 没启动起来，上一次的结果还要能查
+      throw new Error(current.reason);
+    }
     return current;
   }
 
@@ -266,6 +302,8 @@ export function createScripts(root, { ask, gameProcess }) {
           if (done.length) note("最后这一批路线采到的还没数，不在 gained 里，要知道实际数量请用 count_items");
           return;
         }
+        // 一条都没跑，又没说原因：再来一遍还是这样，会没完没了
+        if (!done.length) return end("failed", "BetterGI 一条路线都没有跑，也没说原因，已停下。可以用 bgi_log 查看");
 
         // 一条都没出发，又都要特定角色：多半是队伍里没有，同样要求的不再试，也不必数背包
         if (done.length && Date.now() - startedAt < REFUSED_MS * done.length && done.every((x) => x.status === "failed" && checkedNeeds(x.route).length)) {
@@ -324,7 +362,7 @@ export function createScripts(root, { ask, gameProcess }) {
     const groups = [...groupBy(named, (p) => dirname(p))].map(([folder, paths]) => [folder, paths.map((path) => ({ path, count: labelledCount(basename(path), folderName), needs: routeInfo(path).needs }))]);
     const score = ([, routes]) => [new Set(routes.flatMap((r) => r.needs)).size, -sum(routes.map((r) => r.count ?? 0))];
     groups.sort((a, b) => { const [x, y] = [score(a), score(b)]; return x[0] - y[0] || x[1] - y[1]; });
-    return start({ kind: "gather", target: material, amount, ran: [] }, (current) => gather(current, { material, amount, party, variant, groups }));
+    return start({ kind: "gather", target: material, amount, ran: [], request: { material, amount, ...(party && { party }), ...(variant && { variant }) } }, (current) => gather(current, { material, amount, party, variant, groups }));
   }
 
   /** 按文件夹加文件名，或只按文件名找已安装的路线。 */
@@ -359,28 +397,62 @@ export function createScripts(root, { ask, gameProcess }) {
     const { aiScript, routes, script } = resolve(name);
     if (aiScript) {
       if (settings || party) throw new Error("AI 脚本没有 settings 和 party，不要给。要换队伍，请先让用户换好，或在脚本里用 switch_character");
-      return start({ kind: "ai_script", target: aiScript }, async (current) => {
-        let shown = {};
-        // 每次都整个换掉，上一次有、这一次没有的字段不能留着
-        const show = (now) => { for (const k of Object.keys(shown)) delete current[k]; Object.assign(current, (shown = describeRun(now))); };
-        show(await run(current, "project.run", { aiScript, ...(fromStep > 1 && { fromStep }) }, "run", show));
-      });
+      return start({ kind: "ai_script", target: aiScript, request: { name: AI_PREFIX + aiScript } }, (current) =>
+        watchAi(current, (show) => run(current, "project.run", { aiScript, ...(fromStep > 1 && { fromStep }) }, "run", show)));
     }
     if (fromStep) throw new Error("fromStep 只能用在 AI 脚本上，路线和 JS 脚本只能从头跑");
     if (routes.length ? settings : party) throw new Error(routes.length ? "路线没有设置，不要给 settings" : "JS 脚本不支持 party，请看它自己的设置里有没有队伍");
     const request = routes.length ? { routes, ...(party && { party }) } : { script: script.folder, ...(settings && { settings }) };
-    return start({ kind: "run", target: routes[0] ?? script.folder }, async (current) => {
-      const startedAt = Date.now();
-      const r = await run(current, "project.run", request);
-      const status = r.results?.[0]?.status;
-      if (routes.length && status === "succeeded") {
-        const book = records(); // 没有数背包，不知道是哪个账号，BetterGI 记在最近一次的账号下
-        current.notes = r.notes?.length ? r.notes : isRecorded(book, book.last, routes, startedAt) ? undefined : [NOT_RECORDED];
-      }
-      Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消" } : r.problem ? { state: "failed", reason: r.problem }
-        : status === "succeeded" ? { state: "done", reason: routes.length ? "路线走完了，采到多少请用 count_items 核对" : "脚本运行完，没有报错。有没有达到目的要看日志或画面" }
-          : { state: "failed", reason: "中途失败，原因用 bgi_log 查看" });
-    });
+    const target = routes[0] ?? script.folder, isRoute = routes.length > 0;
+    return start({ kind: "run", target, isRoute, request: { name: target, ...(party && { party }), ...(settings && { settings }) } }, async (current) => finishRun(current, await run(current, "project.run", request)));
+  }
+
+  /** 跑 AI 脚本时，进度随时整理给模型看。 */
+  async function watchAi(current, work) {
+    let shown = {};
+    // 每次都整个换掉，上一次有、这一次没有的字段不能留着
+    const show = (now) => { for (const k of Object.keys(shown)) delete current[k]; Object.assign(current, (shown = describeRun(now))); };
+    show(await work(show));
+  }
+
+  /** 一条路线或一个 JS 脚本跑完了，看它做成没有。 */
+  function finishRun(current, r) {
+    const { target, isRoute, startedAt } = current, status = r.results?.[0]?.status;
+    if (isRoute && status === "succeeded") {
+      const book = records(); // 没有数背包，不知道是哪个账号，BetterGI 记在最近一次的账号下
+      current.notes = r.notes?.length ? r.notes : isRecorded(book, book.last, [target], startedAt) ? undefined : [NOT_RECORDED];
+    }
+    // BetterGI 只知道脚本退出了，不知道它是做完了还是放弃了，要看它自己写的日志
+    const { gaveUp, info } = !isRoute && !r.cancelled && !r.problem ? scriptEnding(recentLog(), current.processId) : {};
+    Object.assign(current, info);
+    Object.assign(current, r.cancelled ? { state: "cancelled", reason: "已取消" } : r.problem ? { state: "failed", reason: r.problem }
+      : gaveUp ? { state: "failed", reason: gaveUpReason(info) }
+      : status === "succeeded" ? { state: "done", reason: isRoute ? "路线走完了，采到多少请用 count_items 核对" : info.scriptErrors ? "脚本运行完了，途中报过错，见 scriptErrors。有没有达到目的要看画面" : "脚本运行完，没有报错。有没有达到目的要看日志或画面" }
+        : { state: "failed", reason: "中途失败，原因用 bgi_log 查看" });
+  }
+
+  /**
+   * 这个会话还没跑过东西时，看看以前最后一次的。还在跑的接过来，当成自己的，script_status 就能接着看。
+   * 采集分好多批，挑路线的账在上一个会话里，接不了，只给摘要。
+   * @returns {Promise<object|null>} 摘要，没有记录时为 null
+   */
+  async function recall() {
+    let last = job ? null : lastRun.read();
+    if (!last) return null;
+    const state = await ask("status").catch(() => null);
+    if (job) return null; // 问的时候已经跑起别的了
+    if (last.state === "running" && last.kind !== "gather" && isSameRun(last, state)) {
+      const { kind, target, request, startedAt, runId } = last, isRoute = kind === "run" && target.toLowerCase().endsWith(".json");
+      const { current } = begin({ kind, target, request, startedAt, isRoute, fromLastSession: true }, async (current) =>
+        (kind === "ai_script" ? watchAi(current, (show) => follow(current, runId, "run", show)) : finishRun(current, await follow(current, runId))));
+      if (state.run.running) return { kind, target, state: "running", next: "以前的会话启动的，还在跑，用 script_status 接着看，不要重跑" };
+      // 没人看着的时候跑完了，补上结果
+      await current.finished;
+      if (job === current) job = null;
+      last = lastRun.read() ?? last;
+    }
+    const script = last.kind === "run" && scripts().find((s) => s.folder === last.target);
+    return describeLast(last, script ? settingsOf(script) ?? [] : undefined);
   }
 
   function startSubscribe() {
@@ -401,14 +473,18 @@ export function createScripts(root, { ask, gameProcess }) {
 
   /** 最近一个任务的情况。waitSeconds 内结束就提前返回。 */
   async function status({ waitSeconds = 0 } = {}, current = job) {
-    if (!current) return { state: "none", message: "还没有运行过路线或脚本" };
+    if (!current) {
+      const lastSession = await recall();
+      if (!job) return { state: "none", message: `这次会话还没有运行过路线或脚本${lastSession ? "，lastSession 是以前最后一次的" : ""}`, ...(lastSession && { lastSession }) };
+      current = job;
+    }
     if (current.state === "running" && waitSeconds) {
       let timer;
       await Promise.race([current.finished, new Promise((r) => { timer = setTimeout(r, waitSeconds * 1000); })]);
       clearTimeout(timer);
     }
-    const { finished, launched, cancelled, abandoned, ...view } = current;
-    return view;
+    const { finished, launched, cancelled, abandoned, processId, runId, request, isRoute, startedAt, ...view } = current;
+    return view.ran?.length > MAX_RAN ? { ...view, ran: view.ran.slice(-MAX_RAN), ranBefore: `前面还有 ${view.ran.length - MAX_RAN} 批，没有列出` } : view;
   }
 
   return {
@@ -416,6 +492,9 @@ export function createScripts(root, { ask, gameProcess }) {
     /** 保存 AI 脚本：不操控角色，正在跑别的也能存 */
     saveScript: ai.save, snap: ai.snap, record: ai.record,
     isRunning: () => job?.state === "running",
+    recall,
+    /** 脚本停下等人了，记下它要人做什么，会话断了也知道 */
+    waiting: (waitingForUser) => { if (job?.state === "running") lastRun.save(job, { waitingForUser }); },
     /** 取消任务时调用：正在跑的由 BetterGI 停下，这里保证不再启动下一条。 */
     cancel: () => { if (job?.state === "running") job.cancelled = true; },
     /** 服务端退出时调用：不再启动下一批，正在跑的这一批由 BetterGI 跑完。 */

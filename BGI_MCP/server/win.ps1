@@ -1,7 +1,8 @@
-# Windows helper for the BetterGI MCP server. Prints exactly one JSON line.
-# ASCII only: Windows PowerShell 5.1 misreads UTF-8 scripts without a BOM.
+# Windows helper for the BetterGI MCP server. Prints exactly one JSON line per action.
+# serve: stay open and answer one JSON request per line on stdin, until stdin closes (see ps.mjs).
+# ASCII only: Windows PowerShell 5.1 misreads UTF-8 scripts without a BOM. Node escapes non-ASCII in stdin as \uXXXX.
 param(
-    [Parameter(Mandatory)][ValidateSet('procs', 'shot', 'stop')][string] $Action,
+    [Parameter(Mandatory)][ValidateSet('procs', 'shot', 'stop', 'serve')][string] $Action,
     [ValidateSet('game', 'bettergi')][string] $Target = 'game',
     [int] $MaxWidth = 1280,
     [string] $Exe,
@@ -12,21 +13,14 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Result($Object) { [Console]::Out.WriteLine(($Object | ConvertTo-Json -Depth 5 -Compress)) }
 
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System; using System.Text; using System.Drawing; using System.Runtime.InteropServices;
-public static class BgiWin {
-  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+# Each type is compiled only when it is needed: compiling starts csc.exe.
+$ProcessApi = @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class BgiProcess {
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr h, uint flags, StringBuilder s, ref uint n);
   [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
-  [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
-  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
-  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
 
   // PROCESS_QUERY_LIMITED_INFORMATION also works on elevated processes of the same user.
   public static string Info(int pid, out long fileTime) {
@@ -39,6 +33,20 @@ public static class BgiWin {
       return QueryFullProcessImageNameW(h, 0, s, ref n) ? s.ToString() : null;
     } finally { CloseHandle(h); }
   }
+}
+'@
+$CaptureApi = @'
+using System; using System.Drawing; using System.Runtime.InteropServices;
+public static class BgiWindow {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+
   // PrintWindow captures the window itself, so other windows on top never leak into the image.
   public static Bitmap Capture(IntPtr hwnd) {
     RECT r;
@@ -59,8 +67,9 @@ public static class BgiWin {
 
 function Get-Targets([string[]] $Names) {
     foreach ($p in @(Get-Process -Name $Names -ErrorAction SilentlyContinue)) {
+        if (-not ('BgiProcess' -as [type])) { Add-Type -TypeDefinition $ProcessApi }
         $ticks = [long]0
-        $path = [BgiWin]::Info($p.Id, [ref]$ticks)
+        $path = [BgiProcess]::Info($p.Id, [ref]$ticks)
         [pscustomobject]@{
             name = $p.ProcessName; pid = $p.Id; path = $path; hwnd = [long]$p.MainWindowHandle
             startTicks = [string]$ticks
@@ -69,43 +78,42 @@ function Get-Targets([string[]] $Names) {
     }
 }
 
-try {
-    switch ($Action) {
-        'procs' {
-            Write-Result @{ sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; processes = @(Get-Targets @('BetterGI', 'YuanShen', 'GenshinImpact')) }
-        }
-        'shot' {
-            [void][BgiWin]::SetProcessDPIAware()
-            Add-Type -AssemblyName System.Drawing
-            $found = if ($Target -eq 'game') { Get-Targets @('YuanShen', 'GenshinImpact') }
-                     else { Get-Targets @('BetterGI') | Where-Object { $_.path -eq $Exe } }
-            $w = @($found | Where-Object { $_.hwnd -ne 0 })[0]
-            if (-not $w) { throw "No visible window for target '$Target' (not running, or hidden in the tray)." }
-            if ([BgiWin]::IsIconic([IntPtr]$w.hwnd)) { throw "The '$Target' window is minimized; restore it first." }
-            $bmp = [BgiWin]::Capture([IntPtr]$w.hwnd)
-            if (-not $bmp) { throw "Windows refused to capture the '$Target' window." }
-            try {
-                # A uniform image means the window did not render into the capture.
-                $first = $bmp.GetPixel(0, 0).ToArgb(); $blank = $true
-                for ($i = 1; $i -lt 40 -and $blank; $i++) { for ($j = 1; $j -lt 40; $j++) {
-                    if ($bmp.GetPixel([int]($bmp.Width * $i / 40), [int]($bmp.Height * $j / 40)).ToArgb() -ne $first) { $blank = $false; break }
-                } }
-                $scale = [Math]::Min(1.0, $MaxWidth / $bmp.Width)
-                $small = New-Object System.Drawing.Bitmap $bmp, ([int]($bmp.Width * $scale)), ([int]($bmp.Height * $scale))
-                $ms = New-Object System.IO.MemoryStream
-                try {
-                    $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
-                    Write-Result @{ pid = $w.pid; width = $small.Width; height = $small.Height; windowWidth = $bmp.Width; windowHeight = $bmp.Height
-                                    blank = $blank; mimeType = 'image/jpeg'; data = [Convert]::ToBase64String($ms.ToArray()) }
-                } finally { $small.Dispose(); $ms.Dispose() }
-            } finally { $bmp.Dispose() }
-        }
-        'stop' {
-            # The elevated command is passed inline: no script file on disk that another program could swap.
-            # Each target is re-verified by PID + creation time + path before it is touched.
-            if ($Targets -notmatch '^\d+:\d+(,\d+:\d+)*$') { throw 'Bad -Targets.' }
-            $quotedExe = $Exe.Replace("'", "''")
-            $inner = @"
+function Get-Shot([string] $Target, [int] $MaxWidth, [string] $Exe) {
+    if (-not ('BgiWindow' -as [type])) {
+        Add-Type -AssemblyName System.Drawing
+        Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $CaptureApi
+        [void][BgiWindow]::SetProcessDPIAware()
+    }
+    $found = if ($Target -eq 'game') { Get-Targets @('YuanShen', 'GenshinImpact') }
+             else { Get-Targets @('BetterGI') | Where-Object { $_.path -eq $Exe } }
+    $w = @($found | Where-Object { $_.hwnd -ne 0 })[0]
+    if (-not $w) { throw "No visible window for target '$Target' (not running, or hidden in the tray)." }
+    if ([BgiWindow]::IsIconic([IntPtr]$w.hwnd)) { throw "The '$Target' window is minimized; restore it first." }
+    $bmp = [BgiWindow]::Capture([IntPtr]$w.hwnd)
+    if (-not $bmp) { throw "Windows refused to capture the '$Target' window." }
+    try {
+        # A uniform image means the window did not render into the capture.
+        $first = $bmp.GetPixel(0, 0).ToArgb(); $blank = $true
+        for ($i = 1; $i -lt 40 -and $blank; $i++) { for ($j = 1; $j -lt 40; $j++) {
+            if ($bmp.GetPixel([int]($bmp.Width * $i / 40), [int]($bmp.Height * $j / 40)).ToArgb() -ne $first) { $blank = $false; break }
+        } }
+        $scale = [Math]::Min(1.0, $MaxWidth / $bmp.Width)
+        $small = New-Object System.Drawing.Bitmap $bmp, ([int]($bmp.Width * $scale)), ([int]($bmp.Height * $scale))
+        $ms = New-Object System.IO.MemoryStream
+        try {
+            $small.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            return @{ pid = $w.pid; width = $small.Width; height = $small.Height; windowWidth = $bmp.Width; windowHeight = $bmp.Height
+                      blank = $blank; mimeType = 'image/jpeg'; data = [Convert]::ToBase64String($ms.ToArray()) }
+        } finally { $small.Dispose(); $ms.Dispose() }
+    } finally { $bmp.Dispose() }
+}
+
+# The elevated command is passed inline: no script file on disk that another program could swap.
+# Each target is re-verified by PID + creation time + path before it is touched.
+function Stop-Elevated([string] $Exe, [string] $Targets) {
+    if ($Targets -notmatch '^\d+:\d+(,\d+:\d+)*$') { throw 'Bad -Targets.' }
+    $quotedExe = $Exe.Replace("'", "''")
+    $inner = @"
 `$env:PSModulePath = `$PSHOME + '\Modules'
 `$bad = 0
 foreach (`$t in '$Targets'.Split(',')) {
@@ -119,18 +127,33 @@ foreach (`$t in '$Targets'.Split(',')) {
 }
 exit `$bad
 "@
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
-            $ps = Join-Path $PSHOME 'powershell.exe'
-            try {
-                $worker = Start-Process -FilePath $ps -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded" -Verb RunAs -WindowStyle Hidden -PassThru
-            } catch {
-                Write-Result @{ outcome = 'declined' }
-                return
-            }
-            $worker.WaitForExit()
-            Write-Result @{ outcome = 'ran'; exitCode = $worker.ExitCode }
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
+    $ps = Join-Path $PSHOME 'powershell.exe'
+    try {
+        $worker = Start-Process -FilePath $ps -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded" -Verb RunAs -WindowStyle Hidden -PassThru
+    } catch { return @{ outcome = 'declined' } }
+    $worker.WaitForExit()
+    return @{ outcome = 'ran'; exitCode = $worker.ExitCode }
+}
+
+function Invoke-Action([string] $Name, $In) {
+    try {
+        switch ($Name) {
+            'procs' { return @{ sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; processes = @(Get-Targets @('BetterGI', 'YuanShen', 'GenshinImpact')) } }
+            'shot' { return Get-Shot $In.target $In.maxWidth $In.exe }
+            'stop' { return Stop-Elevated $In.exe $In.targets }
+            default { throw "Unknown action '$Name'." }
         }
+    } catch { return @{ error = $_.Exception.Message } }
+}
+
+if ($Action -eq 'serve') {
+    while ($null -ne ($line = [Console]::In.ReadLine())) {
+        $request = $line | ConvertFrom-Json
+        $result = Invoke-Action $request.action $request.input
+        $result.id = $request.id
+        Write-Result $result
     }
-} catch {
-    Write-Result @{ error = $_.Exception.Message }
+} else {
+    Write-Result (Invoke-Action $Action @{ target = $Target; maxWidth = $MaxWidth; exe = $Exe; targets = $Targets })
 }

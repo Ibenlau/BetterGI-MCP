@@ -70,12 +70,12 @@ try {
     assert.deepEqual([r.code, r.opened.length], [1, 1]);
     assert.match(r.text, /没能打开导入链接/);
 
-    const answers = ["9", join(tmp, "BetterGI.exe"), "5"], opened = [], out = [];
+    const answers = ["8", join(tmp, "BetterGI.exe"), "5"], opened = [], out = [];
     await main(["--lang", "zh-Hans"], { ask: async () => answers.shift() ?? null, log: (s) => out.push(s), cherry: { found: () => true, open: (l) => { opened.push(l); return true; } } });
     // 上层碰巧有 BetterGI.exe 时不会问位置，所以只查打开了一条
     assert.equal(opened.length, 1, out.join("\n"));
     decode(opened[0]);
-    ok("Cherry Studio 命令行和菜单第 9 项：给出链接再打开，只看不写时不打开，没装、打不开都说清");
+    ok("Cherry Studio 命令行和菜单第 8 项：给出链接再打开，只看不写时不打开，没装、打不开都说清");
   }
 
   {
@@ -105,13 +105,13 @@ try {
     for (const lang of LANGS) {
       for (const k of keys) assert.deepEqual(placeholders(MESSAGES[lang][k]), placeholders(MESSAGES["zh-Hans"][k]), `${lang}.${k}`);
       for (const k of panelKeys) assert.ok(panel[lang][k]?.trim(), `${lang}.${k}`);
-      // 三个坑四种语言都要说到：版本、到 MCP 页打开开关、看图且 256K 以上并打开“用完即停”
+      // 三个坑两种语言都要说到：版本、到 MCP 页打开开关、看图且 256K 以上并打开“用完即停”
       for (const text of [MESSAGES[lang]["cherry.tips"].replace("{min}", CHERRY_MIN), panel[lang].cherryText]) {
         for (const s of ["2.2.10", "MCP", "bettergi", "256K", "免费额度用完即停"]) assert.ok(text.includes(s), `${lang} 少了 ${s}`);
       }
-      assert.ok(MESSAGES[lang]["menu.items"].includes("\n  9  "), lang);
+      assert.ok(MESSAGES[lang]["menu.items"].includes("\n  8  "), lang);
     }
-    ok("Cherry Studio 文案：四种语言都有，占位符一致，三个注意事项都说到");
+    ok("Cherry Studio 文案：两种语言都有，占位符一致，三个注意事项都说到");
   }
   console.log(`全部通过：${passed} 组`);
 } finally {

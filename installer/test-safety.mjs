@@ -1,12 +1,13 @@
-// 出岔子时不丢用户的东西：下载期间改了 User、断在半路、恢复日志坏了、两个窗口同时更新、下载站乱发。由 test.mjs 带着跑。
+// 出岔子时不丢用户的东西：下载期间改了 User、断在半路、恢复日志坏了、两个窗口同时更新、下载站乱发、补丁工具被拦。由 test.mjs 带着跑。
 //   node installer/test.mjs --tools <HDiffPatch 工具文件夹> --part safety
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeOnline } from '../release/online.mjs';
 
-export async function safetyTests({ at, test, update, run, updater, SOURCE, net, sha, usedOld, snapshot, expected, upgraded }) {
+export async function safetyTests({ at, test, update, run, updater, tools, SOURCE, net, sha, usedOld, snapshot, expected, upgraded, oldDir, newDir }) {
   const EN = 'User/I18n/en.json', FIGHT = 'User/AutoFight/a.txt', ADDED = 'User/new-default.txt';
   const put = (dir, rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
   const stage = (dir, ...p) => path.join(dir, '.bgimcp-update', ...p);
@@ -110,5 +111,40 @@ export async function safetyTests({ at, test, update, run, updater, SOURCE, net,
     assert.equal(await run(updater, ['--silent', '--portable', '--dir', dir, '--source', `${SOURCE}endless/`]), 1);
     assert.ok(net.endless > 60 << 20 && net.endless < 100 << 20, `发了 ${net.endless} 字节`);
     assert.deepEqual(snapshot(dir), before);
+  });
+
+  await test('有一段下不到、别的还在等答复：马上停，不等它们超时', async () => {
+    net.stuck = 1;
+    const start = Date.now();
+    assert.equal(await update(at('stuck')), 1);
+    assert.ok(net.stuck > 2, '没有别的在等，这一项没测到');
+    assert.ok(Date.now() - start < 15_000, `过了 ${Date.now() - start} 毫秒才停`);
+  });
+
+  await test('补丁工具用不了（比如被杀毒软件拦下）：改下完整的，照样装好', async () => {
+    const exe = fs.readFileSync(updater), start = exe.indexOf(fs.readFileSync(path.join(tools, 'hpatchz.exe')));
+    assert.ok(start > 0);
+    fs.writeFileSync(at('no-patcher.exe'), exe.fill(0, start, start + 64));
+    const dir = usedOld('no-patcher');
+    assert.equal(await run(at('no-patcher.exe'), ['--silent', '--portable', '--dir', dir, '--source', SOURCE]), 0);
+    assert.deepEqual(expected(dir), upgraded);
+    assert.ok(net.bytes > 6 << 20, `只下了 ${net.bytes} 字节，这一项没测到`);
+  });
+
+  await test('旧发布包被动过：不拿它做差分，停下说清是哪个文件', async () => {
+    const old = at('touched');
+    fs.cpSync(oldDir, old, { recursive: true });
+    fs.appendFileSync(path.join(old, 'BetterGI.exe'), '动过');
+    await assert.rejects(makeOnline({ newDir, olds: [old], version: '0.68.0+mcp.20261220', tools, out: at('touched-online') }, () => {}), /BetterGI\.exe 和那一版的 SHA256SUMS\.txt 对不上/);
+  });
+
+  await test('静默卸载，从安装目录里运行：自己退出以后，文件夹也清掉', async () => {
+    const dir = at('gone');
+    assert.equal(await update(dir), 0);
+    fs.copyFileSync(process.execPath, path.join(dir, 'BGI_MCP', 'node', 'node.exe'));
+    fs.rmSync(path.join(dir, 'User'), { recursive: true });
+    assert.equal(await run(path.join(dir, 'BetterGI-MCP.update.exe'), ['--silent', '--uninstall']), 0);
+    for (let i = 0; i < 50 && fs.existsSync(dir); i++) await new Promise((r) => setTimeout(r, 200));
+    assert.ok(!fs.existsSync(dir), '还剩着东西');
   });
 }

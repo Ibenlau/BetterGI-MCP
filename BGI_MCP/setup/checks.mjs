@@ -2,10 +2,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BAD, KEY, MIN_NODE, OK, SERVER, UNKNOWN, context, isObj, samePath } from "./common.mjs";
-import { CLIENTS, pickTargets, targetName } from "./clients.mjs";
+import { BAD, HERE, KEY, MIN_NODE, OK, SERVER, UNKNOWN, context, isObj, samePath } from "./common.mjs";
+import { CLIENTS, launchOf, pickTargets, targetName } from "./clients.mjs";
 import { readConfig } from "./config.mjs";
 import { checkCherry } from "./cherry.mjs";
+import { oneDriveRoot } from "./onedrive.mjs";
 import { t } from "./i18n.mjs";
 import { createBgi } from "../server/bgi.mjs";
 
@@ -69,18 +70,20 @@ export function checkServer(root, { timeout = 15000, nodePath = process.execPath
 function checkTarget(id, tg, { root, platform, nodePath }) {
   const c = CLIENTS[id], item = t("item.config", { name: targetName(c, tg) }), file = tg.file;
   const unverified = tg.verified ? "" : t("unverified");
+  if (c.moved?.(file)) return { item, status: UNKNOWN, detail: t("cfg.movedCheck", { name: c.name }), next: t("cfg.movedNext", { name: c.name }) };
   if (!existsSync(file)) {
     return existsSync(dirname(file))
       ? { item, status: BAD, detail: t("cfg.noFile", { file, unverified }), next: HOW_INSTALL(id) }
       : { item, status: UNKNOWN, detail: t("cfg.noDir", { dir: dirname(file) }), next: t("cfg.noDirNext", { name: c.name, how: HOW_INSTALL(id) }) };
   }
-  const cfg = readConfig(file);
+  const cfg = readConfig(file, c);
   if (cfg.error) return { item, status: BAD, detail: t("cfg.broken", { file, error: cfg.error }), next: t("cfg.brokenNext", { name: c.name }) };
-  const e = cfg.data.mcpServers?.[KEY];
+  if (cfg.manual) return { item, status: UNKNOWN, detail: t("cfg.manualCheck", { file }), next: HOW_INSTALL(id) };
+  const e = cfg.data[c.section ?? "mcpServers"]?.[KEY];
   if (!isObj(e)) return { item, status: BAD, detail: t("cfg.noKey", { file, unverified }), next: HOW_INSTALL(id) };
-  const args = Array.isArray(e.args) ? e.args : [];
+  const { command, args } = launchOf(c, e);
   const at = args.indexOf("--bgi-root"), diffs = [];
-  if (!samePath(e.command, nodePath, platform)) diffs.push(t("diff.node", { old: e.command, now: nodePath }));
+  if (!samePath(command, nodePath, platform)) diffs.push(t("diff.node", { old: command, now: nodePath }));
   if (!samePath(args[0], SERVER, platform)) diffs.push(t("diff.server", { old: args[0], now: SERVER }));
   if (!root) diffs.push(t("diff.noRoot"));
   else if (at < 0 || !samePath(args[at + 1], root, platform)) diffs.push(t("diff.root", { old: at < 0 ? t("diff.notWritten") : args[at + 1], now: root }));
@@ -91,7 +94,7 @@ function checkTarget(id, tg, { root, platform, nodePath }) {
 /** 一个客户端的体检结果，普通版和商店版都装了就各一行。 */
 export function checkClient(id, { root, configPath, ctx = context(), nodePath = process.execPath }) {
   const c = CLIENTS[id];
-  const pick = pickTargets(id, { ctx, configPath, explicit: true });
+  const pick = pickTargets(id, { ctx, configPath, explicit: true, inUse: true });
   if (pick.unknown) return [{ item: t("item.config", { name: c.name }), status: UNKNOWN, detail: t("cfg.unknownOs"), next: t("cfg.unknownOsNext") }];
   return pick.targets.map((tg) => checkTarget(id, tg, { root, platform: ctx.platform, nodePath }))
     .map((r) => (r.status === BAD ? { ...r, code: "E15" } : r));
@@ -101,9 +104,16 @@ export function checkClient(id, { root, configPath, ctx = context(), nodePath = 
 async function checkOthers(root, platform) {
   if (platform !== "win32" || !root) return [];
   let others;
-  try { ({ otherInstances: others } = await createBgi(root).status()); } catch { return []; }
+  try { ({ otherInstances: others } = await createBgi(root).brief()); } catch { return []; }
   const item = t("item.others");
   return [others ? { item, status: BAD, code: "E02", detail: t("E02.what"), next: t("E02.fix") } : { item, status: OK, detail: t("others.ok") }];
+}
+
+/** 本工具（账号库就在旁边）或 BetterGI 是不是放在 OneDrive 同步文件夹里。dirs 只给测试换 */
+export async function checkOneDrive(root, { env, platform }, { dirs = [HERE] } = {}) {
+  if (platform !== "win32") return [];
+  const item = t("item.oneDrive"), dir = [...dirs, root].map((d) => d && oneDriveRoot(d, env)).find(Boolean);
+  return [dir ? { item, status: BAD, detail: t("oneDrive.in", { dir }), next: t("oneDrive.next") } : { item, status: OK, detail: t("oneDrive.ok") }];
 }
 
 function countJson(dir, limit = 100000) {
@@ -135,6 +145,7 @@ export async function runChecks({ root, found, clients, configPath, ctx = contex
   return [
     checkNode(),
     checkBgi(found),
+    ...await checkOneDrive(root, ctx),
     ...await checkOthers(root, ctx.platform),
     await checkServer(root, serverOptions),
     ...clients.flatMap((id) => checkClient(id, { root, configPath, ctx })),

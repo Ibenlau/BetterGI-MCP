@@ -1,5 +1,7 @@
-# 多账号切换的账号库（加密的登录状态）和请求队列
+# 老版本切号器的账号库（加密的登录状态）。切号器已独立，这里留着防误提交
 /BGI_MCP/accounts/data/
+# 设置窗口里选的语言
+/BGI_MCP/setup/data/
 # 本机配置和备份。MCP 配置的写法见 .mcp.example.json
 /.mcp.json
 
@@ -8,6 +10,9 @@ __pycache__/
 *.pyc
 *.log
 .env
+.env.*
+# wrangler 在本机放密钥的文件
+.dev.vars*
 .claude/settings.local.json
 
 # wrangler 的本机缓存，里面有 Cloudflare 账户 ID

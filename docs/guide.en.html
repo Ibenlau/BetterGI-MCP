@@ -157,9 +157,7 @@
 
 <div class="langs">
   <a href="%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.html" hreflang="zh-CN" lang="zh-CN">简体中文</a> ·
-  <a href="guide.zh-Hant.html" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a> ·
-  <span lang="en" aria-current="page">English</span> ·
-  <a href="guide.ja.html" hreflang="ja" lang="ja">日本語</a>
+  <span lang="en" aria-current="page">English</span>
 </div>
 
 <h1>BetterGI Enhanced Edition: User Guide</h1>
@@ -173,7 +171,7 @@
     <li><a href="#start">Get started in 3 steps</a></li>
     <li><a href="#try">What to say to the AI first</a></li>
     <li><a href="#stop">How to stop it</a></li>
-    <li><a href="#accounts">Switching between accounts</a></li>
+    <li><a href="#record">Auto recording (in testing)</a></li>
     <li><a href="#faq">FAQ</a></li>
     <li><a href="#honest">Things you must know</a></li>
     <li><a href="#license">License</a></li>
@@ -194,7 +192,6 @@
   <li><strong>See the screen</strong>: take a screenshot of the game to see where you are and what's around you.</li>
   <li><strong>Run scripts</strong>: if a script already exists, it just uses it. For example, if you want materials, it picks the gathering routes you subscribed to in BetterGI, runs them, and stops when it has enough.</li>
   <li><strong>Play by itself</strong>: when there's no script, it turns the camera, walks, jumps, presses the interact key and clicks buttons in the game on its own.</li>
-  <li><strong>Switch accounts</strong>: if you have more than one Genshin Impact account, it changes to another one for you, without signing in again.</li>
 </ul>
 <p>Just tell the AI what you want in your own words. No commands to learn.</p>
 
@@ -205,8 +202,8 @@
   <tr><th>What</th><th>Details</th></tr>
   <tr><td>Computer</td><td>Windows, 64-bit (x64).</td></tr>
   <tr><td>Genshin Impact display</td><td><strong>1920×1080, windowed</strong>. Change it in the game under “Settings → Graphics”. With other settings, the AI may not see things right, or may refuse to act.</td></tr>
-  <tr><td>Genshin Impact language</td><td>6 are supported: <strong>Simplified Chinese, Traditional Chinese, English, French, Italian and Japanese</strong>. Japanese is for testing only.<br>In BetterGI, set “Settings → Genshin Impact Language” to <strong>the same language</strong> as the game. If they differ, the AI will misread the screen.</td></tr>
-  <tr><td>AI client</td><td>An AI client that supports MCP. One-click setup currently supports <strong>Claude Desktop</strong>, <strong>Cursor</strong> and <strong>Antigravity</strong>. The model you use must be able to read images.<br>If you're in mainland China and can't use these, try <a href="#cherry">Cherry Studio with Alibaba Cloud Model Studio</a>.</td></tr>
+  <tr><td>Genshin Impact language</td><td>5 are supported: <strong>Simplified Chinese, Traditional Chinese, English, French and Italian</strong>.<br>In BetterGI, set “Settings → Genshin Impact Language” to <strong>the same language</strong> as the game. If they differ, the AI will misread the screen.</td></tr>
+  <tr><td>AI client</td><td>An AI client that supports MCP. One-click setup currently supports <strong>Claude Desktop</strong>, <strong>Cursor</strong> and <strong>Antigravity</strong>, plus DeepSeek Harness, Codex, Claude Code and TRAE (DeepSeek Harness has been used in the real game; the other three are not yet tested with the real clients). The model you use must be able to read images.<br>If you're in mainland China and can't use these, try <a href="#cherry">Cherry Studio with Alibaba Cloud Model Studio</a>.</td></tr>
   <tr><td>Gathering routes (only if you want the AI to gather materials)</td><td>With BetterGI running, tell the AI “subscribe to the gathering routes for me”, and it will download them (about 70 MB, a few minutes). You can also do it yourself: open BetterGI's “Script Repo”. In the “地图追踪” (Map Tracking) section, subscribe to “地方特产” (Local Specialties), “矿物” (Ores) and “食材与炼金” (Ingredients &amp; Alchemy). These names are shown in Chinese on that page. Without them, other features still work. The AI just can't gather materials for you.</td></tr>
 </table>
 
@@ -233,8 +230,8 @@
     <p>That's because this program has no paid digital signature, so Windows doesn't know it. Make sure the file came from <a href="https://github.com/Ibenlau/BetterGI-MCP/releases">our releases page</a> or <code>dl.monodock.org</code>. Then click <strong>“More info”</strong>, and then <strong>“Run anyway”</strong>.</p>
     <p>Don't do this for a file someone passed to you from somewhere else.</p>
   </div>
-  <p>It downloads about 550 MB. If .NET 8 is missing, it installs that from Microsoft first; click “Yes” when Windows asks for permission. If the connection drops, open it again and it picks up where it left off.</p>
-  <p>The default location is fine. If you change it, <strong>use only English letters and numbers in the full folder path.</strong> If the path has Chinese, Japanese or other characters, some PCs show a “PaddleOcr 预热失败” (PaddleOCR warm-up failed) message, and text in the game can't be read. This happens most on PCs whose Windows isn't in Simplified Chinese.</p>
+  <p>It downloads about 550 MB, or about 90 MB if the official BetterGI 0.69.0 is on your PC. If .NET 8 is missing, it installs that from Microsoft first; click “Yes” when Windows asks for permission. If the connection drops, open it again and it picks up where it left off.</p>
+  <p>The default location is fine. If you change it, <strong>use only English letters and numbers in the full folder path.</strong> If the path has Chinese, Japanese or other characters, some PCs show a “PaddleOcr预热失败” (PaddleOCR warm-up failed) message, and text in the game can't be read. This happens most on PCs whose Windows isn't in Simplified Chinese.</p>
   <p>Prefer not to use the installer? Get the full zip from the <a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">releases page</a> and unzip it into a folder; don't run it from inside the zip. You'll need to install the <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 Desktop Runtime</a> yourself first.</p>
 </div>
 
@@ -243,15 +240,15 @@
   <h3>Start BetterGI</h3>
   <p>Click <strong>“Open BetterGI”</strong> when the install finishes. Later, double-click <strong>BetterGI-MCP</strong> on your desktop. If you used the zip, double-click <strong>BetterGI.exe</strong> in the folder. When Windows asks “Do you want to allow this app to make changes to your device?”, click “Yes”. The official version does this too.</p>
   <p>BetterGI is in Simplified Chinese by default. To change that, click the gear icon <strong>“设置”</strong> (Settings) at the bottom of the left sidebar and choose your language under <strong>“UI Language”</strong> at the top.</p>
-  <p>Then just open Genshin Impact. <strong>You don't need to come back and click “Start”</strong>: BetterGI connects to the game by itself when the AI looks at the screen, controls your character, or an account is switched.</p>
+  <p>Then just open Genshin Impact. <strong>You don't need to come back and click “Start”</strong>: BetterGI connects to the game by itself when the AI looks at the screen or controls your character.</p>
   <p>If you clicked “Stop” in BetterGI yourself, it won't connect on its own. Click <strong>“Start”</strong> once on the Start page. You also still need “Start” when you use BetterGI's own features without the AI.</p>
 </div>
 
 <div class="step">
   <span class="num">3</span>
   <h3>Connect your AI client</h3>
-  <p>In BetterGI, click <strong>“MCP”</strong> near the bottom of the left sidebar, then <strong>“Open setup window”</strong>. This page also shows whether the AI is connected, and lets you switch accounts and report problems.</p>
-  <p>You can also do this without BetterGI: double-click <strong>Connect-AI-Client.cmd</strong> in the install folder to open the same window. If “Open File - Security Warning” appears, click <strong>“Run”</strong> (same reason as the last step). The setup window then opens.</p>
+  <p>In BetterGI, click <strong>“MCP”</strong> near the bottom of the left sidebar, then <strong>“Open setup window”</strong>. This page also shows whether the AI is connected, and lets you report problems.</p>
+  <p>You can also do this without BetterGI: double-click <strong>Connect-AI-Client.cmd</strong> in the install folder to open the same window. If “Open File - Security Warning” appears, click <strong>“Run”</strong> (same reason as in step 1). The setup window then opens.</p>
   <p>Under “AI clients”, find the one you use and click <strong>“Connect”</strong>. You're done when the top of the window turns green and says “Everything is ready”. Anything that isn't set up gets an orange dot and a note on how to fix it.</p>
   <p>Using a different AI client? Click <strong>“Copy config”</strong> next to “Other AI clients” and paste it into that client's MCP settings.</p>
   <p>Then <strong>fully quit your AI client and open it again</strong>. Closing the window isn't enough: Claude Desktop still has an icon in the tray at the bottom right of the screen. Right-click it and choose “Quit”.</p>
@@ -266,11 +263,11 @@
   <p>We haven't fully tested this setup ourselves yet and are waiting for more reports from real PCs. The button names below are from v2.2.11 and may differ in other versions.</p>
 </div>
 <ol>
-  <li>Install <a href="https://www.cherry-ai.com/download">Cherry Studio</a>.</li>
+  <li>Install <a href="https://www.cherry-ai.com/download">Cherry Studio</a> and open it once.</li>
   <li>Verify your identity and activate Model Studio (百炼) on Alibaba Cloud, then create an API key by following the <a href="https://help.aliyun.com/zh/model-studio/get-api-key">official instructions</a> (Chinese). You pay by usage, and game screenshots count as usage. See <a href="https://help.aliyun.com/zh/model-studio/new-free-quota">this page</a> (Chinese) for any free quota. We suggest turning on “免费额度用完即停” (stop when the free quota runs out) first.</li>
-  <li>In Cherry Studio's model provider settings, find “Qianwen AI platform - CN” (this is Model Studio), enter the API key and choose a model that can read images, such as <code>qwen3.7-plus</code>. The model should have a <strong>“Vision”</strong> tag.</li>
-  <li>In the BetterGI setup window, click <strong>“Copy config”</strong> next to “Other AI clients”.</li>
-  <li>In Cherry Studio's MCP server settings, choose <strong>“Import from JSON”</strong>, paste it, click <strong>“Trust and Connect”</strong>, and check that the server is enabled. If you have to approve every step, you can turn on “Auto Approve” in its tool list.</li>
+  <li>In Cherry Studio's model provider settings, find “Qianwen AI platform - CN” (this is Model Studio), enter the API key and choose a model that can read images and has a context of 256K or more, such as <code>qwen3.7-plus</code>. The model should have a <strong>“Vision”</strong> tag.</li>
+  <li>In the BetterGI setup window, click <strong>“Import”</strong> next to Cherry Studio, then confirm in Cherry Studio that you trust it. If you imported it before, delete the old bettergi on its MCP page first; otherwise there will be two. If nothing happens, click “⋯” on the same row, choose “Copy import link”, paste it into your browser's address bar and press Enter.</li>
+  <li>On Cherry Studio's MCP page, turn on the bettergi switch yourself. The setup window can't show whether it's connected, so check it on this page. If you have to approve every step, you can turn on “Auto Approve” in its tool list.</li>
   <li>Start a new chat with bettergi selected, open your Inventory in the game, and ask: “Look at the screen. What's in the third slot of the first row?” <strong>Only a correct answer shows that it really sees the screen.</strong> If it's wrong, check the version and the “Vision” tag.</li>
 </ol>
 <p>Enter the API key only in Cherry Studio. Don't send it to anyone or include it in a problem report.</p>
@@ -327,7 +324,7 @@
   <li><strong>Keep the Genshin Impact window in front.</strong> After sending a message to the AI, click the game window once.</li>
   <li>To switch to another window, press <kbd>Alt</kbd>+<kbd>Tab</kbd> or the <kbd>Win</kbd> key. The game locks the mouse, so clicking another window won't work. As soon as you switch away, what the AI is doing stops.</li>
   <li>Buttons that spend resources, like Wish, top-up, Enhance and Salvage, are blocked for the AI by default. You have to click them yourself. Blocking relies on reading text, so <strong>it's not guaranteed to catch every time</strong>. Please stay and watch.</li>
-  <li>To let the AI do more, choose a level under “AI permissions” on the “MCP” page in BetterGI. Only you can change it, not the AI, and the F12 emergency stop always works.
+  <li>To let the AI do more, choose a level under “AI click and key blocking level” on the “MCP” page in BetterGI. Only you can change it, not the AI, and the F12 emergency stop always works.
     <ul>
       <li><strong>Restricted</strong> (default): all of the above are blocked, and so are buying, crafting, using Resin and so on.</li>
       <li><strong>Partial access</strong>: the AI can spend Original and Condensed Resin, craft, forge, level up talents and ascend. Wishing, buying, salvaging, enhancing and refining are still blocked. So is anything that uses scarce materials such as Crown of Insight or weapon billets, or costs more than 100,000 Mora at once.</li>
@@ -338,35 +335,16 @@
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="accounts">6. Switching between accounts</h2>
+<h2 id="record">6. Auto recording (in testing)</h2>
 
-<p>If you have more than one Genshin Impact account, you can save each sign-in on this computer. After that, one click or one sentence to the AI changes the account, <strong>without signing in again</strong>. It works with the HoYoverse and miHoYo versions, but not with the Bilibili server.</p>
-
-<h3>With the “Genshin account switcher” window (no AI needed)</h3>
+<p>Play through something once as usual, and your route, dialogue choices, fights and climbs are recorded and saved as a script you can replay. <strong>This is off by default.</strong> It only looks at the game screen, and recordings stay on this computer.</p>
 <ol>
-  <li>Click <strong>“Open account window”</strong> on the “MCP” page in BetterGI, or double-click <strong>Switch-Account.cmd</strong> in the folder. Choose HoYoverse or miHoYo at the top left, and the language at the top right.</li>
-  <li>The first time, if an account is signed in but not saved yet, it asks you about it. Click <strong>“Save”</strong>.</li>
-  <li>To save another account, click <strong>“Add account”</strong> and follow the steps shown to sign in inside the game. Once you enter the open world, it is saved automatically.</li>
-  <li>From then on, click <strong>“Switch”</strong> next to an account. It changes the account and starts the game. If the game is running, it asks you before closing it.</li>
+  <li>On the “MCP” page in BetterGI, turn on <strong>“Auto recording (in testing)”</strong>.</li>
+  <li>Stand next to a Teleport Waypoint if you can, click <strong>“Start auto recording”</strong>, then go back to the game and play as usual. It pauses when you leave the game and continues when you return.</li>
+  <li>When you're done, click <strong>“Stop and save”</strong>. Processing takes a little while, and then you'll see the script's name. Ask the AI to run it to replay.</li>
 </ol>
-
-<h3>With the AI</h3>
-<p><strong>This is off by default.</strong> To turn it on, double-click Connect-AI-Client.cmd and click <strong>“Turn on”</strong> next to “Let the AI switch accounts”. Then fully quit your AI client and open it again. To turn it off, click “Turn off” in the same place.</p>
-<p>After that, you can say things like:</p>
-<div class="say"><q>Which accounts have I saved? Which one is signed in now?</q></div>
-<div class="say"><q>Switch to “Alt” and start the game.</q>
-  <span class="note">Replace “Alt” with the name you gave the account. If the game is running, the AI asks before closing it.</span></div>
-<div class="say"><q>Add a new account called “Alt”.</q>
-  <span class="note">The AI opens the game and you sign in yourself. It is saved once you enter the open world. To cancel, just close the game.</span></div>
-<p>Switching replaces the account list the game itself remembers. If you prefer the in-game account list, or use scripts from the official library that rely on it, don't mix them with the switching here. The same goes for switching in the “Genshin account switcher” window.</p>
-
-<h3>Good to know</h3>
-<ul>
-  <li><strong>Only one Genshin Impact can run at a time</strong>, and that includes the HoYoverse and miHoYo versions. Switching closes the running game, so finish your quest or Domain first.</li>
-  <li><strong>You always type your password or scan the QR code yourself, inside the game.</strong> Neither the “Genshin account switcher” window nor the AI asks for your password. Sign-ins are stored encrypted on this computer and won't work on another computer or for another Windows user.</li>
-  <li>Windows asks for permission when the game is closed or started. Click “Yes”. To avoid this, click <strong>“Stop asking”</strong> at the bottom of the “Genshin account switcher” window. You can turn the prompts back on at any time.</li>
-  <li>On the miHoYo version, the game's own account list shows only the current account after a switch. Your other accounts aren't lost: switch to them in the “Genshin account switcher” window or with the AI.</li>
-</ul>
+<p>Once it's turned on, you can also ask the AI to start and stop recording for you.</p>
+<p>So far it has only been tried on a few routes and one World Quest, so elsewhere it may not get through on the first try. Where it isn't sure, the replay stops for you or the AI to take over. If a script is wrong, click “Process again” under “Past recordings”; you don't have to play it again.</p>
 
 <!-- ============================================================ -->
 <h2 id="faq">7. FAQ</h2>
@@ -417,29 +395,36 @@
 <ol>
   <li>Download the full zip from the <a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">releases page</a> and unzip it into a <strong>new folder</strong>. If you don't have the <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 Desktop Runtime</a>, install it first.</li>
   <li>Copy the <strong>User</strong> folder from the old folder into the new one. Your settings and subscribed scripts are in it. If you use BetterGI in a language other than Chinese, delete the <strong>I18n</strong> folder inside the old User folder before copying, so that old translations do not replace the new ones.</li>
-  <li>If you saved any game accounts, also copy <code>BGI_MCP\accounts\data</code> from the old folder to the same place in the new one. Otherwise you'll have to save them again.</li>
-  <li>In the new folder, double-click Connect-AI-Client.cmd and click “Reconnect”. The folder moved, so you need to connect again. If you let the AI switch accounts, click “Fix” on that row if it is there. If you turned off the Windows permission prompts, open the “Genshin account switcher” window and click “Stop asking” at the bottom again.</li>
+  <li>In the new folder, double-click Connect-AI-Client.cmd and click “Reconnect”. The folder moved, so you need to connect again.</li>
   <li>Fully quit your AI client, then open it again.</li>
 </ol>
+
+<h3>Where did account switching go?</h3>
+<p>New versions no longer include account switching, and the AI can't do it for you any more. If you updated from v0.6 or earlier, <strong>your account window and saved accounts are still there</strong>. Double-click Switch-Account.cmd in the folder to keep using them. They just won't get updates.</p>
+<ul>
+  <li>When you move to a new folder, copy Switch-Account.cmd and the whole <code>BGI_MCP\accounts</code> folder from the old one to the same place in the new one. If you had turned on “Stop asking”, turn it on again at the bottom of the account window.</li>
+  <li>Uninstalling BetterGI-MCP doesn't remove it. If you don't want it any more, click “Turn back on” at the bottom of the account window first, if you had turned on “Stop asking”. Then delete Switch-Account.cmd and <code>BGI_MCP\accounts</code>. This also deletes your saved accounts.</li>
+</ul>
 
 <h3>How to uninstall</h3>
 <p>If you used the installer:</p>
 <ol>
   <li>Fully quit your AI client and BetterGI, from the tray icons too.</li>
-  <li>Uninstall BetterGI-MCP in Windows under “Settings → Apps”. The connection in your AI client, “Stop asking” and your AI permission settings are removed as well. If you had turned on “Stop asking” or changed the AI permissions, Windows asks for permission: click “Yes”. Your User folder and saved accounts stay where they were; delete them yourself if you no longer need them.</li>
+  <li>Uninstall BetterGI-MCP in Windows under “Settings → Apps”. The connection in your AI client and your AI permission settings are removed as well. If you had changed the AI permissions, Windows asks for permission: click “Yes”. Your User folder and saved accounts stay where they were; delete them yourself if you no longer need them.</li>
 </ol>
 <p>If you used the zip:</p>
 <ol>
-  <li>Double-click Connect-AI-Client.cmd, click “⋯” next to your AI client and choose “Disconnect”. If you let the AI switch accounts, turn that off here too. If you turned on “Stop asking”, click “Turn back on” at the bottom of the “Genshin account switcher” window. If you changed the AI permissions, go to the “MCP” page in BetterGI, choose “Restricted” and turn off “Let the AI start config groups that contain commands”. Otherwise they apply again if you reinstall.</li>
+  <li>Double-click Connect-AI-Client.cmd, click “⋯” next to your AI client and choose “Disconnect”. If you changed the AI permissions, go to the “MCP” page in BetterGI, choose “Restricted” and turn off “Let the AI start config groups that contain commands”. Otherwise they apply again if you reinstall.</li>
   <li>Fully quit your AI client and BetterGI.</li>
   <li>Delete the whole folder. To keep your settings, save a copy of the User folder first.</li>
 </ol>
+<p>If you use Cherry Studio, also delete bettergi on its MCP page yourself. Uninstalling doesn't remove it there.</p>
 
 <h3>I can't solve a problem. How do I report it?</h3>
 <p>If the AI or the check-up mentions a number like “E01”, a setting on your PC needs changing; nothing is broken. Follow the steps it gives. If they aren't clear, tell the AI the number and ask it to walk you through them. Once it's fixed, there's nothing to report.</p>
-<p>Click <strong>“Report”</strong> on the “MCP” page in BetterGI, or double-click <strong>Report-Problem.cmd</strong> in the folder. Write one sentence about what went wrong, and click “Send”. You don't need an account, and the logs are attached for you. You'll get a report number, which you can mention if you ask about it later. There's also a “Report a problem” entry at the bottom of the “Settings” page in BetterGI.</p>
+<p>Click <strong>“Report”</strong> on the “MCP” page in BetterGI, or double-click <strong>Report-Problem.cmd</strong> in the folder. Write one sentence about what went wrong, add the AI model you use if you know it, and click “Next”. You'll see everything that will be sent, and nothing is sent until you click “Confirm and send”. You don't need an account, and the logs are attached for you. You'll get a report number, which you can mention if you ask about it later. There's also a “Report a problem” entry at the bottom of the “Settings” page in BetterGI.</p>
 <ul>
-  <li><strong>What is sent</strong>: versions, system info, check-up results and recent logs. User names, file paths, UIDs, email addresses, redemption codes and sign-in details are removed on your PC first. Click “See what will be sent” to look before sending.</li>
+  <li><strong>What is sent</strong>: versions, system info, check-up results, AI tool usage counts (which client, how often each tool was used, which errors came up) and recent logs. User names, file paths, UIDs, email addresses, redemption codes and sign-in details are removed on your PC first.</li>
   <li><strong>What is never sent</strong>: your settings, saved accounts, script contents, chats with the AI, and screenshots.</li>
   <li>Only the developers can see it. What you type is sent as written, so don't include passwords.</li>
 </ul>
@@ -455,8 +440,7 @@
 <div class="box warn">
   <span class="title">Only tested on the miHoYo version in Simplified Chinese</span>
   <p>So far, <strong>it has only passed real tests on the miHoYo version with the game set to Simplified Chinese</strong>.</p>
-  <p>The other 5 languages are supported, but still need real testing by players on the HoYoverse version and in the community. <strong>They may have problems.</strong> Please report what you find <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a>.</p>
-  <p><strong>Japanese is for testing only.</strong> The official BetterGI doesn't support a Japanese game screen. This project added it, and there's no promise that it works.</p>
+  <p>The other 4 languages are supported, but still need real testing by players on the HoYoverse version and in the community. <strong>They may have problems.</strong> Please report what you find <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a>.</p>
   <p><strong>Some official features only support Simplified Chinese.</strong> With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of Auto Domain, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.</p>
 </div>
 

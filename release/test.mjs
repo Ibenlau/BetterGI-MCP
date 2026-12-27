@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import './test-online.mjs'; // 生成 online.json 和 pack 的测试，先跑它
 import { readHighlights } from './online.mjs';
 import { pack } from './pack.mjs';
 
@@ -17,11 +18,11 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const VERSION = '0.68.0+mcp.20261213';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-pack-test-'));
 let passed = 0;
-// 四份说明顶部互相跳转的语言链接，和真文件一样只写文件名，中文名做 URL 编码
-const GUIDES = ['使用说明.html', 'guide.zh-Hant.html', 'guide.en.html', 'guide.ja.html'];
+// 两份说明顶部互相跳转的语言链接，和真文件一样只写文件名，中文名做 URL 编码
+const GUIDES = ['使用说明.html', 'guide.en.html', 'AI_SETUP_AND_USAGE.md'];
 const LANG_NAV = '<nav><a href="%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.html">简体中文</a>'
-  + ' <a href="guide.zh-Hant.html#faq">繁體中文</a> <a href=guide.en.html>English</a>'
-  + " <a href='./guide.ja.html'>日本語</a> <a href=\"#faq\">FAQ</a>"
+  + ' <a href=guide.en.html#faq>English</a>'
+  + " <a href='./guide.en.html'>English</a> <a href=\"#faq\">FAQ</a>"
   + ' <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">反馈</a></nav>';
 
 function put(file, content) {
@@ -44,29 +45,23 @@ function fixture(name) {
   put(path.join(off, 'Assets', 'Web', 'ScriptRepo', 'index.html'), '<html>repo</html>');
   put(path.join(off, 'User', 'config.json'), '{"不该被带走":true}');
   const repo = path.join(base, 'repo');
-  put(path.join(repo, 'BGI_MCP', 'server', 'server.mjs'), 'import { a } from "./manuals.mjs";\nawait import("../accounts/service.mjs");');
+  put(path.join(repo, 'BGI_MCP', 'server', 'server.mjs'), 'import { a } from "./manuals.mjs";');
   put(path.join(repo, 'BGI_MCP', 'server', 'manuals.mjs'), '// manuals');
   put(path.join(repo, 'BGI_MCP', 'server', 'win.ps1'), '# ps');
+  put(path.join(repo, 'BGI_MCP', 'server', 'attach.mjs'), '// attach');
+  for (const x of ['test-panel.ps1', 'test_data.json', 'core.test.mjs', 'fake-game.mjs']) put(path.join(repo, 'BGI_MCP', 'setup', x), '// test');
+  put(path.join(repo, 'BGI_MCP', 'accounts', 'accounts.mjs'), '// 切号器已经独立，不带');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'data', 'lang.json'), '{}');
   put(path.join(repo, 'BGI_MCP', 'server', 'test.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'server', 'test-logic.mjs'), '// test');
   put(path.join(repo, 'BGI_MCP', 'setup', 'setup.mjs'), '// setup');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'service.mjs'), '// accounts');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'accounts.mjs'), '// accounts');
-  for (const x of ['uac-free.ps1', 'win-accounts.ps1']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '# ps');
   put(path.join(repo, 'BGI_MCP', 'setup', 'undo.mjs'), '// undo');
-  for (const x of ['test.mjs', 'test-safety.mjs', 'test_data.json', 'core.test.mjs', 'fake-game.mjs']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '// test');
   // 安装程序只带编译好的 exe，源码和测试不进包
   for (const x of ['build.mjs', 'test-unit.mjs', 'test/UnitTests.cs', 'src/Seeds.cs']) put(path.join(repo, 'installer', x), '// installer');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'test-panel.ps1'), '# test');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'panel.ps1'), '# panel');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'panel-lang.json'), '{}');
-  for (const x of ['panel.xaml', 'panel-card.xaml', 'panel.ico', 'panel-common.ps1', 'panel-styles.xaml', 'panel-dark.json']) put(path.join(repo, 'BGI_MCP', 'accounts', x), '<x/>');
-  for (const x of ['panel.ps1', 'panel.xaml', 'panel-row.xaml', 'panel-lang.json', 'gui.mjs']) put(path.join(repo, 'BGI_MCP', 'setup', x), '<x/>');
-  for (const c of ['切换账号.cmd', 'Switch-Account.cmd']) put(path.join(repo, 'BGI_MCP', 'accounts', c), '@echo off\r\n');
-  put(path.join(repo, 'BGI_MCP', 'accounts', 'data', 'accounts.json'), '{}');
+  for (const x of ['panel.ps1', 'panel.xaml', 'panel-row.xaml', 'panel-lang.json', 'panel-common.ps1', 'panel-styles.xaml', 'panel-dark.json', 'panel.ico', 'gui.mjs']) put(path.join(repo, 'BGI_MCP', 'setup', x), '<x/>');
   put(path.join(repo, 'BGI_MCP', 'setup', '.gitattributes'), '*.cmd text eol=crlf\n');
   put(path.join(repo, 'BGI_MCP', 'setup', 'lang-en.mjs'), 'export default {};');
-  put(path.join(repo, 'BGI_MCP', 'setup', 'lang-zh-Hant.mjs'), 'export default {};');
+  put(path.join(repo, 'BGI_MCP', 'setup', 'lang-zh-Hans.mjs'), 'export default {};');
   put(path.join(repo, 'BGI_MCP', 'setup', '接入AI客户端.cmd'), '@echo off\r\nchcp 65001 >nul\r\n');
   put(path.join(repo, 'BGI_MCP', 'setup', 'Connect-AI-Client.cmd'), '@echo off\r\nchcp 65001 >nul\r\n');
   for (const f of ['反馈问题.cmd', 'Report-Problem.cmd']) put(path.join(repo, 'BGI_MCP', 'setup', f), '@echo off\r\n');
@@ -152,15 +147,15 @@ try {
     const has = (rel) => fs.existsSync(path.join(out, ...rel.split('/')));
     for (const rel of ['BetterGI.exe', 'BetterGI-MCP.update.exe', 'onnxruntime.dll', 'Assets/Config/示例.json', 'User/AutoFight/战斗.txt',
       'Assets/Map/Editor/index.html', 'Assets/Web/ScriptRepo/index.html', '接入AI客户端.cmd', 'Connect-AI-Client.cmd',
-      '切换账号.cmd', 'Switch-Account.cmd', 'BGI_MCP/accounts/panel.ps1', 'BGI_MCP/accounts/panel-lang.json', 'BGI_MCP/accounts/panel.xaml', 'BGI_MCP/accounts/panel-card.xaml', 'BGI_MCP/accounts/panel.ico', 'BGI_MCP/accounts/panel-common.ps1', 'BGI_MCP/accounts/panel-styles.xaml', 'BGI_MCP/setup/panel.ps1', 'BGI_MCP/setup/gui.mjs', ...GUIDES, 'BGI_MCP/node/node.exe', 'BGI_MCP/server/server.mjs', 'BGI_MCP/server/win.ps1', 'BGI_MCP/setup/setup.mjs',
-      'BGI_MCP/setup/lang-en.mjs', 'BGI_MCP/setup/lang-zh-Hant.mjs', 'BGI_MCP/accounts/service.mjs', 'BGI_MCP/accounts/uac-free.ps1',
+      'BGI_MCP/server/attach.mjs',
+      'BGI_MCP/setup/lang-en.mjs', 'BGI_MCP/setup/lang-zh-Hans.mjs',
       'LICENSES/BetterGI-GPL-3.0.txt', 'LICENSES/Node.js-LICENSE.txt', 'LICENSES/源码地址.txt', 'SHA256SUMS.txt']) {
       assert.ok(has(rel), `缺 ${rel}`);
     }
     for (const rel of ['BetterGI.update.exe', 'BetterGI.pdb', 'avcodec-ffmpeg-61.dll', 'x.lib', 'User/config.json',
       'BGI_MCP/server/test.mjs', 'BGI_MCP/server/test-logic.mjs', 'BGI_MCP/setup/.gitattributes',
-      'BGI_MCP/accounts/test.mjs', 'BGI_MCP/accounts/test-panel.ps1', 'BGI_MCP/accounts/test-safety.mjs', 'BGI_MCP/accounts/test_data.json',
-      'BGI_MCP/accounts/core.test.mjs', 'BGI_MCP/accounts/fake-game.mjs', 'installer', 'BGI_MCP/accounts/切换账号.cmd', 'BGI_MCP/accounts/data/accounts.json',
+      'BGI_MCP/setup/test-panel.ps1', 'BGI_MCP/setup/test_data.json', 'BGI_MCP/setup/core.test.mjs', 'BGI_MCP/setup/fake-game.mjs',
+      'installer', 'BGI_MCP/accounts/accounts.mjs', '切换账号.cmd', 'Switch-Account.cmd', 'BGI_MCP/setup/data/lang.json',
       'BGI_MCP/setup/接入AI客户端.cmd', 'BGI_MCP/setup/Connect-AI-Client.cmd']) {
       assert.ok(!has(rel), `不该有 ${rel}`);
     }
@@ -189,7 +184,7 @@ try {
     assert.equal(zip.get('BetterGI-MCP/LICENSES/源码地址.txt').data.toString('utf8'),
       fs.readFileSync(path.join(out, 'LICENSES', '源码地址.txt'), 'utf8'));
     assert.ok(zip.has('BetterGI-MCP/BGI_MCP/node/node.exe'));
-    assert.ok(zip.has('BetterGI-MCP/Connect-AI-Client.cmd') && zip.has('BetterGI-MCP/guide.ja.html'));
+    assert.ok(zip.has('BetterGI-MCP/Connect-AI-Client.cmd') && zip.has('BetterGI-MCP/guide.en.html'));
     assert.equal(zip.size, sums.length + 1 + [...zip.keys()].filter((k) => k.endsWith('/')).length);
   });
 
@@ -199,18 +194,17 @@ try {
     const { res } = quiet({ ...f.opts, repo: REPO }, f.nodeSha256);
     assert.equal(res.ok, true, res.problems?.join('\n'));
     const files = fs.readFileSync(path.join(f.opts.out, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').map((l) => l.slice(66));
-    for (const rel of ['server/manuals.mjs', 'server/group-start.mjs', 'server/problems.mjs', 'setup/undo.mjs', 'setup/gui.mjs',
-      'accounts/runner.mjs', 'accounts/errors.mjs', 'accounts/uid.mjs', 'accounts/win-accounts.ps1', 'accounts/uac-free.ps1']) {
+    for (const rel of ['server/manuals.mjs', 'server/group-start.mjs', 'server/problems.mjs', 'setup/undo.mjs', 'setup/gui.mjs', 'server/attach.mjs']) {
       assert.ok(files.includes(`BGI_MCP/${rel}`), `缺 BGI_MCP/${rel}`);
     }
     const stray = files.filter((r) => /(^|\/)(test|fake)[^/]*(\/|$)|\.test\.|\.(cs|csproj)$/i.test(r)
-      || /^(installer|release|tools|docs|site|report-server|script-server)\//i.test(r) || /^BGI_MCP\/(?!server\/|setup\/|accounts\/|node\/node\.exe$)/.test(r));
+      || /^(installer|release|tools|docs|site|report-server)\//i.test(r) || /^BGI_MCP\/(?!server\/|setup\/|node\/node\.exe$)/.test(r));
     assert.deepEqual(stray, []);
-    // 没带的只能是测试、隐藏文件、子文件夹（账号库）和已放到最外层的入口；冒出别的说明有新类型的文件要决定带不带
+    // 没带的只能是测试、隐藏文件、子文件夹（本机设置）和已放到最外层的入口；冒出别的说明有新类型的文件要决定带不带
     assert.deepEqual(res.skipped.filter((s) => !/（(测试|隐藏文件|子文件夹)）$/.test(s)), []);
   });
 
-  test('更新亮点：四语条数一样、不空着', () => {
+  test('更新亮点：两种语言条数一样、不空着', () => {
     const file = path.join(REPO, 'release', 'highlights.json');
     const { version } = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.match(version, /^\d+\.\d+\.\d+\+mcp\.(\d{8}(\.[2-9])?|YYYYMMDD)$/, '版本号写成这一版的，还没定日期时写 YYYYMMDD');
@@ -239,17 +233,22 @@ try {
     const f = fixture('dirty');
     put(path.join(f.pub, 'User', 'config.json'), '{}');
     put(path.join(f.pub, 'log', 'better-genshin-impact20261213.log'), 'log');
-    put(path.join(f.pub, 'Assets', 'Config', '本机.json'), JSON.stringify({ p: path.join(os.homedir(), 'BetterGI') + path.sep }));
+    const home = path.join(os.homedir(), 'BetterGI') + path.sep;
+    put(path.join(f.pub, 'Assets', 'Config', '本机.json'), JSON.stringify({ p: home }));
+    // Windows 的路径不分大小写，文本和二进制里怎么混写都算
+    put(path.join(f.pub, 'Assets', 'Config', '大写.json'), JSON.stringify({ p: home.toUpperCase() }));
+    put(path.join(f.pub, '混写.dll'), Buffer.from(`MZ ${[...home].map((c, i) => (i % 2 ? c.toUpperCase() : c.toLowerCase())).join('')}`, 'utf16le'));
     put(path.join(f.pub, 'Assets', 'Config', '别人.json'), '{"p":"D:\\\\Users\\\\zhangsan\\\\Desktop\\\\a.png"}');
     put(path.join(f.pub, 'Assets', 'Config', 'key.txt'), 'key = sk-ant-abcdefghijklmnopqrstuvwxyz0123');
+    put(path.join(f.pub, 'Assets', 'Config', 'jwt.txt'), `token = ${['eyJ' + 'hbGciOiJub25l', 'eyJ' + 'zdWIiOiJhbGljZSJ9', 'c2ln'].join('.')}`);
     put(path.join(f.repo, 'BGI_MCP', 'server', 'id_rsa'), 'x');
     put(path.join(f.repo, 'docs', 'guide.en.html'), `<html>${LANG_NAV}<p>C:\\Users\\lisi\\Desktop\\</p></html>`);
     put(path.join(f.pub, 'Connect-AI-Client.cmd'), 'echo old');
     const { res } = quiet(f.opts, f.nodeSha256);
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
-    for (const re of [/User\/config\.json/, /日志：log\//, /本机\.json[\s\S]*本机用户目录/,
-      /别人\.json[\s\S]*zhangsan/, /key\.txt[\s\S]*API 密钥/, /BGI_MCP\/server 里有疑似 SSH 私钥/,
+    for (const re of [/User\/config\.json/, /日志：log\//, /本机\.json.*本机用户目录/, /大写\.json.*本机用户目录/, /混写\.dll.*本机用户目录/,
+      /别人\.json[\s\S]*zhangsan/, /key\.txt[\s\S]*API 密钥/, /jwt\.txt.*登录令牌/, /BGI_MCP\/server 里有疑似 SSH 私钥/,
       /guide\.en\.html（来自仓库）[\s\S]*lisi/, /重名：Connect-AI-Client\.cmd/]) {
       assert.match(all, re);
     }
@@ -261,7 +260,7 @@ try {
     const f = fixture('missing');
     fs.rmSync(path.join(f.repo, 'BGI_MCP', 'setup', '接入AI客户端.cmd'));
     fs.rmSync(path.join(f.repo, 'docs', '使用说明.html'));
-    fs.rmSync(path.join(f.repo, 'docs', 'guide.ja.html'));
+    fs.rmSync(path.join(f.repo, 'docs', 'guide.en.html'));
     for (const x of ['server/manuals.mjs', 'setup/undo.mjs']) fs.rmSync(path.join(f.repo, 'BGI_MCP', ...x.split('/')));
     put(path.join(f.repo, 'BGI_MCP', 'setup', 'setup.mjs'), "import './test-undo.mjs';");
     put(path.join(f.repo, 'BGI_MCP', 'setup', 'test-undo.mjs'), '// test');
@@ -274,9 +273,9 @@ try {
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
     for (const re of [/缺双击入口 BGI_MCP\/setup\/接入AI客户端\.cmd/, /缺使用说明 docs\/使用说明\.html/,
-      /缺使用说明 docs\/guide\.ja\.html/, /server\.mjs 引用的 BGI_MCP\/server\/manuals\.mjs 不在发布包里/, /仓库里缺 BGI_MCP\/setup\/undo\.mjs/,
+      /缺使用说明 docs\/guide\.en\.html/, /server\.mjs 引用的 BGI_MCP\/server\/manuals\.mjs 不在发布包里/, /仓库里缺 BGI_MCP\/setup\/undo\.mjs/,
       /setup\.mjs 引用的 BGI_MCP\/setup\/test-undo\.mjs 不在发布包里/, /Connect-AI-Client\.cmd 的换行不是 CRLF/, /PenImc_cor3\.dll[\s\S]*SelfContained=false/, /找不到 BetterGI-MCP\.update\.exe/,
-      /Has\.License 1\.0\.0 没有许可证原文/, /官方 0\.68\.0 目录里缺 Assets\/Web\/ScriptRepo\/index\.html/]) {
+      /Has\.License 1\.0\.0 没有许可证原文/, /官方包目录里缺 Assets\/Web\/ScriptRepo\/index\.html/]) {
       assert.match(all, re);
     }
   });
@@ -284,7 +283,7 @@ try {
   test('说明里的相对链接失效：指出哪份说明、哪个链接，一个文件都不写', () => {
     const f = fixture('links');
     const en = path.join(f.repo, 'docs', 'guide.en.html');
-    put(en, fs.readFileSync(en, 'utf8').replace('guide.zh-Hant.html#faq', 'guide.zh-TW.html#faq')
+    put(en, fs.readFileSync(en, 'utf8').replace('guide.en.html#faq', 'guide.zh-TW.html#faq')
       .replace(encodeURIComponent('使用说明.html'), encodeURIComponent('使用說明.html')) + '<a href="../outside.html">x</a>');
     const { res } = quiet(f.opts, f.nodeSha256);
     assert.equal(res.ok, false);

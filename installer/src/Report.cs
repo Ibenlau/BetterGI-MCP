@@ -16,7 +16,7 @@ using Microsoft.Win32;
 namespace BetterGiMcp.Installer;
 
 /// <summary>
-/// 诊断报告：版本和环境、体检结论、最近的日志。出来的内容都已经脱敏。
+/// 诊断报告：版本和环境、AI 客户端的使用摘要、体检结论、最近的日志。出来的内容都已经脱敏。
 /// 不读 User 里的配置和脚本、不读 BGI_MCP/accounts/data、不截图
 /// </summary>
 internal sealed class Report
@@ -24,6 +24,9 @@ internal sealed class Report
     private const int MaxInfo = 10_000;
     private const int MaxLog = 100_000;
     private const int MaxLine = 600;
+    private const int MaxModel = 80;
+    private const int MaxSessions = 3;
+    private const int MaxSession = 1500;
     private const int TailLines = 200;
     private const int MaxProblems = 60;
     private const long MaxRead = 8L << 20;
@@ -41,7 +44,7 @@ internal sealed class Report
         _redactor = new Redactor(root);
         _version = Engine.InstalledVersion(root) ?? SelfVersion;
         _info = Cut(_redactor.Report(Info(root, from)), MaxInfo);
-        _log = _redactor.Report(Logs(root));
+        _log = _redactor.KnowsGroups ? _redactor.Report(LastLines(Logs(root), MaxLog * 4)) : "（没有权限读配置组的名字，没法从日志里去掉，所以没带日志）";
         if (_log.Length > MaxLog)
         {
             // 越靠后越有用，从前面删
@@ -53,13 +56,24 @@ internal sealed class Report
 
     private static string Cut(string text, int max) => text.Length <= max ? text : text.Substring(0, max) + "…";
 
-    internal string ToJson(string text) => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(new Dictionary<string, string>
+    /// <summary>脱敏之前先截短一些，免得几 MB 的日志算很久。只能整行去掉：从令牌中间断开，剩下的半截就认不出来了</summary>
+    private static string LastLines(string text, int max) => text.Length <= max ? text : text.Substring(text.IndexOf('\n', text.Length - max) + 1);
+
+    /// <param name="text">用户写的话</param>
+    /// <param name="model">用户选填的模型名称，MCP 协议里拿不到，只能请用户写</param>
+    internal string ToJson(string text, string model) => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(new Dictionary<string, string>
     {
-        ["id"] = _id, ["version"] = _version, ["text"] = _redactor.Text(text), ["info"] = _info, ["log"] = _log,
+        ["id"] = _id, ["version"] = _version, ["text"] = _redactor.Text(text), ["info"] = InfoWith(model), ["log"] = _log,
     });
 
     /// <summary>给用户看的全文，和发出去的一样</summary>
-    internal string Preview(string text) => $"{_redactor.Text(text)}\n\n{_info}\n\n{_log}\n".Replace("\r\n", "\n").Replace("\n", "\r\n");
+    internal string Preview(string text, string model) => $"{_redactor.Text(text)}\n\n{InfoWith(model)}\n\n{_log}\n".Replace("\r\n", "\n").Replace("\n", "\r\n");
+
+    private string InfoWith(string model)
+    {
+        var name = Cut(_redactor.Report(Regex.Replace(model, @"\s+", " ").Trim()), MaxModel);
+        return $"当前使用的模型：{(name.Length == 0 ? "没填" : name)}\n{_info}";
+    }
 
     private static string Info(string root, string from)
     {
@@ -72,12 +86,29 @@ internal sealed class Report
             $"安装位置：{Location(root)}",
             $"BetterGI：{(Shell.IsRunning(root) ? "开着" : "没开")}；游戏：{Game()}",
         };
+        lines.Add("\nAI 客户端使用摘要（只有次数和大小）：\n" + Sessions(root));
         if (ours)
         {
             lines.Add("\n体检：\n" + Check(root));
         }
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>MCP 服务端在本机记的次数，见 BGI_MCP/server/session-stats.mjs。每开一次客户端一份，只带最近几天的几份</summary>
+    private static string Sessions(string root)
+    {
+        try
+        {
+            var dir = new DirectoryInfo(Path.Combine(root, "log", "mcp-summary"));
+            var files = !dir.Exists ? new List<FileInfo>()
+                : dir.GetFiles("mcp-*.txt").Where(f => f.LastWriteTime > DateTime.Now.AddDays(-3)).OrderByDescending(f => f.LastWriteTime).Take(MaxSessions).ToList();
+            return files.Count == 0 ? "最近没用过" : string.Join("\n\n", files.Select(f => Cut(string.Join("\n", Read(f.FullName)), MaxSession)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"读不了：{e.GetType().Name}";
+        }
     }
 
     private static string Windows()
@@ -125,22 +156,23 @@ internal sealed class Report
         {
             using var process = new Process
             {
-                StartInfo = new ProcessStartInfo(node, $"\"{setup}\" check --lang zh-Hans --bgi-root \"{root}\"")
+                StartInfo = new ProcessStartInfo(node, $"{Privilege.Quote(setup)} check --lang zh-Hans --bgi-root {Privilege.Quote(root)}")
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
                 },
             };
+            // 两路输出各在自己的线程上来，超时以后也还会来
             var output = new StringBuilder();
-            void Collect(object _, DataReceivedEventArgs e)
+            void Add(string? line)
             {
                 lock (output)
                 {
-                    output.AppendLine(e.Data);
+                    output.AppendLine(line);
                 }
             }
 
-            process.OutputDataReceived += Collect;
-            process.ErrorDataReceived += Collect;
+            process.OutputDataReceived += (_, e) => Add(e.Data);
+            process.ErrorDataReceived += (_, e) => Add(e.Data);
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -151,7 +183,7 @@ internal sealed class Report
             else
             {
                 process.Kill();
-                output.AppendLine("（体检超过 25 秒没做完）");
+                Add("（体检超过 25 秒没做完）");
             }
 
             lock (output)
@@ -171,9 +203,16 @@ internal sealed class Report
         var dir = Path.Combine(root, "log");
         if (Directory.Exists(dir))
         {
-            // 每天一个文件，名字里是日期。昨天崩了今天才来反馈的很常见，所以带上前一个
-            var files = new DirectoryInfo(dir).GetFiles("better-genshin-impact*.log").OrderByDescending(f => f.Name).Take(2).ToList();
-            parts.AddRange(files.Where((f, i) => i == 0 || f.LastWriteTime > DateTime.Now.AddDays(-2)).Reverse().Select(f => $"== {f.Name} ==\n{Digest(Read(f.FullName))}"));
+            try
+            {
+                // 每天一个文件，名字里是日期。昨天崩了今天才来反馈的很常见，所以带上前一个
+                var files = new DirectoryInfo(dir).GetFiles("better-genshin-impact*.log").OrderByDescending(f => f.Name).Take(2).ToList();
+                parts.AddRange(files.Where((f, i) => i == 0 || f.LastWriteTime > DateTime.Now.AddDays(-2)).Reverse().Select(f => $"== {f.Name} ==\n{Digest(Read(f.FullName))}"));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                parts.Add($"日志文件夹读不了：{e.GetType().Name}");
+            }
         }
 
         if (File.Exists(Log.File))
@@ -217,7 +256,7 @@ internal sealed class Report
             var m = Head.Match(line);
             if (m.Success)
             {
-                entries.Add((m.Groups[1].Value, m.Groups[2].Value, new List<string> { line.Substring(m.Length) }));
+                entries.Add((m.Groups[1].Value, m.Groups[2].Value, new List<string> { Cut(line.Substring(m.Length), MaxLine) }));
             }
             else if (entries.Count > 0)
             {

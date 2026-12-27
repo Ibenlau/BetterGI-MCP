@@ -129,7 +129,7 @@ internal sealed class Transaction(string root)
 
         var steps = lines.Skip(1).Take(lines.Length - 2).Select(l => l.Split('\t')).ToList();
         if (!Regex.IsMatch(lines[0], @"^backup-[0-9]{1,20}\z") || steps.Any(s => s.Length != 3 || s[0] is not (Replace or Add or Delete)
-            || !Regex.IsMatch(s[1], @"^[0-9]{1,9}\z") || !Paths.IsSafeRelative(s[2]) || Paths.IsAccountData(s[2])))
+            || !Regex.IsMatch(s[1], @"^[0-9]{1,9}\z") || !Paths.IsSafeRelative(s[2]) || Paths.IsLocalData(s[2])))
         {
             return broken;
         }
@@ -257,13 +257,14 @@ internal sealed class Transaction(string root)
         stream.Flush(true);
     }
 
-    /// <summary>挪走而不是删掉：正在运行的程序删不掉，但能改名</summary>
+    /// <summary>挪走而不是删掉：正在运行的程序删不掉，但能改名。那个名字被占着、删不掉就换一个，不能因为它退不回去</summary>
     private static void MoveAway(string file, string to)
     {
         if (File.Exists(file))
         {
-            Paths.DeleteFile(to);
-            File.Move(file, to);
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            Paths.TryDelete(to);
+            File.Move(file, File.Exists(to) ? $"{to}.{Guid.NewGuid():N}" : to);
         }
     }
 
@@ -285,16 +286,18 @@ internal sealed class Transaction(string root)
                     continue;
                 }
 
+                // 换下来的新版放回 new 里，再试一次时不用重新下载
+                var fresh = Path.Combine(_stage, "new", index);
                 if (kind != Add && File.Exists(old))
                 {
-                    MoveAway(target, old + ".new");
+                    MoveAway(target, fresh);
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.Move(old, target);
                 }
-                else if (kind == Add && !File.Exists(Path.Combine(_stage, "new", index)))
+                else if (kind == Add && !File.Exists(fresh))
                 {
-                    // new 里已经没有，说明挪到位了；替换前这里没有文件，所以删掉就是退回
-                    MoveAway(target, old + ".new");
+                    // new 里已经没有，说明挪到位了；替换前这里没有文件，所以挪走就是退回
+                    MoveAway(target, fresh);
                     Paths.RemoveEmptyParents(root, path);
                 }
             }

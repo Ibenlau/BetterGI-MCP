@@ -4,40 +4,50 @@ import { randomUUID } from "node:crypto";
 import { connect } from "node:net";
 
 const VERSION = 2;
+/** 和 BetterGI 那边一样。不放宽：图转成 Base64 后就是答复的大头，AI 客户端也只收 1 MB 以内的工具结果，再大反而整个看不到 */
 const MAX_PAYLOAD = 1 << 20;
+const HEAD = 5;
 
 /** 管道不存在时为 "unavailable"；其余为 BetterGI 返回的错误码或 "timeout"、"denied"、"protocol"。 */
 export class ControlError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-export const controlPipe = (sid, lab) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control`;
+/** 只给自动测试用：设了 BGI_MCP_TEST_PIPE_SUFFIX，管道名后面加上它，几份测试同时跑也不会连到别人的假控制口，更连不到真的 BetterGI */
+const testSuffix = () => (process.env.BGI_MCP_TEST_PIPE_SUFFIX ? `.${process.env.BGI_MCP_TEST_PIPE_SUFFIX}` : "");
+
+export const controlPipe = (sid, lab) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control${testSuffix()}`;
 
 function once(pipe, operation, data, timeout, signal) {
   return new Promise((ok, fail) => {
     if (signal?.aborted) return fail(new ControlError("aborted", "操作已取消"));
     const requestId = randomUUID();
     const socket = connect(pipe);
-    let buffer = Buffer.alloc(0);
+    const chunks = [];
+    let got = 0, total = 0; // total：收到头部才知道一共有多少
     const end = (error, value) => { clearTimeout(timer); signal?.removeEventListener("abort", abort); socket.destroy(); error ? fail(error) : ok(value); };
     const timer = setTimeout(() => end(new ControlError("timeout", `BetterGI 在 ${timeout / 1000} 秒内没有答复，操作结果未知`)), timeout);
     const abort = () => end(new ControlError("aborted", "操作已取消")); // 断开后 BetterGI 会立即停下动作并抬键
     signal?.addEventListener("abort", abort);
     socket.once("connect", () => {
       const payload = Buffer.from(JSON.stringify({ version: VERSION, requestId, operation, ...(data && { data }) }));
-      const head = Buffer.alloc(5);
+      const head = Buffer.alloc(HEAD);
       head.writeUInt32LE(payload.length);
       head[4] = 1;
       socket.write(Buffer.concat([head, payload]));
     });
+    // 一张图会分成好多段来，收齐了才拼，只拼一次
     socket.on("data", (chunk) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.length < 5) return;
-      const length = buffer.readUInt32LE();
-      if (length > MAX_PAYLOAD || buffer[4] !== 1) return end(new ControlError("protocol", "控制口答复格式不正确"));
-      if (buffer.length < 5 + length) return;
+      chunks.push(chunk);
+      got += chunk.length;
+      if (!total && got >= HEAD) {
+        const head = Buffer.concat(chunks, HEAD), length = head.readUInt32LE();
+        if (length > MAX_PAYLOAD || head[4] !== 1) return end(new ControlError("protocol", "控制口答复格式不正确"));
+        total = HEAD + length;
+      }
+      if (!total || got < total) return;
       let reply;
-      try { reply = JSON.parse(buffer.toString("utf8", 5, 5 + length)); } catch { return end(new ControlError("protocol", "控制口答复不是有效的 JSON")); }
+      try { reply = JSON.parse(Buffer.concat(chunks, total).toString("utf8", HEAD)); } catch { return end(new ControlError("protocol", "控制口答复不是有效的 JSON")); }
       if (reply.requestId !== requestId) return end(new ControlError("protocol", "控制口答复与请求不匹配"));
       if (reply.success !== true) return end(new ControlError(reply.errorCode || "failed", reply.errorMessage || "BetterGI 拒绝了请求"));
       end(null, reply.data ?? {});

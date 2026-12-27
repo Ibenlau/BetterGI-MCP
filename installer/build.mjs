@@ -37,11 +37,15 @@ export function build({ hpatchz, version, out, keys = path.join(DIR, 'update-key
   const m = /^(\d+\.\d+\.\d+)\+mcp\.\d{8}(\.\d+)?$/.exec(version);
   if (!m) throw new Error(`版本号要写成 0.68.0+mcp.20261213 这样：${version}`);
   if (fs.existsSync(out)) throw new Error(`输出目录已经存在，请换个名字：${out}`);
-  execFileSync('dotnet', ['build', path.join(DIR, 'BetterGI-MCP.Installer.csproj'), '-c', 'Release', '-nologo', '-clp:ErrorsOnly',
+  // 每次都完整重编：只换了公钥、版本号没变时，增量编译不会重编，上一次的公钥（比如测试用的）会留在里面
+  execFileSync('dotnet', ['build', path.join(DIR, 'BetterGI-MCP.Installer.csproj'), '-c', 'Release', '--no-incremental', '-nologo', '-clp:ErrorsOnly',
     `-p:HPatchz=${checkTool(hpatchz, 'hpatchz')}`, `-p:UpdateKeys=${checkKeys(keys)}`, `-p:InformationalVersion=${version}`, `-p:FileVersion=${m[1]}.0`, '-o', path.resolve(out)], { stdio: 'inherit' });
   // 旁边的 .config 只写着要 .NET Framework 4.8，Windows 10 1903 以上自带，不用一起发
   for (const f of fs.readdirSync(out)) if (f !== UPDATER) fs.rmSync(path.join(out, f), { recursive: true });
-  return path.join(path.resolve(out), UPDATER);
+  const exe = path.join(path.resolve(out), UPDATER);
+  // 嵌错公钥的更新程序发出去，用户以后就再也更新不了
+  if (!fs.readFileSync(exe).includes(fs.readFileSync(keys))) throw new Error(`编译出来的更新程序里不是这份公钥表：${keys}`);
+  return exe;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
