@@ -1,21 +1,17 @@
 {
-  "version": "0.69.0+mcp.20261227",
+  "version": "0.69.0+mcp.20261228",
   "zh-Hans": [
-    "同步到官方 BetterGI 0.69.0，适配原神 7.3：新秘境、新首领、新传送点，传送更稳",
-    "新版不再自带“切换账号”。你原来的切号窗口和存过的账号都还在文件夹里，双击“切换账号.cmd”照样能用，只是以后不再更新",
-    "界面和说明书只留简体中文和英文。以前把游戏语言选成日语的，更新后会变回简体中文，请到 BetterGI 设置里自己改",
-    "自动录制占的磁盘少了约三分之二，“MCP”页多了“停止整理”",
-    "AI 能跟着任务导航的星光自己走（测试中，请在旁边看着）；看画面、查状态也更快",
-    "拦下 AI 误点充值、购买的检查更严，提交任务道具不再被误拦",
-    "可以接入 DeepSeek Harness、Codex、Claude Code、TRAE；换了会话，AI 能接着上次的做"
+    "AI 可以在“桌面分身”里玩（测试中）：不抢你的鼠标键盘，在“MCP”页打开，用法看使用说明第 6 节",
+    "在分身里急停按 Ctrl+Alt+F12，用完点“注销分身”把内存还回来",
+    "能打怪拿材料了：说“凑 10 个名刀镡”，AI 挑路线去打，够了就停；要先订阅“敌人与魔物”路线",
+    "走到跟前没有交互提示时，AI 会自己在附近找一圈；原地绕圈会提醒它换办法",
+    "看图更省：小块截图不再放得老大，看四周的六张图拼成一张"
   ],
   "en": [
-    "Now based on the official BetterGI 0.69.0 for Genshin Impact 7.3: a new domain, a new boss, new waypoints and more reliable teleporting",
-    "New versions no longer include account switching. Your account window and saved accounts are still in the folder: double-click Switch-Account.cmd to keep using them. They just won’t get updates",
-    "Our windows and guides now come in Simplified Chinese and English only. If you had set the game language to Japanese, it goes back to Simplified Chinese, so please change it in BetterGI’s settings",
-    "Auto recording uses about two thirds less disk space, and the “MCP” page has a button to stop processing a recording",
-    "The AI can walk along the quest navigation trail by itself (in testing, so keep an eye on it), and it reads the screen and checks status faster",
-    "Checks that stop the AI from clicking top-ups and purchases miss less, and handing in quest items is no longer blocked by mistake",
-    "Works with DeepSeek Harness, Codex, Claude Code and TRAE, and the AI can pick up where it left off in a new session"
+    "The AI can play in a virtual desktop (beta), so it leaves your mouse and keyboard alone. Turn it on on the “MCP” page; section 6 of the guide shows how",
+    "To stop it there in a hurry, press Ctrl+Alt+F12. When you're done, click “Sign Out” on the “MCP” page to free the memory",
+    "The AI can fight enemies for materials: say what you need and how many, and it picks routes and stops when you have enough. Subscribe to the enemy routes first",
+    "If there is no prompt when it arrives, the AI looks around nearby for one, and it is warned when it keeps going in circles",
+    "Fewer image tokens: small crops are no longer blown up, and a look around now comes as one picture instead of six"
   ]
 }

@@ -126,9 +126,11 @@ const SEQUENCE = `# 连着做动作（act_sequence）和各动作的细则
 ## 各动作的细则
 - look：水平方向按小地图核对到位，yawErrorDeg 是剩余误差；俯仰是估计值，以画面为准。yawDeg 是绝对方位，pitchDeg 却是在当前俯仰上再增减，每给一次就再抬一次，抬过头了就给负数。
 - look_at：centered 为 false 或 null 时看新画面，按新位置再用一次。对准后目标常被角色挡住，属于正常。
-- look_around：看中哪张图，先用 look 转到那张图的 yawDeg，再用 look_at。没找到目标时换个站位再看一圈，角色和跟随的宠物会挡住画面中间。
-- move：走路约每秒 2–4 米，冲刺更快但耗体力，靠近悬崖、水边时用短时间。停下的原因在 stopReason；prompt 是当前的提示，为 null 表示滑过了头、没能退回。viewStill 为 true 是走完画面几乎没变，多半被挡住了，换方向绕开。活动里俯视地图的界面，move 用来平移地图。
+- look_around：看中哪一格，先用 look 转到那一格上方标的 yawDeg，看新画面再用 look_at；yaws 是六格的方位，和图上标的一样。没找到目标时换个站位再看一圈，角色和跟随的宠物会挡住画面中间。
+- move：走路约每秒 2–4 米，冲刺更快但耗体力，靠近悬崖、水边时用短时间。停下的原因在 stopReason；prompt 是当前的提示，为 null 表示滑过了头、没能退回。viewStill 为 true 是走完画面几乎没变，多半被挡住了，换方向绕开。正在追踪任务时，move、interact、teleport、fight、act_sequence 的结果里带着 quest（任务）、distanceM（还有几米）、height（高处或低处），不用再截小图去认。
+- move 找路：平视时画面里看不到地平线、天空，整面都是墙或山壁，说明前面过不去。不要硬走、硬爬，先 look 左右各转 45–90 度，朝看得到远处、开阔的那边走，绕过去再转回目标方向；几边都是墙就 open map 找别的锚点。怕前面是悬崖时用 follow_guide 的 lookOnly 往下看。活动里俯视地图的界面，move 用来平移地图。
 - interact：changed 为 false 说明多半没起作用；为 null 表示画面本来就在动，看不出来，要看新画面。有几个提示并列时，按的是选中的那个，先用 scroll 切换。对话中也用它推进；大段剧情不要一句句按，写一个只有 talk 一步的 AI 脚本。
+- interact 的 search：已经走到跟前、只差一两步没出提示时用。朝左、前、右、后越走越远地找，最多 8 秒、离原地两三米，不转镜头；出现提示就停下并按交互键，没找到就不按。攀上墙、滑翔、血条变红会停。悬崖边、水边、附近有怪时不要用；找过一次还没有，就看画面重新对准，不要连着用。
 - scroll：在大世界里切换并列的交互提示时（例如合成台和任务痕迹挨在一起），x、y 不起作用，填 500 即可，一格换一个；prompt、promptAfter 是切换前后选中的提示，选对了再 interact。在界面里先用小的格数看一次能翻多少，滚动后条目的位置会变，按新画面重新读坐标；changed 为 false 多半是已经到头，或位置不在列表上。
 - click_ui：点了以后镜头或界面会移动的（例如活动里的角色头像），先看新画面再点下一处。活动里的实时战斗界面有暂停按钮时，暂停中多半也能下命令，可以先暂停、看清再点。
 - open：打开大地图时游戏会暂停。正在掉血、涨严寒或附近有怪，又要想一想时，先打开 map 停住，想好了再用 back 回来。
@@ -137,7 +139,7 @@ const SEQUENCE = `# 连着做动作（act_sequence）和各动作的细则
 - use_special：scene 例如稻妻带着雷种子飞向雷极，图标出现时才有用。靠近纳塔的龙魂烛时也是它，按了附身成龙；附身后 motion 可能一直是 glide，不要当真。附身绒翼龙时，jump 给 glide: true 是起飞，在空中按住空格（AI 脚本的 hold jump）是升高。
 - aim_shot：没射中时，按射出前准星与目标的偏差修正坐标再射。满蓄力才带元素。
 - set_time：timeSet 为 true 才是已核对改成；null 是没看清，看新画面判断；false 是没改成，原因在 problem。from、to、now 是读到的原时间、表盘时间、改后时间，day 是“今日”或“次日”，误差 2 分钟左右。离目标只剩半小时左右时会走到第二天的那个时刻，不想跨天就直接等：游戏里 1 分钟是现实 1 秒。
-- follow_guide：它反复停稳、按 V、看地上的金色星光、转向、往前走一段；任务没在追踪会先按一次 V 开始追踪。result：arrived 任务栏距离到了 5 米内；prompt 出现了交互提示（多半是要对话的人），接着用 interact；quest_changed 任务进了下一步，这三种算走到了。no_trail 没看到星光（在搜索范围里、太远、白天浅色地面或被挡住），stuck 走不动了，left_route 攀上了墙、滑翔或掉下去了，low_health 血条变红，time_up 到时间还没到，按 note 处理，还在路上就再用一次。quest、distanceM、height 是任务栏写的任务、剩余距离和高处/低处，不用再截小图去认。
+- follow_guide：它反复停稳、按 V、看地上的金色星光、转向、往前走一段；任务没在追踪会先按一次 V 开始追踪。result：arrived 任务栏距离到了 5 米内，还没有交互提示（searched 为 true 是已经在附近找过一圈，不用再 search，看画面找目标）；prompt 出现了交互提示（多半是要对话的人），接着用 interact；quest_changed 任务进了下一步，这三种算走到了。no_trail 没看到星光（在搜索范围里、太远、白天浅色地面或被挡住），stuck 走不动了，left_route 攀上了墙、滑翔或掉下去了，low_health 血条变红，time_up 到时间还没到，按 note 处理，还在路上就再用一次。quest、distanceM、height 是任务栏写的任务、剩余距离和高处/低处，不用再截小图去认。
 - follow_guide 的 lookOnly：镜头压到底、拉到最远，按 V 看一眼再回正，约 5 秒，result 为 looked。图里只有脚边几米，用来看路从哪边开始、旁边是不是悬崖、楼梯，看不出远处。guideVisible 是有没有认到星光；guideYawDeg 是路线开始的方位，可以直接给 look 的 yawDeg，读不出朝向时改给 guideTurnDeg（向右为正）。图的上方是那张图 yawDeg 的方向。看完镜头会停在拉到最远的位置。
 `;
 

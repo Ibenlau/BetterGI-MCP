@@ -6,10 +6,14 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { attendance, inTestScope, lastTaskState, startEvidence, statusProblem, taskState, userChoices, waitingForUser } from "./bgi.mjs";
+import { dirname, join, sep } from "node:path";
+import { attendance, inTestScope, statusProblem, userChoices } from "./bgi.mjs";
+import { lastTaskState, startEvidence, taskState, waitingForUser } from "./task-log.mjs";
+import { adoptChild, isGameElsewhere } from "./desktop.mjs";
 import { createLogs, parseLog } from "./logs.mjs";
-import { createScripts, labelledCount, pickBatch, pickRoute, refreshAt } from "./scripts.mjs";
+import { labelledCount, pickBatch, pickRoute, refreshAt } from "./routes.mjs";
+import { findMonster, monstersOf, pickFights, worth } from "./monsters.mjs";
+import { createScripts } from "./scripts.mjs";
 import { describeRun } from "./aiscripts.mjs";
 import { clearReplaced } from "./leftovers.mjs";
 import { attachGame } from "./attach.mjs";
@@ -40,6 +44,12 @@ assert.ok(tag("E01").includes(howToFix("E01")));
 assert.equal(tag("E01"), "（环境问题 E01）");
 // BetterGI 权限不够时要说出来；旧版没有这一项，不能误报
 assert.deepEqual([{ inputBlocked: true }, { inputBlocked: true, actionsAllowed: false }, { inputBlocked: false, elevated: false }, { actionsAllowed: true }, { actionsAllowed: false }].map((state) => statusProblem({ state })), ["E17", "E17", null, null, "E10"]);
+assert.deepEqual([{ noChild: true, unreachable: true }, { others: true, noChild: true }, { elsewhere: true, state: { actionsAllowed: true } }].map(statusProblem), ["E18", "E02", "E20"]);
+// 从主桌面读不到分身里进程的路径：进程号和目录都对得上才认，别人的仍算另一份
+const inChild = { name: "BetterGI", pid: 7, path: null, sessionId: 2 }, bgiDir = join(tmpdir(), "BetterGI");
+assert.deepEqual([{ processId: 7, root: bgiDir.toUpperCase() + sep }, { processId: 8, root: bgiDir }, { processId: 7, root: join(bgiDir, "x") }, { processId: 7 }, null]
+  .map((s) => adoptChild([inChild], s, bgiDir)[0].path), [join(bgiDir, "BetterGI.exe"), null, null, null, null]);
+assert.deepEqual([[[], 1], [[{ sessionId: 2 }], 1], [[{ sessionId: 1 }, { sessionId: 2 }], 1], [[{ sessionId: 2 }], undefined]].map((x) => isGameElsewhere(...x)), [false, true, false, false]);
 const listed = readFileSync(new URL("../setup/README.md", import.meta.url), "utf8");
 const numbers = [...new Set([..."problems.mjs bgi.mjs scripts.mjs ../setup/checks.mjs".split(" ").flatMap((f) => readFileSync(new URL(f, import.meta.url), "utf8").match(/\bE\d\d\b/g))])];
 for (const id of numbers) assert.ok(listed.includes(`| ${id} |`), `${id} 没写进 setup/README.md 的总表`);
@@ -176,7 +186,7 @@ function fakeBgi({ bag, yields = {}, fail = [], hold = false, cancelled = null, 
             game.ran.push(name);
             if (fail.includes(name)) return { name, status: "failed" };
             for (const [item, n] of Object.entries(yields[name] ?? {})) game.bag[item] = (game.bag[item] ?? 0) + n;
-            if (!game.noRecords) game.record(name);
+            if (!game.noRecords && !data.skipHistory) game.record(name);
             return { name, status: "succeeded" };
           }) };
         });
@@ -199,7 +209,7 @@ function setup(routes, options) {
   const install = (path) => {
     const f = join(root, "User", "AutoPathing", path);
     mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, JSON.stringify({ info: {}, positions: (options.actions?.[path] ?? []).map((action) => ({ action })) }));
+    writeFileSync(f, JSON.stringify({ info: {}, positions: (options.actions?.[path] ?? []).map((x) => (typeof x === "string" ? { action: x } : x)) }));
   };
   routes.forEach(install);
   const game = fakeBgi(options);
@@ -307,6 +317,38 @@ try {
   assert.deepEqual([got.state, got.ran.at(-1).routes], ["cancelled", [{ route: K[0], status: "succeeded" }, { route: K[1], status: "cancelled" }]]);
   assert.deepEqual(t.recorded(), [K[0]]);
   assert.match(got.notes.join(), /还没数/, "中断的那批可能已经采到一些，不能让人以为是 0");
+
+  // 打怪拿材料：怪物名、哪一阶的材料名都能找到；低阶按 3 合 1 折算，高阶不往下拆
+  assert.deepEqual(["野伏众", "海乱鬼", "名刀镡", "风车菊"].map((x) => findMonster(x) && [findMonster(x).drops[0], findMonster(x).tier]), [["破旧的刀镡", null], ["破旧的刀镡", null], ["破旧的刀镡", 2], null]);
+  assert.deepEqual([worth([10, 4, 1], 2), worth([10, 4, 1], 1), worth([10, 4, 1], 0), worth([10, 4, 1], null)], [3, 7, 10, 15]);
+  const fights = (gap, tier, perFight) => pickFights([36, 14, 12, 7, 2].map((n) => ({ fights: Array(n) })), gap, tier, perFight).fights.length;
+  assert.deepEqual([fights(12, 0), fights(12, null), fights(10, 1), fights(20, 2), fights(12, 0, 6), fights(5, 0, 0)], [12, 12, 36, 36, 2, 7], "挑刚好够的，都不够才挑最多的");
+  const foe = (...path) => join("敌人与魔物", ...path), fight = (...xs) => xs.map((x) => ({ action: "fight", x, y: 0 }));
+  assert.deepEqual([foe("蕈兽", "蕈兽@甲", "1.json"), foe("雷火大蕈", "1.json"), foe("愚人众风役人", "地方传奇@乙", "1.json")].map((p) => monstersOf(p).map((m) => m.drops[0])), [["蕈兽孢子"], ["失活菌核"], []]);
+  assert.deepEqual(monstersOf(foe("丘丘人射手", "1.json")).map((m) => m.drops[0]), ["锐利的箭簇", "破损的面具"], "没有专打丘丘人的路线，借用射手的");
+  const [Y1, Y2, Y3, Y4] = [foe("野伏众", "野伏众@甲", "1.json"), foe("野伏众", "野伏众@甲", "2.json"), foe("野伏众", "野伏众@乙", "3.json"), foe("野伏众", "野伏众@乙", "4.json")];
+  const LOW = "破旧的刀镡", MID = "影打刀镡", TOP = "名刀镡";
+  const foes = { actions: { [Y1]: fight(0, 500, 1000), [Y2]: fight(3000, 4000), [Y3]: fight(30, 530), [Y4]: fight(9000) }, yields: { [Y1]: { [LOW]: 3 }, [Y2]: { [LOW]: 3 }, [Y3]: { [LOW]: 99 }, [Y4]: { [LOW]: 3 } } };
+  t = setup([Y4, Y3, Y2, Y1], { bag: { [LOW]: 0, [MID]: 0, [TOP]: 5 }, ...foes });
+  got = await gather(t.scripts, { material: TOP, amount: 1 });
+  // Y3 和 Y1 打的是同一群怪，不去；前两条只掉低阶，折不成一个名刀镡，不能当成白跑
+  assert.deepEqual([got.state, got.gained, t.game.ran, t.game.batches], ["done", 1, [Y1, Y2, Y4], [1, 1, 1]]);
+  assert.deepEqual([got.bag, t.game.bag[TOP]], [{ [LOW]: 9, [MID]: 0, [TOP]: 5 }, 5]);
+  assert.match(got.notes.join(), /3 个低阶合 1 个高阶/);
+  // 刚打过的不再去，和它重叠的 Y3 也不去；去别人的世界时不管刷新，也不动自己世界的记录，但这一次里仍不重复打
+  t.game.ran.length = 0;
+  const book = () => readFileSync(join(t.game.root, "User", "McpRoutes.json"), "utf8"), mine = book();
+  assert.deepEqual([(await gather(t.scripts, { material: "野伏众", amount: 1 })).state, t.game.ran], ["incomplete", []]);
+  got = await gather(t.scripts, { material: "野伏众", amount: 9, ignoreCd: true });
+  assert.deepEqual([got.state, got.gained, t.game.ran, book()], ["done", 9, [Y1, Y2, Y4], mine]);
+  assert.doesNotMatch(got.notes.join(), /没有记下/);
+  // 打输一条接着跑下一条；关了拾取只提醒
+  t = setup([Y1, Y2, Y4], { bag: { [LOW]: 0 }, ...foes, fail: [Y1] });
+  writeFileSync(join(t.game.root, "User", "config.json"), JSON.stringify({ autoFightConfig: { pickDropsAfterFightEnabled: false, kazuhaPickupEnabled: false } }));
+  got = await gather(t.scripts, { material: LOW, amount: 3 });
+  assert.deepEqual([got.state, t.game.ran], ["done", [Y1, Y2]]);
+  assert.match(got.notes.join(), /扫描掉落物光柱.*都关着/);
+  await assert.rejects(async () => t.scripts.startGather({ material: "丘丘人", amount: 1 }), /脚本仓库里订阅“敌人与魔物”/);
 
   // 一键订阅：整类没有时才提议，订阅完马上能查到
   t = setup([A3], { bag: {} });

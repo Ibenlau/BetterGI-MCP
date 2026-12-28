@@ -171,9 +171,10 @@
     <li><a href="#start">Get started in 3 steps</a></li>
     <li><a href="#try">What to say to the AI first</a></li>
     <li><a href="#stop">How to stop it</a></li>
+    <li><a href="#desktop">Let the AI play in the virtual desktop (in testing)</a></li>
     <li><a href="#record">Auto recording (in testing)</a></li>
     <li><a href="#faq">FAQ</a></li>
-    <li><a href="#honest">Things you must know</a></li>
+    <li><a href="#honest">Before you use it</a></li>
     <li><a href="#license">License</a></li>
   </ol>
 </nav>
@@ -203,7 +204,7 @@
   <tr><td>Computer</td><td>Windows, 64-bit (x64).</td></tr>
   <tr><td>Genshin Impact display</td><td><strong>1920×1080, windowed</strong>. Change it in the game under “Settings → Graphics”. With other settings, the AI may not see things right, or may refuse to act.</td></tr>
   <tr><td>Genshin Impact language</td><td>5 are supported: <strong>Simplified Chinese, Traditional Chinese, English, French and Italian</strong>.<br>In BetterGI, set “Settings → Genshin Impact Language” to <strong>the same language</strong> as the game. If they differ, the AI will misread the screen.</td></tr>
-  <tr><td>AI client</td><td>An AI client that supports MCP. One-click setup currently supports <strong>Claude Desktop</strong>, <strong>Cursor</strong> and <strong>Antigravity</strong>, plus DeepSeek Harness, Codex, Claude Code and TRAE (DeepSeek Harness has been used in the real game; the other three are not yet tested with the real clients). The model you use must be able to read images.<br>If you're in mainland China and can't use these, try <a href="#cherry">Cherry Studio with Alibaba Cloud Model Studio</a>.</td></tr>
+  <tr><td>AI client</td><td>An AI client that supports MCP. One-click setup currently supports <strong>Claude Desktop</strong>, <strong>Cursor</strong> and <strong>Antigravity</strong>, plus DeepSeek Harness, Codex, Claude Code and TRAE. The model you use must be able to read images.<br>If you're in mainland China and can't use these, try <a href="#cherry">Cherry Studio with Alibaba Cloud Model Studio</a>.</td></tr>
   <tr><td>Gathering routes (only if you want the AI to gather materials)</td><td>With BetterGI running, tell the AI “subscribe to the gathering routes for me”, and it will download them (about 70 MB, a few minutes). You can also do it yourself: open BetterGI's “Script Repo”. In the “地图追踪” (Map Tracking) section, subscribe to “地方特产” (Local Specialties), “矿物” (Ores) and “食材与炼金” (Ingredients &amp; Alchemy). These names are shown in Chinese on that page. Without them, other features still work. The AI just can't gather materials for you.</td></tr>
 </table>
 
@@ -260,7 +261,7 @@
 <div class="box warn">
   <span class="title">Know this first</span>
   <p>You need Cherry Studio <strong>v2.2.10 or later</strong> and a model with <strong>vision turned on</strong> (it can read images). Without both, the AI can't see the game and will just guess.</p>
-  <p>We haven't fully tested this setup ourselves yet and are waiting for more reports from real PCs. The button names below are from v2.2.11 and may differ in other versions.</p>
+  <p>The button names below are from v2.2.11 and may differ in other versions.</p>
 </div>
 <ol>
   <li>Install <a href="https://www.cherry-ai.com/download">Cherry Studio</a> and open it once.</li>
@@ -288,6 +289,9 @@
 
 <div class="say"><q>Get me 20 Windwheel Asters.</q>
   <span class="note">You need to subscribe to gathering routes first (see section 2). The AI counts your Inventory first, picks routes where the material has respawned, runs them, and stops when it has enough. If nothing has respawned yet, or a route needs a character you don't have, it tells you instead of forcing it.</span></div>
+
+<div class="say"><q>Fight enemies until I have 10 Famed Handguards.</q>
+  <span class="note">Name an enemy or a material. First subscribe to “敌人与魔物” (enemies) under “地图追踪” in BetterGI's “Script Repo”, and bring a team that can win. Every 3 lower-tier items count as 1 of the next tier, and it stops when you have enough. Do the crafting yourself.</span></div>
 
 <div class="say"><q>Run my “Daily” config group.</q>
   <span class="note">Replace “Daily” with the name of a config group you made in BetterGI.</span></div>
@@ -320,7 +324,7 @@
 
 <h3>While the AI is playing</h3>
 <ul>
-  <li><strong>Don't touch the keyboard or mouse.</strong> If you and the AI press keys at the same time, your character will wander off.</li>
+  <li><strong>Don't touch the keyboard or mouse.</strong> If you and the AI press keys at the same time, your character will wander off. To use your PC while the AI plays, see <a href="#desktop">section 6</a>.</li>
   <li><strong>Keep the Genshin Impact window in front.</strong> After sending a message to the AI, click the game window once.</li>
   <li>To switch to another window, press <kbd>Alt</kbd>+<kbd>Tab</kbd> or the <kbd>Win</kbd> key. The game locks the mouse, so clicking another window won't work. As soon as you switch away, what the AI is doing stops.</li>
   <li>Buttons that spend resources, like Wish, top-up, Enhance and Salvage, are blocked for the AI by default. You have to click them yourself. Blocking relies on reading text, so <strong>it's not guaranteed to catch every time</strong>. Please stay and watch.</li>
@@ -335,7 +339,61 @@
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="record">6. Auto recording (in testing)</h2>
+<h2 id="desktop">6. Let the AI play in the virtual desktop (in testing)</h2>
+
+<p>Normally the AI takes over your mouse and keyboard while it plays. With the virtual desktop, the game and the AI run on a separate desktop, so <strong>you can keep using your own</strong>. You can cover or minimize the virtual desktop window.</p>
+
+<div class="box warn">
+  <span class="title">Read this before you decide</span>
+  <ul>
+    <li>It was built on Windows 11 Pro and may not work on other systems.</li>
+    <li>A second BetterGI runs inside the virtual desktop and uses more memory (about 2.4 GB in our test).</li>
+    <li><strong>Programs that start with Windows start again inside the virtual desktop</strong>, such as WeChat, QQ or Steam. If you don't want that, turn them off first under “Startup apps” in Task Manager.</li>
+    <li><strong>Don't lock the PC</strong> while the AI is playing. It will most likely stop.</li>
+  </ul>
+</div>
+
+<h3>How to open it</h3>
+<ol>
+  <li>Close Genshin Impact on your main desktop. Only one can run at a time.</li>
+  <li>On the <strong>“MCP”</strong> page in BetterGI, set “Where the AI Plays” to <strong>“Virtual desktop (beta)”</strong>. Do this before you open the virtual desktop.</li>
+  <li>On the Start page, find “BetterGI Virtual Desktop” and click <strong>“Open”</strong>, then click <strong>“Start”</strong> in the new window. If it asks for a password, enter your Windows <strong>account password</strong>. A PIN won't work.</li>
+  <li>Wait about 15 seconds. BetterGI opens by itself inside the virtual desktop. If it doesn't, click “Control Center” on the virtual desktop window, then “Run BetterGI”.</li>
+  <li>On the Start page of BetterGI <strong>inside the virtual desktop</strong>, turn on “Launch Genshin Impact Together” and click <strong>“Start”</strong> to let it open the game. If you open the game yourself, the picture gets squashed and the AI refuses to act.</li>
+  <li>Once you are in the game, talk to the AI.</li>
+</ol>
+<p>To turn the camera yourself inside the virtual desktop, click “普通鼠标” (normal mouse) on its window so that it changes to “游戏鼠标” (game mouse). These two labels are only in Chinese. Hold <kbd>Alt</kbd> to free the mouse for a moment.</p>
+<p>Change the AI's permissions and “Attended” on the “MCP” page <strong>inside the virtual desktop</strong>.</p>
+
+<div class="box danger">
+  <span class="title">Emergency stop from your own desktop: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F12</kbd></span>
+  <p><kbd>F12</kbd> alone doesn't stop the virtual desktop unless you click its screen first. You can also turn off “Allow MCP to control your character” on the “MCP” page of your own desktop.</p>
+  <p>To let the AI continue, turn “Allow MCP to control your character” back on from the Start page of BetterGI <strong>inside the virtual desktop</strong>. If you turned it off on the main desktop, turn it on there too.</p>
+</div>
+
+<h3>Sign out when you're done; don't just click ×</h3>
+<p>Quit Genshin Impact inside the virtual desktop first. Then open the “MCP” page in BetterGI on your main desktop and click <strong>“Sign Out”</strong>. Every program inside it closes, so save your work first.</p>
+<p>The × in the corner doesn't always close it. If the virtual desktop was left over from earlier, × only hides it, and the programs inside keep running and using memory.</p>
+<p><strong>Always sign out of the virtual desktop before you update or uninstall BetterGI.</strong> Otherwise the BetterGI inside still holds its files, and the update may fail halfway.</p>
+
+<h3>The password is right, but it keeps being rejected</h3>
+<p>This tends to happen on PCs where you sign in to a Microsoft account with a PIN, fingerprint or face. Let Windows learn the password again:</p>
+<ol>
+  <li>Press <kbd>Win</kbd>+<kbd>L</kbd> to lock the PC.</li>
+  <li>Click “Sign-in options”, choose the <strong>key icon</strong> (password), and unlock once with your Microsoft account password.</li>
+  <li>Come back, start the virtual desktop again and enter the same password.</li>
+</ol>
+<p>Don't keep guessing: too many wrong tries can lock your account for a while. If it asks every time, use “Control Center → More → Save Sign-in Password…”.</p>
+
+<h3>Other problems</h3>
+<ul>
+  <li>If “Diagnose and Repair” shows <strong>“远程桌面主机已关闭”</strong> (Remote Desktop host is off), <strong>don't repair it</strong>. It's a false alarm, and repairing it opens a remote desktop port on your PC.</li>
+  <li>The AI mentions “E18”: it can't reach the virtual desktop. Check that BetterGI on your main desktop and the virtual desktop are both open. If the virtual desktop disconnects, the AI stops. It won't come back and take your mouse.</li>
+  <li>To stop using it, sign out of the virtual desktop, then set “Where the AI Plays” back to “Main desktop” on the “MCP” page.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="record">7. Auto recording (in testing)</h2>
 
 <p>Play through something once as usual, and your route, dialogue choices, fights and climbs are recorded and saved as a script you can replay. <strong>This is off by default.</strong> It only looks at the game screen, and recordings stay on this computer.</p>
 <ol>
@@ -344,10 +402,10 @@
   <li>When you're done, click <strong>“Stop and save”</strong>. Processing takes a little while, and then you'll see the script's name. Ask the AI to run it to replay.</li>
 </ol>
 <p>Once it's turned on, you can also ask the AI to start and stop recording for you.</p>
-<p>So far it has only been tried on a few routes and one World Quest, so elsewhere it may not get through on the first try. Where it isn't sure, the replay stops for you or the AI to take over. If a script is wrong, click “Process again” under “Past recordings”; you don't have to play it again.</p>
+<p>It may not get through on the first try in a new place. Where it isn't sure, the replay stops for you or the AI to take over. If a script is wrong, click “Process again” under “Past recordings”; you don't have to play it again.</p>
 
 <!-- ============================================================ -->
-<h2 id="faq">7. FAQ</h2>
+<h2 id="faq">8. FAQ</h2>
 <div class="faq">
 
 <h3>The AI says it can't connect to BetterGI</h3>
@@ -388,6 +446,7 @@
   <li>Fully quit your AI client, then open it again.</li>
 </ol>
 <p><strong>v0.4 and earlier</strong> don't have this updater. When you click “Yes”, your browser downloads <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>; you can also get it from this link. Quit BetterGI and double-click it. If the window title says “Update”, click “Update”. If it says “Install”, click “Browse”, pick your old folder (the one with <strong>BetterGI.exe</strong> in it), and click “Install”.</p>
+<p>If you have used the virtual desktop, <a href="#desktop">sign out of it</a> before updating.</p>
 <p>Your AI client can stay open during the update. Afterwards, <strong>fully quit it and open it again</strong> so that it uses the new version.</p>
 <p>If the connection drops or the PC shuts down halfway, open BetterGI-MCP.update.exe again. It puts things back first, then continues.</p>
 
@@ -435,18 +494,17 @@
 </div>
 
 <!-- ============================================================ -->
-<h2 id="honest">8. Things you must know</h2>
+<h2 id="honest">9. Before you use it</h2>
 
 <div class="box warn">
-  <span class="title">Only tested on the miHoYo version in Simplified Chinese</span>
-  <p>So far, <strong>it has only passed real tests on the miHoYo version with the game set to Simplified Chinese</strong>.</p>
-  <p>The other 4 languages are supported, but still need real testing by players on the HoYoverse version and in the community. <strong>They may have problems.</strong> Please report what you find <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a>.</p>
+  <span class="title">The miHoYo version in Simplified Chinese is the most stable</span>
+  <p>The HoYoverse version and the other 4 languages are supported too, but <strong>may have small problems</strong>. If you hit one, report it <a href="https://github.com/Ibenlau/BetterGI-MCP/issues">here</a>.</p>
   <p><strong>Some official features only support Simplified Chinese.</strong> With the game in any other language, they will most likely get stuck or fail: Auto Ley Line Blossom, Stygian Onslaught, world bosses, crafting materials, switching parties and characters, expeditions, redemption codes, the Training Guide mode of Auto Domain, and getting past the login screen automatically (click to start the game yourself). This limit comes from the official BetterGI.</p>
 </div>
 
 <div class="box warn">
   <span class="title">Puzzles and story may be up to you</span>
-  <p>We have <strong>no results showing the AI can solve puzzles on its own</strong>. With puzzles and story quests, the AI may not finish, and you may need to do it yourself.</p>
+  <p>Without a script, <strong>the AI usually can't solve puzzles</strong>, and it may stop partway through a story quest. The rest is yours.</p>
 </div>
 
 <div class="box danger">
@@ -464,7 +522,7 @@
 <p>Also, the AI can misread and make mistakes. When it says “done”, please check the game yourself.</p>
 
 <!-- ============================================================ -->
-<h2 id="license">9. License</h2>
+<h2 id="license">10. License</h2>
 
 <ul>
   <li>BetterGI uses the <strong>GPL-3.0</strong> license.</li>

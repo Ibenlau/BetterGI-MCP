@@ -12,6 +12,7 @@ import { sync } from './sync-local.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./sync-local.mjs', import.meta.url));
 const TMP = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-sync-')));
+process.env.BGI_MCP_TEST_SCOPE = TMP; // 只看得到临时目录里的假程序，电脑上开着真的 BetterGI 也能测
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const put = (root, files) => { for (const [rel, text] of Object.entries(files)) { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); } };
 const sums = (files) => Object.entries(files).map(([rel, text]) => `${sha(text)}  ${rel}\n`).join('');

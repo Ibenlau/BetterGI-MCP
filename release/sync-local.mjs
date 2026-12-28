@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { inTestScope } from '../BGI_MCP/server/bgi.mjs';
 import { runPs } from '../BGI_MCP/server/ps.mjs';
 
 const SUMS = 'SHA256SUMS.txt', EXE = 'BetterGI.exe', TMP = '.sync-tmp';
@@ -68,7 +69,7 @@ export async function runningIn(target) {
     let found;
     try { found = JSON.parse(r.stdout.trim()); } catch { /* 下面一起报 */ }
     if (!Array.isArray(found?.processes)) throw new Error(`查不了有没有 BetterGI 在运行，没有动任何文件：${(found?.error ?? r.stderr).trim().slice(0, 300)}`);
-    const all = found.processes.filter((p) => p.name === 'BetterGI'), here = all.filter((p) => p.path && inside(path.resolve(p.path).toLowerCase(), target.toLowerCase()));
+    const all = inTestScope(found.processes).filter((p) => p.name === 'BetterGI'), here = all.filter((p) => p.path && inside(path.resolve(p.path).toLowerCase(), target.toLowerCase()));
     // 正在退出的进程读不出路径，过一秒就没了
     const unknown = all.filter((p) => !p.path);
     if (here.length || !unknown.length || !left) return [...here, ...unknown].map((p) => p.pid);

@@ -5,7 +5,7 @@
 // 提权停止测的是去掉 -Verb RunAs 的副本，因此不弹 UAC；UAC 这一步本身需要人工验证。
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { controlPipe } from "./control.mjs";
@@ -22,7 +22,7 @@ await Promise.all(["test-logic.mjs", "test-ps.mjs"].map((name) => new Promise((o
 // 只看得到自己临时目录里的假程序，管道名也带随机后缀：电脑上开着真的 BetterGI，或几份测试同时跑，都互不相干
 const { tmp, root, srv, ps, inRoot, build, cleanUp } = prepareFiles();
 
-let server, other, control;
+let server, other, control, child;
 try {
   build();
 
@@ -236,6 +236,62 @@ try {
   assert.equal(readFileSync(join(root, "args.txt"), "utf8"), "--lab");
   Object.assign(state, { taskRunning: false, group: undefined, project: undefined });
 
+  // --- 用户选了桌面分身：只连分身，断了就报错，绝不退回主桌面 ---
+  const host = control, choice = join(root, "User", "mcp-desktop.json");
+  const askedOf = (c) => c.seen.filter((x) => x !== "status").length, before = askedOf(host), launchedWith = readFileSync(join(root, "args.txt"), "utf8");
+  writeFileSync(choice, '{"child":true}');
+  const gone = data(await call("bgi_status"));
+  assert.match(gone.betterGI.control, /连不上桌面分身/);
+  assert.match(gone.problem, /E18/);
+  for (const [tool, args] of [["move", { direction: "forward", seconds: 1 }], ["observe", {}], ["bgi_screenshot", {}], ["bgi_start_group", { name: "测试组" }], ["bgi_cancel_task", {}], ["bgi_stop", {}]]) {
+    const refused = await call(tool, args);
+    assert.match(refused.content.map((x) => x.text).join(" "), /连不上桌面分身.*E18/s, `${tool} 要照实报分身连不上`);
+  }
+  assert.equal(askedOf(host), before, "分身连不上时，主桌面那份不能收到任何操作");
+  const childState = { ...state, taskRunning: false, childSession: true, sessionId: 99 }, acted = [];
+  let lost = false;
+  child = await fakeControl(controlPipe(sid, true, true), {
+    status: () => childState,
+    act: (action) => { if (lost) throw Object.assign(new Error("没有任何窗口在最前面"), { code: "no_foreground" }); acted.push(action.kind); return { completed: true, details: {}, frames: [] }; },
+    "inventory.count": () => { childState.run = { id: 9, kind: "inventory", running: false, problem: "模拟键鼠消息发送失败！常见原因：你未以管理员权限运行程序" }; return { id: 9 }; },
+    release: () => ({ wasActing: false, releasedKeys: [] }),
+    "task.cancel": () => { acted.push("cancel"); return { wasRunning: true, stopped: true }; },
+  });
+  assert.equal(data(await call("bgi_status")).desktop, "child");
+  await call("move", { direction: "forward", seconds: 1 });
+  assert.deepEqual([acted, askedOf(host)], [["move"], before], "动作只到分身");
+  // 主桌面那份关掉了操控，后来才打开的分身也不能动
+  state.actionsAllowed = false;
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.match((await call("move", { direction: "forward", seconds: 1 })).content.map((x) => x.text).join(" "), /主桌面.*E10/s);
+  assert.deepEqual([acted.length, data(await call("bgi_status")).actionsAllowed], [1, false]);
+  delete state.actionsAllowed;
+  // 刚核对过，主桌面那份就没了：游戏那边只会说没有权限、没有窗口，要换成真正的原因
+  await call("move", { direction: "forward", seconds: 1 });
+  acted.pop();
+  host.close();
+  lost = true;
+  assert.match((await call("move", { direction: "forward", seconds: 1 })).content.map((x) => x.text).join(" "), /主桌面的 BetterGI 没有打开.*E18/s);
+  lost = false;
+  const again = await fakeControl(controlPipe(sid, true), host.handlers);
+  await call("move", { direction: "forward", seconds: 1 });
+  acted.pop();
+  again.close();
+  await call("count_items", { names: ["风车菊"] });
+  assert.match(data(await call("script_status", { waitSeconds: 5 })).reason, /主桌面的 BetterGI 没有打开.*E18/s);
+  // 主桌面那份没开着：不能操控，但一定停得下来
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.match((await call("move", { direction: "forward", seconds: 1 })).content[0].text, /主桌面的 BetterGI 没有打开/);
+  assert.equal(data(await call("bgi_cancel_task")).cancelled, true);
+  assert.deepEqual(acted, ["move", "cancel"]);
+  control = await fakeControl(controlPipe(sid, true), host.handlers);
+  child.close();
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.match((await call("move", { direction: "forward", seconds: 1 })).content[0].text, /连不上桌面分身/, "中途断开也不退回");
+  assert.deepEqual([askedOf(host), askedOf(control), readFileSync(join(root, "args.txt"), "utf8")], [before, 0, launchedWith], "也不能替用户打开 BetterGI");
+  rmSync(choice);
+  assert.equal(data(await call("bgi_status")).betterGI.control, "可用", "改回主桌面马上生效");
+
   // --- 客户端退出：进行中的动作要断开，服务端自己也要退出 ---
   state.action = null;
   call("move", { direction: "forward", seconds: 5 });
@@ -249,5 +305,6 @@ try {
   server?.stdin.end();
   other?.kill();
   control?.close();
+  child?.close();
   await cleanUp();
 }

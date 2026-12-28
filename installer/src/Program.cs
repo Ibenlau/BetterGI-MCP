@@ -390,6 +390,6 @@ internal static class Program
     {
         public void Phase(Step step, string text, Meter meter) => Log.Write(text);
         public void Progress(long done, long total) { }
-        public bool WaitForExit() => !Shell.IsRunning(dir);
+        public bool WaitForExit() => !Shell.IsRunning(dir) && !Shell.IsRunningOnOtherDesktop();
     }
 }

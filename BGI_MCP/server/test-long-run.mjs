@@ -97,6 +97,39 @@ try {
   assert.ok(!times(20, () => watch.check("attack", {}, { completed: true })).includes(true), "看不出起没起作用的不算");
   assert.ok(!times(12, (i) => watch.check("run_script", { name: i }, null, new Error(`错 ${i}`))).includes(true), "各种不同的报错不算");
   assert.deepEqual(times(5, () => watch.check("teleport", { to: "x" }, null, new Error("没找到"))).at(-1), true, "一直报同一个错");
+
+  // --- 绕圈：画面一直在变，但离目标没有更近 ---
+  let clock = 0;
+  const fresh = () => createStallWatch(() => clock), walk = (w, distanceM, more) => w.check("move", { direction: "forward" }, { viewStill: false, quest: "去找七七", distanceM, ...more });
+  let circle = fresh();
+  assert.deepEqual(times(12, () => walk(circle, 120)), [...Array(8).fill(false), true, false, false, false], "第一次记下距离，再走八次没更近才说，说完重新数");
+  circle = fresh();
+  assert.ok(!times(30, (i) => walk(circle, 300 - i * 4)).includes(true), "一直在靠近的不说");
+  assert.ok(!times(30, (i) => walk(circle, 4 + i % 5)).includes(true), "到了附近来回找是正常的");
+  circle = fresh();
+  assert.ok(!times(20, (i) => walk(circle, i < 7 ? 14 : 200 - i * 4)).includes(true), "点地图传送到远处再走回来，从新地方比起");
+  circle = fresh();
+  assert.ok(!times(30, () => circle.check("move", {}, { viewStill: false })).includes(true), "没有在追踪的任务，看不出远近");
+  circle = fresh();
+  assert.ok(!times(16, (i) => walk(circle, 120, { quest: i < 8 ? "去找七七" : "与凯瑟琳对话" })).includes(true), "任务换了重新数");
+  circle = fresh();
+  assert.ok(times(9, (i) => walk(circle, 120, { quest: ["聆听七七的故事…", "聆听七七的故事", "聆听七匕的故事"][i % 3] })).at(-1), "同一个任务认得有出入，不能当成换了");
+  const go = (w, to) => w.check("teleport", { to }, { completed: true, to });
+  circle = fresh();
+  assert.deepEqual([go(circle, "望舒客栈"), go(circle, "璃月港"), go(circle, "望舒客栈")], [null, null, null]);
+  assert.match(go(circle, "望舒客栈"), /第 3 次传送到“望舒客栈”/);
+  circle = fresh();
+  assert.ok(!times(6, () => { clock += 6 * 60_000; return go(circle, "望舒客栈"); }).includes(true), "隔得久的不算");
+  circle = fresh();
+  assert.deepEqual(times(6, (i) => circle.check("move", {}, { viewStill: false, motion: i % 2 ? null : "climb" })), [false, false, false, false, true, false], "第三次爬上去");
+  circle = fresh();
+  assert.ok(!times(9, () => circle.check("move", {}, { viewStill: false, motion: "climb" })).includes(true), "一直往上爬的不算");
+
+  // --- 图多了提醒一次 ---
+  const many = createImages("inline"), sizes = Array.from({ length: 101 }, () => many.deliver(content).length);
+  assert.deepEqual(sizes.flatMap((n, i) => (n > content.length ? [i + 1] : [])), [50, 100]);
+  const none = createImages("off");
+  assert.ok(Array.from({ length: 60 }, () => none.deliver(content)).every((c) => c.length === 2), "不给图的不用提醒");
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

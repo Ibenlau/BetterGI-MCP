@@ -47,7 +47,7 @@ const PLAY = undefined; // 不写就是默认：客户端按“可能有破坏�
 
 const COORDINATE = { type: "integer" }; // 范围由控制口检查
 const HOLD = { type: "number", minimum: 0.1, maximum: 5, description: "按住秒数，不填为点按" };
-const LABELS = { after: "动作之后", elemental_sight: "元素视野中", before_release: "射出前（仍在瞄准）", after_shot: "射出后", around: "环顾", clock: "时钟页，点确认之前", guide: "从头顶往下看：圈和箭头是认到的路线，左下是放大的小地图。镜头已经回正，图上的坐标不能用" };
+const LABELS = { after: "动作之后", elemental_sight: "元素视野中", before_release: "射出前（仍在瞄准）", after_shot: "射出后", around: "环顾：六格依次向右转 60 度，镜头已转回原来的方向，格子里的位置不能当坐标用", clock: "时钟页，点确认之前", guide: "从头顶往下看：圈和箭头是认到的路线，左下是放大的小地图。镜头已经回正，图上的坐标不能用" };
 
 /** 动作工具：做完后附上新画面。completed 只表示输入已发出，是否生效要看画面和其余字段。 */
 const hand = (name, description, props = {}, required = [], toAction = (a) => a) => ({
@@ -56,7 +56,7 @@ const hand = (name, description, props = {}, required = [], toAction = (a) => a)
     const action = { kind: name, ...toAction(args) };
     const { result, frames } = await bgi.act(action, signal);
     stats.acted(action, result);
-    return { action: result, content: [
+    return { action: { ...result, motion: frames.at(-1)?.info.motion }, content: [
       { type: "text", text: JSON.stringify(result) },
       ...frames.flatMap(({ label, image, mimeType, info }) => [
         { type: "image", data: image, mimeType }, { type: "text", text: JSON.stringify({ when: LABELS[label] ?? label, ...info }) }]),
@@ -86,13 +86,14 @@ const SCRIPT_TOOLS = [
   },
   {
     name: "gather",
-    description: "按数量采一种材料，够了就停，可能多采一些。操控角色几分钟到几十分钟，仅在用户要材料时用。立即返回，用 script_status 看进度，bgi_cancel_task 取消；期间不要用动作工具。",
+    description: "按数量采材料，或打怪拿掉落，够了就停，可能多几个。操控角色几分钟到几十分钟，仅在用户要材料时用。立即返回，用 script_status 看进度，bgi_cancel_task 取消；期间不要用动作工具。",
     annotations: PLAY,
     props: {
-      material: { type: "string", minLength: 1, description: "简体中文完整名称" },
-      amount: { type: "integer", minimum: 1, maximum: 9999, description: "要新采的个数。用户说总数时，先 count_items 再减" },
+      material: { type: "string", minLength: 1, description: "材料或怪物的简体中文全名" },
+      amount: { type: "integer", minimum: 1, maximum: 9999, description: "新采多少个。用户说总数时先 count_items 再减" },
       party: PARTY,
-      variant: { type: "string", minLength: 1, description: "只用名称带这几个字的路线" },
+      variant: { type: "string", description: "只用名称带这几个字的路线" },
+      ignoreCd: { type: "boolean", description: "不管刷没刷新，去别人世界时用" },
     },
     required: ["material", "amount"],
     run: async (bgi, a) => { await bgi.scripts.startGather(a); return text(await bgi.scripts.status()); },
@@ -112,7 +113,7 @@ const SCRIPT_TOOLS = [
   },
   {
     name: "save_script",
-    description: "把一串动作存成 AI 脚本，只保存，不操控角色。写脚本前先调 get_manual('ai_script') 查步骤格式，并用 find_scripts 查有没有现成的。同名覆盖，旧的先备份，用户要找回时把 backup 的位置告诉他。同一个脚本改了 3 次还跑不通就停手，不要退出挑战重进来刷次数。",
+    description: "把一串动作存成 AI 脚本，只保存，不操控角色。写脚本前先调 get_manual('ai_script') 查步骤格式，并用 find_scripts 查有没有现成的。同名覆盖，旧的先备份，位置在 backup。同一个脚本改了 3 次还跑不通就停手，不要退出挑战重进来刷次数。",
     annotations: PLAY,
     props: {
       name: { type: "string", minLength: 1, description: "也是文件名" },
@@ -144,18 +145,18 @@ const SCRIPT_TOOLS = [
   },
   {
     name: "subscribe_routes",
-    description: "订阅采材料用的路线，只在 find_scripts 或 gather 说还没订阅时用。要下载约 70 MB、几千条社区作者写的路线，先告诉用户并得到同意。立即返回，用 script_status 看进度。",
+    description: "订阅采材料用的路线，只在工具说还没订阅时用。约 70 MB、几千条社区作者写的路线，先得到用户同意。立即返回，用 script_status 看进度。",
     annotations: HAND,
     props: {},
     run: async (bgi) => { await bgi.scripts.startSubscribe(); return text(await bgi.scripts.status()); },
   },
   {
     name: "script_status",
-    description: "上一次 gather、run_script、count_items、subscribe_routes 的进度和结果。state 为 handoff 时照 reason 做完，从 resumeFrom 接着跑；incomplete 是没采够；failed 里有 stoppedAt 的，照 reason 走完那一步再重跑；gained 是背包里实际多出的数量。有 waitingForUser 是脚本在等人：能做就 pause_script 接手，做不了按 attended 办。",
+    description: "上一次采集、运行、数背包、订阅路线的进度和结果。state 为 handoff 时照 reason 做完，从 resumeFrom 接着跑；incomplete 是没采够；failed 里有 stoppedAt 的，照 reason 走完那一步再重跑；gained 是背包里实际多出的。有 waitingForUser 是脚本在等人：能做就 pause_script 接手，做不了按 attended 办。",
     annotations: READ,
     props: {
       waitSeconds: { type: "integer", minimum: 0, maximum: 50, description: "最多等几秒。进行中用 50，不要频繁查" },
-      snap: { type: "integer", minimum: 0, maximum: 99, description: "附上 AI 脚本的这张截图，编号见 snaps" },
+      snap: { type: "integer", minimum: 0, maximum: 99, description: "附上这张截图，编号见 snaps" },
     },
     run: async (bgi, { snap, ...a }, signal) => {
       const result = text(await bgi.scriptStatus(a, signal));
@@ -224,12 +225,12 @@ const TOOLS = [
     pitchDeg: { type: "number", minimum: -90, maximum: 90, description: "在当前俯仰上再抬，负数向下；不是绝对角度，不要重复给" },
   }),
   hand("look_at", "把画面上的一点（0–1000）转到正中。centered 不为 true 时，按新画面的位置再用一次。", { x: COORDINATE, y: COORDINATE }, ["x", "y"]),
-  hand("look_around", "原地转一圈给 6 张图，到新地方找东西时用；有敌人时不要用。"),
+  hand("look_around", "转一圈拍成 6 格，格上标 yawDeg，找东西时用；有敌人时不要用。"),
   hand("move", "按相对镜头的方向移动，出现交互提示或界面变化会提前停。悬崖、水边用短时间。要走近某个东西，先 look_at 再 forward。", {
     direction: { type: "string", enum: ["forward", "back", "left", "right", "forward_left", "forward_right", "back_left", "back_right"] },
     seconds: { type: "number", minimum: 0.1, maximum: 5, description: "默认 1" },
     sprint: { type: "boolean" },
-    jump: { type: "boolean", description: "跳一下，用来上台阶" },
+    jump: { type: "boolean", description: "用来上台阶" },
     stopAtPrompt: { type: "boolean", description: "默认 true" },
   }, ["direction"]),
   hand("follow_guide", "跟着当前任务的导航（V 键的星光）走，只在大世界用。arrived、prompt（接着 interact）、quest_changed 算走到。悬崖边、多层的地方先 lookOnly", {
@@ -238,8 +239,9 @@ const TOOLS = [
   }),
   hand("jump", "原地跳一下。", { glide: { type: "boolean", description: "跳起后开风之翼" } }),
   hand("drop", "攀爬时松手落下，误爬上树、墙时用；离地高会摔伤。"),
-  hand("interact", "按交互键：拾取、调查、开启、推进对话。changed 为 false 多半没起作用，为 null 看画面判断。几个提示并列时先用 scroll 选。大段对话改用 save_script 的 talk。", {
+  hand("interact", "按交互键：拾取、调查、开启、推进对话。changed 为 false 多半没起作用。几个提示并列时先用 scroll 选。大段对话改用 save_script 的 talk。", {
     prompt: { type: "string", description: "期望的提示文字" },
+    search: { type: "boolean", description: "没提示就先在附近找" },
   }),
   hand("elemental_sight", "开元素视野并截图，找元素痕迹、可激活的机关。", {
     seconds: { type: "number", minimum: 0.5, maximum: 5 },
@@ -256,7 +258,7 @@ const TOOLS = [
     to: { type: "string", minLength: 1, description: "statue 最近的七天神像，会回血复活；nearest 最近的锚点或神像；或简体中文的地区、秘境名" },
   }, ["to"]),
   hand("use_special", "按画面右下角临时出现的特殊键：scene 场景特殊动作（默认 T），gadget 装备着的小道具（默认 Z）。", { target: { type: "string", enum: ["scene", "gadget"] }, seconds: HOLD }, ["target"]),
-  hand("aim_shot", "弓箭角色瞄准一点射一箭。没射中就按准星的偏差修正坐标。", {
+  hand("aim_shot", "弓箭角色瞄准一点射一箭。", {
     x: COORDINATE, y: COORDINATE,
     seconds: { type: "number", minimum: 0.2, maximum: 5, description: "蓄力，默认 1.8" },
   }),
@@ -269,7 +271,7 @@ const TOOLS = [
   hand("open", "从游戏主界面打开一个界面。map 打开时游戏暂停，handbook 是冒险之证。", {
     menu: { type: "string", enum: ["map", "paimon", "inventory", "character", "quest", "handbook"] },
   }, ["menu"]),
-  hand("back", "按 Esc 返回上一级；已在游戏主界面时会打开派蒙菜单。"),
+  hand("back", "按 Esc 返回上一级。"),
   hand("set_time", "把游戏时间往后调到指定时刻，附近有敌人时不要用。timeSet 为 true 才是已核对改成。", {
     hour: { type: "integer", minimum: 0, maximum: 23 },
     minute: { type: "integer", minimum: 0, maximum: 59 },
@@ -351,14 +353,14 @@ const TOOLS = [
   },
 ];
 
-// 能连着做的动作沿用各自工具的参数，不另写一份。这里只列名称和类型，说明只留合在一起会看错的几项；检查在控制口
+// 能连着做的动作沿用各自工具的参数，不另写一份。这里只列名称和类型，说明只留合在一起会看错的几项；检查在控制口。search 最长要 8 秒，不适合连着做，不列
 const STEP_TOOLS = ["look", "look_at", "move", "jump", "drop", "interact", "switch_character", "cast", "attack", "use_special"];
 const STEP_NOTES = { pitchDeg: "不是绝对角度", seconds: "wait 必填" };
 const stepSchema = () => {
   const props = { action: { type: "string", enum: [...STEP_TOOLS, "wait"] } };
   for (const name of STEP_TOOLS)
     for (const [key, { type }] of Object.entries(TOOLS.find((t) => t.name === name).props))
-      props[key] ??= { type, ...(STEP_NOTES[key] && { description: STEP_NOTES[key] }) };
+      if (key !== "search") props[key] ??= { type, ...(STEP_NOTES[key] && { description: STEP_NOTES[key] }) };
   return { type: "object", properties: props, required: ["action"] };
 };
 TOOLS.splice(TOOLS.findIndex((t) => t.name === "release_all"), 0, hand("act_sequence",

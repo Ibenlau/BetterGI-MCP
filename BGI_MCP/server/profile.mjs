@@ -37,7 +37,7 @@ export const compactTools = (tools, topics) => tools.filter((t) => !HIDDEN.inclu
 /** mini 档留下的工具：[说明, 留下的参数, 参数说明要改的]，参数不写就是都留。没有 fight：要打的多半有现成脚本，脚本停下时附近有怪就传送走。 */
 export const MINI = {
   find_scripts: ["查现成的路线和脚本。做任何事之前先查。"],
-  gather: ["按数量采一种材料，够了就停。马上返回，用 script_status 看进度。", ["material", "amount"], { amount: "要新采的个数" }],
+  gather: ["按数量采一种材料，或打怪拿掉落，够了就停。马上返回，用 script_status 看进度。", ["material", "amount"], { amount: "要新采的个数" }],
   run_script: ["运行一条路线或一个脚本。马上返回，用 script_status 看进度。", ["name", "settings", "fromStep"]],
   script_status: ["看 gather、run_script 的进度和结果。有 waitingForUser 是脚本在等人，用 pause_script 接手。", ["waitSeconds"]],
   pause_script: ["让脚本停在原地，由你操控，会附上当前画面。只在它等人或卡住时用；附近有怪先 teleport 离开。"],
@@ -46,7 +46,7 @@ export const MINI = {
   look: ["转动镜头。找东西时每次 turnDeg 给 60。", ["turnDeg", "pitchDeg"]],
   look_at: ["把画面上的一点（0–1000）转到正中。走近东西前先用它。"],
   move: ["按镜头方向移动，出现交互提示会停。viewStill 为 true 多半被挡住了，换方向。", ["direction", "seconds", "jump"]],
-  interact: ["按交互键：拾取、调查、开启、推进对话。changed 为 false 多半没起作用。", []],
+  interact: ["按交互键：拾取、调查、开启、推进对话。changed 为 false 多半没起作用。", ["search"]],
   click_ui: ["点界面上的一点（0–1000），只用于地图、菜单、对话。抽卡、充值、消耗材料的点击会被拦，请用户自己点。"],
   back: ["按 Esc 返回上一级，用来关掉界面。"],
   teleport: ["传送。卡住、走错、血量低时也用它脱身。"],

@@ -20,7 +20,7 @@ body:
     attributes:
       label: 版本 / Version
       description: BetterGI 窗口标题上的那一串。还没装好的，写“没装好” / Shown in the BetterGI window title. If you couldn't install it, write "not installed"
-      placeholder: 0.69.0+mcp.20261227
+      placeholder: 0.69.0+mcp.20261228
     validations:
       required: true
   - type: dropdown

@@ -406,12 +406,12 @@ internal sealed class MainWindow : IProgressUi
     public bool WaitForExit()
     {
         // 从 BetterGI 里拉起时，它正在退出，先等一会儿
-        for (var i = 0; i < 40 && _options.Auto && Shell.IsRunning(_root); i++)
+        for (var i = 0; i < 40 && _options.Auto && (Shell.IsRunning(_root) || Shell.IsRunningOnOtherDesktop()); i++)
         {
             Thread.Sleep(500);
         }
 
-        return Wait(() => Shell.IsRunning(_root), "running") && (_options.Mode != Mode.Uninstall || Wait(() => Shell.IsAiConnected(_root), "runningAi"));
+        return Wait(() => Shell.IsRunning(_root), "running") && Wait(Shell.IsRunningOnOtherDesktop, "runningDesktop") && (_options.Mode != Mode.Uninstall || Wait(() => Shell.IsAiConnected(_root), "runningAi"));
     }
 
     private bool Wait(Func<bool> busy, string text)

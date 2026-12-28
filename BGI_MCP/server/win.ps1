@@ -72,6 +72,7 @@ function Get-Targets([string[]] $Names) {
         $path = [BgiProcess]::Info($p.Id, [ref]$ticks)
         [pscustomobject]@{
             name = $p.ProcessName; pid = $p.Id; path = $path; hwnd = [long]$p.MainWindowHandle
+            sessionId = $p.SessionId
             startTicks = [string]$ticks
             startedAt = if ($ticks) { [DateTime]::FromFileTimeUtc($ticks).ToString('o') } else { $null }
         }

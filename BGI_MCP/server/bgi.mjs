@@ -5,14 +5,16 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RUNNING, STOPPING, adoptChild, childGone, gameElsewhere, hostGone, hostStopped, isGameElsewhere, isOnChild } from "./desktop.mjs";
 import { createGroupStarter } from "./group-start.mjs";
 import { createHealthWatch } from "./health.mjs";
 import { createImages } from "./images.mjs";
 import { createLogs, fitEntries } from "./logs.mjs";
-import { howToFix, tag } from "./problems.mjs";
+import { fixFor, howToFix, tag } from "./problems.mjs";
 import { ControlError, controlPipe, controlRequest } from "./control.mjs";
 import { createPsWorker, runPs } from "./ps.mjs";
 import { createScripts } from "./scripts.mjs";
+import { lastTaskState, startEvidence, taskState, waitingForUser } from "./task-log.mjs";
 
 const WIN_PS1 = join(dirname(fileURLToPath(import.meta.url)), "win.ps1");
 /** 核对过连着的是哪一份以后，这么久之内不再问。换一份 BetterGI 光启动就要好几秒 */
@@ -45,77 +47,6 @@ export function findRoot(explicit) {
   return root;
 }
 
-/**
- * 由指定进程的日志条目推断任务状态。被取消的配置组没有“执行结束”，所以只认 任务启动/任务结束。
- * 官方版没有控制口，只能靠日志；有控制口时只用它补中断原因，status 不报告。
- * BetterGI 的日志不随界面语言翻译，一直是中文，所以按中文匹配。
- */
-export function taskState(entries, pid) {
-  const state = { running: false, group: null, since: null, lastEvent: null };
-  let loaded = null;
-  for (const e of entries) {
-    if (e.pid !== pid) continue;
-    const group = e.message.match(/^配置组 "(.+?)" 加载完成/);
-    if (group) { loaded = group[1]; continue; }
-    if (e.message.startsWith('→ "任务启动！"')) {
-      Object.assign(state, { running: true, group: loaded, since: e.time, lastEvent: e.message });
-      loaded = null;
-    } else if (e.message.startsWith('→ "任务结束"')) {
-      Object.assign(state, { running: false, group: null, since: e.time, lastEvent: state.lastEvent?.startsWith("任务中断") ? state.lastEvent : e.message });
-    } else if (e.message.startsWith("任务中断")) state.lastEvent = e.message;
-  }
-  return state;
-}
-
-/** 同上，entries 是从新到旧的。往前找到最近一次“任务启动”和它前面的“加载完成”就够了，不用看完。 */
-export function lastTaskState(entries, pid) {
-  const seen = [];
-  let started = false;
-  for (const e of entries) {
-    if (e.pid !== pid) continue;
-    seen.push(e);
-    const isStart = e.message.startsWith('→ "任务启动！"');
-    if (started && (isStart || /^配置组 ".+?" 加载完成/.test(e.message))) break;
-    started ||= isStart;
-  }
-  return taskState(seen.reverse(), pid);
-}
-
-/**
- * 从脚本自己写的日志看它是不是停下来等人。认的是说法，不是某一个脚本，所以可能漏认或认错，只当提示。
- * 说明文字原样带回，由模型判断该做什么。
- * 这些话是脚本作者写进日志的，不经过 BetterGI，控制口无从得知，只能读日志。
- */
-export function waitingForUser(entries, pid) {
-  const own = entries.filter((e) => e.pid === pid);
-  // 上一个脚本说过的话不算
-  const since = own.findLastIndex((e) => /^→ ("任务启动！"|脚本执行结束)/.test(e.message));
-  const said = own.slice(since + 1).filter((e) => e.source === "Log" && e.level !== "DBG").slice(-8);
-  const resumed = (e) => /继续执行|恢复|已检测到/.test(e.message);
-  const at = said.findLastIndex((e) => !resumed(e) && /(脚本|流程|任务)?已暂停|等待(用户|人工|手动)|请(您|你)?手动|(键|按钮).{0,6}继续/.test(e.message));
-  if (at < 0 || said.slice(at + 1).some(resumed)) return null;
-  const messages = said.slice(Math.max(0, at - 4)).map((e) => e.message);
-  const key = messages.join("\n").match(/按\s*(?:下|一下)?\s*["“【]?(F\d{1,2}|Home|End|Insert|Pause)["”】]?\s*键?/i)?.[1];
-  return { messages, ...(key && { key }) };
-}
-
-/**
- * 判断配置组是否已经启动。entries 是发出启动请求之后的新日志；state 是控制口的 status，连不上时为 null。
- * 有控制口时以它报告的“这个组正在跑某个脚本”为准。只有组名不算：BetterGI 一接受请求就报告在运行，那时可能还在启动游戏、等进入主界面。
- * 很短的组可能在两次查询之间就跑完了，所以日志里的“加载完成”留作后备。
- * 返回 null 表示还看不出来，要接着等；failed 表示 BetterGI 拒绝启动。
- */
-export function startEvidence(name, entries, state) {
-  if (state?.taskRunning && state.group === name && state.project)
-    return { evidence: "控制口状态", message: `BetterGI 报告配置组“${name}”正在运行，当前任务“${state.project}”` };
-  // 启动失败的原因只写在日志里，控制口的 status 不报告。日志不随界面语言翻译，一直是中文
-  const failed = entries.find((e) => e.message.startsWith("任务启动失败"));
-  if (failed) return { failed: failed.message };
-  // 官方版没有控制口，只能看日志；很短的组跑完后，这一行也是唯一的证据
-  const loaded = entries.find((e) => e.message.startsWith(`配置组 "${name}" 加载完成`));
-  return loaded ? { evidence: "日志", time: loaded.time, message: loaded.message } : null;
-}
-
 /** 动作提前停止时告诉模型发生了什么。所有按键此时都已抬起。 */
 const STOP_NOTES = {
   focus_lost: "游戏窗口失去焦点，动作已中止。先重试一次：用户在 BetterGI 设置里开了“游戏失去焦点时候，强制恢复激活游戏窗口”的话，下一个动作前会自动切回游戏；还不行再请用户点一下游戏窗口（环境问题 E07）",
@@ -143,8 +74,8 @@ export const userChoices = (state) => ({
 });
 
 /** bgi_status 要提醒的环境问题，一次只说最要紧的一个。旧版 BetterGI 不报告 inputBlocked，当作没有这个问题 */
-export const statusProblem = ({ others, unreachable, state }) =>
-  others ? "E02" : unreachable ? "E03" : state?.inputBlocked ? "E17" : state?.actionsAllowed === false ? "E10" : null;
+export const statusProblem = ({ others, noChild, unreachable, state, elsewhere }) =>
+  others ? "E02" : noChild ? "E18" : unreachable ? "E03" : state?.inputBlocked ? "E17" : state?.actionsAllowed === false ? "E10" : elsewhere ? "E20" : null;
 
 /** 只给自动测试用：设了 BGI_MCP_TEST_SCOPE（一个文件夹），就当只有它里面的程序在运行，看不到电脑上真的 BetterGI 和游戏。没设时原样返回 */
 export function inTestScope(processes, scope = process.env.BGI_MCP_TEST_SCOPE) {
@@ -162,7 +93,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
   const groupNames = () => (existsSync(groupDir) ? readdirSync(groupDir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)) : []);
 
   let sidCache = null;
-  let verifiedPid = null, verifiedAt = 0;
+  let verifiedPid = null, verifiedAt = 0, verifiedPipe = null, session;
   let lastFrameId; // 模型最后看到的帧
   const health = createHealthWatch();
   let queue = Promise.resolve(); // 启动和停止不能同时做
@@ -170,7 +101,9 @@ export function createBgi(root, { lab = false, compact = false, images = createI
   const userSid = async () => (sidCache ??= (await winHelper("procs")).sid);
 
   async function processes() {
-    const { processes, sid } = await winHelper("procs"), all = inTestScope(processes);
+    const { processes, sid } = await winHelper("procs");
+    let all = inTestScope(processes);
+    if (all.some((p) => p.name === "BetterGI" && !p.path)) all = adoptChild(all, await controlRequest(controlPipe(sid, lab, true), "status", undefined, 2000).catch(() => null), root);
     const same = (p) => p.path && resolve(p.path).toLowerCase() === exe.toLowerCase();
     return {
       sid,
@@ -191,8 +124,36 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     return { group: j.currentScriptGroupName, currentProject: j.currentScriptGroupProjectInfo?.name ?? null, finishedProjects: (j.history || []).length };
   }
 
-  /** 连接本目录这份 BetterGI 的控制口。没有或不是同一份时返回 null 和原因。 */
-  async function control(p) {
+  /** AI 在分身里操作时，看主桌面那份：它没开着，或用户在那边关掉了操控，就返回原因。只用来拦操控，不拦停止 */
+  async function hostProblem(sid) {
+    try { return (await controlRequest(controlPipe(sid, lab), "status")).actionsAllowed === false ? hostStopped() : null; }
+    catch (e) { return e.code === "unavailable" ? hostGone() : null; }
+  }
+
+  /**
+   * 分身里的操作没做成时，看是不是主桌面那份没了。它一关，分身就断开，按键送不进游戏，
+   * 游戏那边只会说“没有管理员权限”“没有窗口在最前面”，会让人白折腾（2026-12-28 实机）
+   */
+  async function hostLost(sid) {
+    const problem = await hostProblem(sid);
+    if (problem?.code !== "child_unavailable") return null;
+    verifiedAt = 0;
+    return problem;
+  }
+
+  /** 连接本目录这份 BetterGI 的控制口。没有或不是同一份时返回 null 和原因。child：连桌面分身里的那一份 */
+  async function control(p, child) {
+    if (child) {
+      try {
+        const pipe = controlPipe(p.sid, lab, true), state = await controlRequest(pipe, "status");
+        if (!p.bgi.some((x) => x.pid === state.processId)) return { child, request: null, error: new ControlError("other_instance", "桌面分身里开着的是另一份 BetterGI，不是本服务对应的这一份"), reason: "控制口属于另一份 BetterGI" };
+        const problem = await hostProblem(p.sid), isStopped = problem?.code === "user_stopped";
+        return { child, ...(problem && !isStopped && { error: problem }), state: isStopped ? { ...state, actionsAllowed: false } : state, request: (operation, data, timeout) => controlRequest(pipe, operation, data, timeout) };
+      } catch (e) {
+        const error = e.code === "unavailable" ? childGone([...p.bgi, ...p.otherBgi]) : e;
+        return { child, request: null, error, reason: error.message };
+      }
+    }
     if (!p.bgi.length) return { request: null };
     const pipe = controlPipe(p.sid, lab);
     try {
@@ -204,10 +165,10 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     }
   }
 
-  async function inspect() {
+  async function inspect(child = isOnChild(root)) {
     const p = await processes();
-    const c = await control(p);
-    const main = c.state ? p.bgi.find((x) => x.pid === c.state.processId) : p.bgi[0];
+    const c = await control(p, child);
+    const main = c.state ? p.bgi.find((x) => x.pid === c.state.processId) : child ? undefined : p.bgi[0];
     return { p, c, main };
   }
 
@@ -219,9 +180,9 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     return { running: state.taskRunning, group: state.group ?? null, project: state.project ?? null, lastEvent: taskState(recent, main.pid).lastEvent, ...(state.taskRunning && handoffInfo(state, recent)) };
   }
 
-  /** 只要知道开着没有、开着的是哪一份、用户给了哪一档。接入工具用，不读日志。 */
+  /** 只要知道开着没有、开着的是哪一份、用户给了哪一档。接入工具用，不读日志，只看主桌面那一份。 */
   async function brief() {
-    const { p, c, main } = await inspect();
+    const { p, c, main } = await inspect(false);
     return { betterGI: { running: !!main }, ...userChoices(c.state), ...otherInstances(p) };
   }
   /** 不在本目录、或无法核实路径的 BetterGI 进程；本服务不会操作它们 */
@@ -251,13 +212,17 @@ export function createBgi(root, { lab = false, compact = false, images = createI
   async function status() {
     const seen = await inspect(), { p, c, main } = seen, task = currentTask(seen);
     const lastSession = c.state && !scripts.isRunning() ? await scripts.recall() : null;
-    const problem = statusProblem({ others: p.otherBgi.length > 0, unreachable: main && !c.request, state: c.state });
+    const elsewhere = isGameElsewhere(p.game, main?.sessionId);
+    // 分身里的 BetterGI 还在启动时，认不出是哪一份，先按分身连不上说
+    const problem = statusProblem({ others: p.otherBgi.some((x) => x.path || !c.error), noChild: !!c.error, unreachable: main && !c.request, state: c.state, elsewhere });
     return {
       bgiRoot: root,
       betterGI: main ? { running: true, pid: main.pid, startedAt: main.startedAt, control: c.request ? "可用" : `不可用：${c.reason}`,
         // 只在不正常时提：没有管理员权限；游戏权限更高，按键和鼠标送不进去
-        ...(c.state?.elevated === false && { elevated: false }), ...(c.state?.inputBlocked && { inputBlocked: true }) } : { running: false },
-      game: p.game.length ? { running: true, pid: p.game[0].pid, process: p.game[0].name } : { running: false },
+        ...(c.state?.elevated === false && { elevated: false }), ...(c.state?.inputBlocked && { inputBlocked: true }) } : { running: false, ...(c.child && { control: `不可用：${c.reason}` }) },
+      // 用户选了让 AI 只在桌面分身里操作，不占主桌面
+      ...(c.child && { desktop: "child" }),
+      game: elsewhere ? { running: false, onOtherDesktop: true } : p.game.length ? { running: true, pid: p.game[0].pid, process: p.game[0].name } : { running: false },
       // 急停后为 false，只有用户能在 BetterGI 首页重新打开
       ...(c.state?.actionsAllowed !== undefined && { actionsAllowed: c.state.actionsAllowed }),
       ...userChoices(c.state),
@@ -316,6 +281,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     if (!group.projects.some((x) => x.status === "Enabled")) throw new Error(`调度组“${name}”里没有启用的任务`);
     const { p, c, main } = await inspect();
     // 同一用户下 BetterGI 只有一个根实例：这里若不拦，请求会被转发给另一份 BetterGI。
+    if (c.error) throw c.error; // 不替用户打开，免得开到主桌面
     if (p.otherBgi.length) throw new ControlError("other_instance", `另一份 BetterGI 正在运行（PID ${p.otherBgi.map((x) => x.pid).join(", ")}），两份不能同时操作游戏，已拒绝。请先由用户手动退出那一份`);
     if (main && !c.request) throw new Error(`BetterGI 已在运行，但无法让它启动配置组：${c.reason}。刚打开的话等几秒再试；一直这样，请先退出 BetterGI 再启动`);
 
@@ -359,8 +325,14 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     const deadline = Date.now() + waitSeconds * 1000;
     for (;;) {
       const s = await scripts.status({ waitSeconds: Math.min(3, Math.max(0, (deadline - Date.now()) / 1000)) });
-      // 停下来要 AI 自己定的，带上能不能问用户
-      if (s.state !== "running") return ["handoff", "failed"].includes(s.state) ? { ...s, ...attendance(await ask("status").catch(() => null)) } : s;
+      if (s.state !== "running") {
+        if (!["handoff", "failed"].includes(s.state)) return s;
+        // 分身一断，BetterGI 只知道按键发不出去，会说成没有管理员权限。原来的报错留着
+        let gone;
+        const now = await ask("status").catch((e) => { if (e.code === "child_unavailable") gone = e; return null; });
+        // 停下来要 AI 自己定的，带上能不能问用户
+        return { ...s, ...attendance(now), ...(gone && { reason: `${gone.message}。${fixFor(gone)}。停下时的报错：${s.reason}` }) };
+      }
       const now = await ask("status").catch(() => null), info = now?.taskRunning ? handoffInfo(now) : {};
       if (info.waitingForUser) scripts.waiting(info.waitingForUser);
       if (info.paused || info.waitingForUser) return { ...s, ...info, ...attendance(now) };
@@ -373,6 +345,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     scripts.cancel();
     const { withdrawn, launched } = await starter.cancel();
     const { c, main } = await inspect();
+    if (c.child && !c.request) throw c.error;
     if (!main && launched) throw new Error("撤不回来：打开 BetterGI 的命令已经带着调度组发出去了。UAC 弹窗还在的话，请用户点“否”；BetterGI 打开后会直接运行调度组，要停就用 bgi_stop 关闭它");
     // 撤回了启动，也要看 BetterGI 里有没有别的任务在跑，有就一起停
     if (withdrawn && !c.state?.taskRunning) return { cancelled: true, message: "已取消启动，调度组不会运行" };
@@ -386,10 +359,14 @@ export function createBgi(root, { lab = false, compact = false, images = createI
 
   const stop = () => inTurn(async () => {
     scripts.cancel();
-    const { p: { bgi }, c } = await inspect();
+    const { p, c, main } = await inspect();
+    if (c.child && !c.request) throw c.error;
+    // 主桌面和分身各有一份，只关 AI 操作的那一份
+    const bgi = c.state ? p.bgi.filter((x) => x.sessionId === main.sessionId) : p.bgi;
     if (!bgi.length) return { stopped: true, message: "BetterGI 本来就没有运行" };
     const pids = bgi.map((p) => p.pid);
-    const remaining = async () => { const alive = new Set((await processes()).bgi.map((p) => p.pid)); return pids.filter((x) => alive.has(x)); };
+    // 分身里的那份停了控制口就认不出了，但可能还没退出，所以按进程号看全部
+    const remaining = async () => { const now = await processes(), alive = new Set([...now.bgi, ...now.otherBgi].map((p) => p.pid)); return pids.filter((x) => alive.has(x)); };
 
     if (c.request) {
       await c.request("shutdown", undefined, 20000).catch((e) => {
@@ -399,7 +376,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
       let left;
       do { await sleep(300); left = await remaining(); } while (left.length && Date.now() < deadline);
       if (left.length) throw new Error(`BetterGI 已答应退出，但 20 秒后仍在运行（PID ${left.join(", ")}）。请让用户查看 BetterGI 是否有弹窗`);
-      return { stopped: true, pids, method: "控制口" };
+      return { stopped: true, pids, method: "控制口", ...(c.child && { message: "关掉的是桌面分身里的 BetterGI。要再用，请用户在分身里重新打开" }) };
     }
 
     // 官方版没有控制口，只能提权关闭
@@ -413,10 +390,14 @@ export function createBgi(root, { lab = false, compact = false, images = createI
   /** 截窗口。游戏多半是管理员权限，Windows 不让普通权限的程序截它，这时改用 BetterGI 自己的截图器 */
   async function screenshot(args) {
     const { target = "game", maxWidth = 1280 } = images.screenshot(args ?? {});
-    try { return await winHelper("shot", { target, maxWidth, exe }, 20000); }
-    catch (e) {
+    const child = isOnChild(root);
+    if (child && target !== "game") throw new Error("AI 在桌面分身里操作时，只能截游戏画面，截不到 BetterGI 的窗口");
+    try {
+      if (child) throw new Error("分身里的窗口只能由分身里的 BetterGI 来截");
+      return await winHelper("shot", { target, maxWidth, exe }, 20000);
+    } catch (e) {
       if (target !== "game") throw e;
-      const seen = await observe({ grid: false, maxWidth }).catch(() => null);
+      const seen = await observe({ grid: false, maxWidth }).catch((error) => { if (child) throw error; return null; });
       if (!seen) throw new Error(`截不到游戏窗口（${e.message}）。游戏是管理员权限时，要先打开 BetterGI 并连上游戏才能截`);
       return { data: seen.image, mimeType: seen.mimeType, blank: false, ...seen.info };
     }
@@ -424,10 +405,10 @@ export function createBgi(root, { lab = false, compact = false, images = createI
 
   /** 向本目录这份 BetterGI 发请求，用于截图和动作。先问 status，核对是不是本目录这一份；刚核对过的不再问。 */
   async function ask(operation, data, timeout, signal) {
-    const pipe = controlPipe(await userSid(), lab), isStatus = operation === "status";
+    const child = isOnChild(root), sid = await userSid(), pipe = controlPipe(sid, lab, child), isStatus = operation === "status";
     if (!["status", "frame", "act"].includes(operation)) health.reset(); // 跑脚本时可能换过人
     try {
-      if (isStatus || Date.now() - verifiedAt > VERIFIED_MS) {
+      if (isStatus || pipe !== verifiedPipe || Date.now() - verifiedAt > VERIFIED_MS) {
         const state = await controlRequest(pipe, "status", undefined, isStatus ? timeout : undefined, signal);
         // 按进程号记着，免得每次都去枚举进程
         if (state.processId !== verifiedPid) {
@@ -436,11 +417,20 @@ export function createBgi(root, { lab = false, compact = false, images = createI
           if (verifiedPid !== null) { lastFrameId = undefined; delete data?.frameId; }
           verifiedPid = state.processId;
         }
+        const problem = child && !STOPPING.includes(operation) ? await hostProblem(sid) : null;
+        if (problem) throw problem;
+        session = state.sessionId;
+        verifiedPipe = pipe;
         verifiedAt = Date.now();
         if (isStatus) return state;
       }
+      if (RUNNING.includes(operation) && isGameElsewhere((await processes()).game, session)) throw gameElsewhere();
       return await controlRequest(pipe, operation, data, timeout, signal);
     } catch (e) {
+      const gone = child && !STOPPING.includes(operation) && !["unavailable", "child_unavailable", "user_stopped"].includes(e.code) && await hostLost(sid);
+      if (gone) throw gone;
+      if (e.code === "unavailable" && child) { const now = await processes(); throw childGone([...now.bgi, ...now.otherBgi]); }
+      if (e.code === "game_not_running" && isGameElsewhere((await processes()).game, session)) throw gameElsewhere();
       if (e.code === "unavailable") throw new ControlError(e.code, "连不上 BetterGI：它没有运行，或者是不带 MCP 控制口的官方版");
       if (e.code === "unknown_operation") throw new ControlError(e.code, "这份 BetterGI 版本太旧，不支持这个操作");
       throw e;
@@ -492,7 +482,8 @@ export function createBgi(root, { lab = false, compact = false, images = createI
   }
 
   const starter = createGroupStarter({ ask, launch, hasControlPort, inTurn });
-  const scripts = createScripts(root, { ask, gameProcess: async () => (await processes()).game[0]?.name, groupStarting: starter.isStarting, recentLog: () => logs.tail() });
+  const scripts = createScripts(root, { ask, gameProcess: async () => (await processes()).game[0]?.name, groupStarting: starter.isStarting, recentLog: () => logs.tail(),
+    whyLost: async () => { const gone = isOnChild(root) && await hostLost(await userSid()); return gone ? `${gone.message}。${fixFor(gone)}` : null; } });
 
   return { scripts, status, brief, observe, act, release, listGroups, showGroup, log, startGroup, pauseScript, resumeScript, scriptStatus, snap, cancelTask, stop, screenshot };
 }

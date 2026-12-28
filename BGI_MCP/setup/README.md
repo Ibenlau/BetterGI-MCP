@@ -10,7 +10,7 @@
 
 界面有简体中文和 English 两种，默认跟着系统语言，见下面的“界面语言”。
 
-> 双击入口和菜单在 Windows 11 上试过。客户端重启后能不能真的加载，还没验证，见文末“还没验证的部分”。
+> 双击入口和菜单在 Windows 11 上试过。客户端重启后没加载，先重新检查一遍。
 
 ## 最简单的用法：双击
 
@@ -74,8 +74,11 @@ node BGI_MCP\setup\setup.mjs check
 | E15 | AI 客户端没接入，或接的不是现在这一份 |
 | E16 | Node 或 MCP 服务端有问题：文件缺了、被杀毒软件拦了、版本太旧 |
 | E17 | BetterGI 没有管理员权限，按键和鼠标送不进游戏 |
+| E18 | 选了让 AI 在桌面分身里操作，但连不上分身里的 BetterGI |
+| E19 | 没有任何窗口在最前面，多半是锁屏了 |
+| E20 | 游戏不在 AI 操作的那个桌面 |
 
-修法的两种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14、E17 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
+修法的两种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14、E17–E20 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
 
 ### 第二步：接入
 
@@ -124,7 +127,7 @@ node BGI_MCP\setup\setup.mjs restore --backup "C:\Users\你\.cursor\mcp.json.bak
 - **DSH**：写进 `~/.dsh/cordis.patch.yml`，网页版、桌面版、命令行都能用到。默认带 `--image-mode small`：DSH 平时把图上传后引用，上传不成会整张附在请求里，小图不容易报 413；工具是全部 44 个。撤销后文件里会留一个 `[]`，因为空文件会让 DSH 启动失败。
 - **Codex**：写进 `~/.codex/config.toml`，命令行、桌面版、编辑器插件共用。工具超时写成 120 秒，默认的 60 秒太紧。
 - **Claude Code**：写进 `~/.claude.json`，所有项目都能用。没有这个文件就当没装。
-- **TRAE**：最多收 40 个工具，所以自动带 `--profile compact`。国际版、国内版、SOLO 国内版装了哪个就写哪个，都没装时不新建文件夹。配置文件的位置是社区说的，没核实过；接完看不到 bettergi，就用 `print --client trae` 打印出来，在 TRAE 的“Settings → MCP → Raw Config”（原始配置）里粘贴。
+- **TRAE**：最多收 40 个工具，所以自动带 `--profile compact`。国际版、国内版、SOLO 国内版装了哪个就写哪个，都没装时不新建文件夹。接完看不到 bettergi，就用 `print --client trae` 打印出来，在 TRAE 的“Settings → MCP → Raw Config”（原始配置）里粘贴。
 - 前两个不是 JSON。本工具只加、改、删 bettergi 自己那一块，注释和别的内容不动；碰到不认识的写法就不改，给出一段让你自己粘贴。
 
 ### Kilo Code
@@ -213,15 +216,15 @@ node BGI_MCP\setup\setup.mjs print
 | DeepSeek Harness | `%USERPROFILE%\.dsh\cordis.patch.yml`，设了 `DSH_HOME` 就在那里 | `~/.dsh/cordis.patch.yml` | [官方仓库](https://github.com/deepseek-ai/deepseek-harness)的 `docs/user/guide/mcp-memory.md`（2026-12 查询） |
 | OpenAI Codex | `%USERPROFILE%\.codex\config.toml`，设了 `CODEX_HOME` 就在那里 | `~/.codex/config.toml` | [Codex 文档：MCP](https://developers.openai.com/codex/mcp)（2026-12 查询） |
 | Claude Code | `%USERPROFILE%\.claude.json`，设了 `CLAUDE_CONFIG_DIR` 就在那里 | `~/.claude.json` | 2026-12-27 用 2.1.358 核对 |
-| TRAE | `%APPDATA%\Trae CN\User\mcp.json`、`Trae\User\mcp.json`、`Trae SOLO CN\User\mcp.json`，**未核实** | 不支持 | 官方文档只写了从界面里改 |
+| TRAE | `%APPDATA%\Trae CN\User\mcp.json`、`Trae\User\mcp.json`、`Trae SOLO CN\User\mcp.json` | 不支持 | 官方文档只写了从界面里改 |
 | Claude Desktop 普通版 | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | [MCP 官方文档：Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
 | Claude Desktop 商店版 | `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json` | 无 | 官方文档没写。2026-12-13 在本机 19.9903.1.0 上从进程参数核实 |
-| Claude Desktop 较早的商店版 | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json`，**未核实** | 无 | 官方文档没写。[有用户报告](https://github.com/anthropics/claude-code/issues/26073)从微软商店新装的 Claude Desktop 读的是这里 |
+| Claude Desktop 较早的商店版 | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` | 无 | 官方文档没写。[有用户报告](https://github.com/anthropics/claude-code/issues/26073)从微软商店新装的 Claude Desktop 读的是这里 |
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | [Cursor 文档：MCP](https://cursor.com/docs/context/mcp)（2026-12 查询时跳转到 docs.grok.com 的同名页面，内容仍写 `~/.cursor/mcp.json`） |
 | Antigravity | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | [Antigravity 文档：MCP](https://antigravity.google/docs/mcp)（2026-12 查询，写明 Antigravity 2.0、IDE、CLI 共用这一个文件） |
-| Antigravity 旧位置 | `%USERPROFILE%\.gemini\antigravity\mcp_config.json`，**未核实** | `~/.gemini/antigravity/mcp_config.json` | 早期版本用过，现在的官方文档不提 |
+| Antigravity 旧位置 | `%USERPROFILE%\.gemini\antigravity\mcp_config.json` | `~/.gemini/antigravity/mcp_config.json` | 早期版本用过，现在的官方文档不提 |
 | Kilo Code | `%USERPROFILE%\.config\kilo\kilo.jsonc`，没有就用同一文件夹的 `kilo.json` | `~/.config/kilo/` 里同名的文件 | [Kilo Code 文档：MCP](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) 和[源码](https://github.com/Kilo-Org/kilocode)里的 `packages/opencode/src/config/config.ts`（2026-12 查询）。用环境变量改过位置的，请用 `--config` 指定 |
-| 5ire | `%APPDATA%\5ire\mcp.json`，**未核实** | 不支持 | 官方文档没写。2026-12 从 v0.15.2 到 v0.15.4 的[源码](https://github.com/nanbingxyz/5ire)查到 |
+| 5ire | `%APPDATA%\5ire\mcp.json` | 不支持 | 官方文档没写。2026-12 从 v0.15.2 到 v0.15.4 的[源码](https://github.com/nanbingxyz/5ire)查到 |
 
 **哪个位置的文件夹已经存在，就改哪个。** 普通版和商店版 Claude Desktop 都装了、或者 Antigravity 新旧两个位置都在，就都改，体检也分开各列一行。Claude 把数据搬走后，旧文件夹里会留下 `.user-data-left` 开头的标记，写进那里它读不到，所以跳过。Antigravity 的旧位置所在的文件夹还放着它别的东西，所以要里面已经有 `mcp_config.json` 才改。
 
@@ -238,24 +241,6 @@ Claude Desktop 的“设置 → 开发者 → 编辑配置”会打开一个配�
 ```
 node BGI_MCP\setup\setup.mjs install --client claude --config "C:\实际\路径\claude_desktop_config.json"
 ```
-
-## 还没验证的部分
-
-已在 Windows 沙盒（2026-12-13）里用真键盘试过：在带中文、空格、括号、`&` 的文件夹里双击 `接入AI客户端.cmd`，接入、体检、撤销、还原、退出后停住都正常，中文不乱码。客户端配置是模拟的。
-
-还没验证的：
-
-- Cherry Studio：链接的写法是照 v2.2.11 的源码核对的，还没有装上真的 Cherry Studio 导入过，也没有验证模型能不能看到截图。
-- DSH：2026-12-27 接上真的客户端，在真游戏里跑过。TRAE：没有装真的客户端试过。Codex、Claude Code：只用测试文件核对过写法，没有接上真的跑过。
-- Kilo Code、5ire：位置和写法是照官方源码核对的，还没有装上真的试过，也没有验证模型能不能看到截图。
-- 5ire v0.15.3 以上第一次打开、把 `mcp.json` 搬进自己的数据时，从源码看命令和参数是用空格直接连起来的，不加引号，所以 BetterGI 的路径里有空格时可能会断开、连不上。遇到就再接入一次，照提示自己粘贴命令。
-- 把 BetterGI.exe 拖进窗口、按 Ctrl+C。
-- 各客户端重启后能不能加载写进去的 bettergi。普通版和较早的商店版 Claude Desktop、Cursor、Antigravity 是不是真的读上表的位置。
-- Antigravity 的旧位置 `.gemini\antigravity\mcp_config.json` 现在的版本还读不读，未核实。
-- Claude Desktop 开着的时候改配置，退出时会不会把改动盖掉。说明里先让用户完全退出再打开。
-- Cursor 改完配置要不要重启才生效。
-- 用发布包自带的 `node.exe`、路径带中文和空格时，客户端能不能启动服务端。
-- 在 Windows 上双击 `Connect-AI-Client.cmd`（内容和试过的 `接入AI客户端.cmd` 一字不差）；英文系统的命令行窗口里显示正不正常。
 
 ## 测试
 

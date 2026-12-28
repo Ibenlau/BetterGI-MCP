@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBgi, lastTaskState, taskState } from "./bgi.mjs";
+import { createBgi } from "./bgi.mjs";
+import { lastTaskState, taskState } from "./task-log.mjs";
 import { createLogs, fitEntries, linesBack, parseLog } from "./logs.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "bgi-logs-"));

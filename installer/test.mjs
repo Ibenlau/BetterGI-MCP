@@ -460,12 +460,14 @@ async function mainTests(manifest) {
     assert.ok(m.packs[1].size < 10_000);
     assert.ok(m.obsolete.some((o) => o.path === 'vcruntime140_cor3.dll'));
     fs.copyFileSync(path.join(net.dir, m.packs[0].name), path.join(out, m.packs[0].name));
+    const site = net.dir;
     net.dir = out;
     assert.equal(await update(at('fresh')), 0);
     assert.ok(net.bytes < 10_000);
     const dir = usedOld('two');
     assert.equal(await update(dir), 0);
     assert.deepEqual(expected(dir), expected(next, kept));
+    net.dir = site; // 后面的安全组还要用这一版
   });
 
   const uninstall = (dir) => run(updater, ['--silent', '--uninstall', '--dir', dir]);

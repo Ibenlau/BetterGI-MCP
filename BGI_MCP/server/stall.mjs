@@ -1,5 +1,8 @@
 // 原地打转的提醒：连着几步都有证据说明没起作用，就在结果最前面说一声。
 // 只提醒，不拦：看得到画面的是模型，识别也可能认错。没有证据的重复（连着攻击、翻页、往前走）不算。
+// 一直在动却没有离目标更近的，由 circling.mjs 看。
+import { createCircleWatch } from "./circling.mjs";
+
 /** 同一个动作、同样的参数，连着没起作用这么多次 */
 const SAME = 5;
 /** 换着花样试，但连着没一次起作用。只算动作，报错各有各的原因，不混在一起数 */
@@ -11,18 +14,20 @@ function worked(result, error) {
   return result.changed || result.switched || result.viewStill === false ? true : null;
 }
 
-export function createStallWatch() {
+/** @param {() => number} now 只给测试换 */
+export function createStallWatch(now) {
+  const circling = createCircleWatch(now);
   let last = null, same = 0, any = 0;
   return {
     /**
      * 每次工具调用结束时叫一次，返回要提醒的话，不用提醒时返回 null。
-     * @param {object} result 动作的结果；不是动作的不给，看画面、查进度夹在中间不打断计数
+     * @param {object} result 动作的结果，motion 是做完时在爬还是在滑翔；不是动作的不给，看画面、查进度夹在中间不打断计数
      * @param {Error} error 报错时给
      */
     check(name, args, result, error) {
       if (!result && !error) return null;
-      const ok = worked(result ?? {}, error);
-      if (ok !== false) { last = null; same = 0; if (ok) any = 0; return null; }
+      const circle = result && circling(name, result), ok = worked(result ?? {}, error);
+      if (ok !== false) { last = null; same = 0; if (ok) any = 0; return circle ? `【原地打转】${circle}` : null; }
       const key = JSON.stringify([name, args, error?.message]);
       same = key === last ? same + 1 : 1;
       last = key;

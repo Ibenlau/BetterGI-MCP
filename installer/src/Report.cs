@@ -84,7 +84,7 @@ internal sealed class Report
             $"系统：{Windows()}，{(Environment.Is64BitOperatingSystem ? "64" : "32")} 位，语言 {CultureInfo.CurrentUICulture.Name}，.NET 8：{string.Join("、", DotNetRuntime.Versions().DefaultIfEmpty("没有"))}",
             $"显示：{Display()}",
             $"安装位置：{Location(root)}",
-            $"BetterGI：{(Shell.IsRunning(root) ? "开着" : "没开")}；游戏：{Game()}",
+            $"BetterGI：{(Shell.IsRunning(root) ? "开着" : "没开")}{(Shell.IsRunningOnOtherDesktop() ? "，桌面分身里也开着" : "")}；游戏：{Game()}",
         };
         lines.Add("\nAI 客户端使用摘要（只有次数和大小）：\n" + Sessions(root));
         if (ours)

@@ -5,13 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        目前只有米哈游版简体中文完整实测过。国际服和外语界面都要靠大家试，**“能用”和“不能用”都很有价值**。
+        国际服和外语界面靠大家一起试，**“能用”和“不能用”都有用**
 
-        - 有些官方功能本来就只支持简体中文，见 [README 的“支持的语言”](https://github.com/Ibenlau/BetterGI-MCP#支持的语言)，这些不用报。
-        - 不要为了测试去点祈愿、充值、分解，也不要花原石。
-        - **这里所有人都看得到，不要写 UID，截图先裁掉右下角的 UID。**
+        - 有些官方功能本来就只支持简体中文，见 [README 的“支持的语言”](https://github.com/Ibenlau/BetterGI-MCP#支持的语言)，这些不用报
+        - 不要为了测试去点祈愿、充值、分解，也不要花原石
+        - **这里所有人都看得到，不要写 UID，截图先裁掉右下角的 UID**
 
-        So far only the miHoYo version in Simplified Chinese has been fully tested. We rely on you for the HoYoverse version and other languages. **"It works" is just as useful as "it doesn't".**
+        We rely on you for the HoYoverse version and other languages. **"It works" is just as useful as "it doesn't".**
 
         - Some official features only support Simplified Chinese. They're listed under [Supported languages](https://github.com/Ibenlau/BetterGI-MCP/blob/main/README.en.md#supported-languages), so there's no need to report them.
         - Please don't wish, top up, salvage or spend Primogems just to test.
@@ -21,7 +21,7 @@ body:
     attributes:
       label: 版本 / BetterGI-MCP version
       description: BetterGI 窗口标题上的那一串 / Shown in the BetterGI window title
-      placeholder: 0.69.0+mcp.20261227
+      placeholder: 0.69.0+mcp.20261228
     validations:
       required: true
   - type: dropdown

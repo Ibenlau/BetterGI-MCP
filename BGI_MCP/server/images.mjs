@@ -15,6 +15,9 @@ const FILE_RE = /^frame-\d{13}-\d+-\d+\.(jpg|png)$/;
 const KEEP = 40;
 const SMALL_WIDTH = 960;
 
+/** 看过这么多张提醒一次。多数客户端每一步都把以前的图重发一遍，越到后面越慢、越费额度 */
+const REMIND_EVERY = 50;
+
 /** 接在总说明后面的话，默认模式没有 */
 const HINTS = {
   file: "画面存成了文件：结果里的 imageFile 是图片路径，用你的读图工具打开，看过再决定下一步；打不开就告诉用户换看图模式，不要猜画面。\n",
@@ -23,7 +26,7 @@ const HINTS = {
 
 /** @param {string} mode IMAGE_MODES 里的一种 @param {string} dir 只给测试换 */
 export function createImages(mode, dir = join(tmpdir(), "bgi-mcp-frames")) {
-  let count = 0;
+  let count = 0, seen = 0;
 
   function save({ data, mimeType }) {
     mkdirSync(dir, { recursive: true });
@@ -40,15 +43,22 @@ export function createImages(mode, dir = join(tmpdir(), "bgi-mcp-frames")) {
     frame: (args) => (mode === "small" ? { ...args, smallImage: true, maxWidth: Math.min(args.maxWidth, args.frames > 1 ? 1280 : SMALL_WIDTH) } : args),
     action: mode === "small" ? { smallImage: true } : {},
     screenshot: (args) => (mode === "small" ? { maxWidth: SMALL_WIDTH, ...args } : args),
-    /** 把要发给模型的内容里的图换掉，顺序不变 */
+    /** 把要发给模型的内容里的图换掉，顺序不变。看过的图多了，在最后提醒一句；以前发出去的不动，免得客户端的缓存作废 */
     deliver(content) {
-      if (mode === "off") return content.some((c) => c.type !== "image") ? content.filter((c) => c.type !== "image") : [{ type: "text", text: "没有附画面" }];
-      if (mode !== "file") return content;
-      return content.map((c) => {
-        if (c.type !== "image") return c;
-        try { return { type: "text", text: JSON.stringify({ imageFile: save(c) }) }; }
-        catch (e) { return { type: "text", text: JSON.stringify({ imageProblem: `图没存下来（${e.code ?? e.message}），临时文件夹写不进去：${dir}` }) }; }
-      });
+      const before = seen;
+      if (mode !== "off") seen += content.filter((c) => c.type === "image").length;
+      const sent = convert(content);
+      return Math.floor(seen / REMIND_EVERY) === Math.floor(before / REMIND_EVERY) ? sent : [...sent, { type: "text", text: `这次会话已经看了 ${seen} 张图，越往后越慢、越费额度。不用停下手上的事；做完这一段，把任务、做到哪了、试过什么写成几句，能压缩会话就压缩，不能就告诉用户可以新开一个会话接着做。刚压缩过的不用管` }];
     },
   };
+
+  function convert(content) {
+    if (mode === "off") return content.some((c) => c.type !== "image") ? content.filter((c) => c.type !== "image") : [{ type: "text", text: "没有附画面" }];
+    if (mode !== "file") return content;
+    return content.map((c) => {
+      if (c.type !== "image") return c;
+      try { return { type: "text", text: JSON.stringify({ imageFile: save(c) }) }; }
+      catch (e) { return { type: "text", text: JSON.stringify({ imageProblem: `图没存下来（${e.code ?? e.message}），临时文件夹写不进去：${dir}` }) }; }
+    });
+  }
 }

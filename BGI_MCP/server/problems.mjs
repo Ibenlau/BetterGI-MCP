@@ -18,6 +18,9 @@ const CODES = {
   unsupported_game: "E13", not_supported: "E13",
   capture_failed: "E14",
   input_blocked: "E17",
+  child_unavailable: "E18",
+  no_foreground: "E19",
+  game_other_desktop: "E20",
 };
 
 export const howToFix = (id) => `环境问题 ${id}：${t(`${id}.what`)}。修法：${t(`${id}.fix`)}`;

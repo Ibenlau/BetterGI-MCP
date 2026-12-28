@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-> It can run existing scripts to gather materials, manage config groups, look at the game screen and control your character, and it lets the AI save a series of actions as a script and run it later. Character control, gathering and script hand-over have been tested on the miHoYo version. With AI scripts, only saving, running, blocking and stopping midway have been tried, also on the miHoYo version; they have not been tried in a timed challenge yet. For the overall design, see [requirements and architecture](../../docs/需求与架构.md) (Chinese).
+> It can run existing scripts to gather materials, manage config groups, look at the game screen and control your character, and it lets the AI save a series of actions as a script and run it later. For the overall design, see the [architecture notes](../../docs/架构说明.md) (Chinese).
 
 stdio transport, Node 18.17 or later, no third-party dependencies, no `npm install` needed.
 
@@ -75,7 +75,7 @@ For Claude Code, put it in `.mcp.json` at the project root (you can copy `.mcp.e
 
 `--bgi-root` is required. The paths above are examples; replace them with your own.
 
-`--lab` is for development only: it connects to and starts BetterGI in isolated mode (see section 4.2 of [requirements and architecture](../../docs/需求与架构.md), Chinese). It has no effect on the official version.
+`--lab` is for development only: it connects to and starts BetterGI in isolated mode. It has no effect on the official version.
 
 **Quit any other BetterGI before use.** One Windows user can have only one root instance; otherwise the one started later connects to the one started first. `bgi_start_group` refuses outright if it finds another instance running.
 
@@ -90,7 +90,6 @@ TRAE CN accepts at most 40 tools and 8,000 characters of tool descriptions in to
 - 36 tools instead of 44. Tool descriptions total under 4,000 characters, and the overall instructions are shorter too.
 - Tests enforce the limits: at most 36 tools, at most 7,200 characters of descriptions, and at most 11,500 characters for the whole `tools/list`.
 - Leaving it out, or writing `full`, gives the default profile, exactly as before. Any other value exits with an error.
-- Not yet tested in TRAE CN itself.
 
 These 8 tools are left out; calling one anyway returns an unknown-tool error:
 
@@ -128,6 +127,8 @@ Screenshots are normally attached to the result. Many clients resend every earli
 - Story scripts keep their own breakpoint for how far they got. This only turns on the script's “use breakpoint” setting and does not keep a second record.
 - `pause_script` attaches the current screen.
 - After 5 identical actions in a row, or 8 different ones, that all show evidence of having no effect, the result starts with a 【原地打转】 (going in circles) note. It only warns and never blocks. The evidence is `changed` or `switched` being `false`, `viewStill` being `true` after `move`, or the same error every time.
+- The same marker is used when the character keeps moving but is really going in circles: 8 moves without getting closer to the quest target, the 3rd teleport to the same place within 10 minutes, or the 3rd climb up a wall and back down. Counting restarts when the target gets closer or the quest changes. Moving around within 10 m of the target doesn't count.
+- After every 50 images, one line at the end of the result suggests compacting the session or starting a new one. Images already sent are never changed, so client caches stay valid.
 
 ## Control channel
 
@@ -167,7 +168,7 @@ Tool descriptions and the text returned to the model are in Simplified Chinese, 
 
 ## AI scripts
 
-Why: in timed races and driving sections you have to steer while moving, and a model that looks once per step can't keep up. Design: section 4.7 of [requirements and architecture](../../docs/需求与架构.md) (Chinese).
+Why: in timed races and driving sections you have to steer while moving, and a model that looks once per step can't keep up.
 
 - JSON, not code. Each step is an existing action, plus holding keys in the background (`hold`), running at a set time (`at`), waiting for the screen (`wait_for`), repeating (`repeat`) and taking a screenshot (`snap`). BetterGI runs it, with the same safety limits as calling the actions directly. It can also tap a letter or digit key (`press`) and stop to hand over (`handoff`). `set_time` and `look_around` are not allowed.
 - The model's loop: `find_scripts` to check for an existing one → `save_script` → `run_script` (`ai:name`) → `script_status` for each step's result and the screenshots → fix it and save under the same name. If the same script still fails after 3 changes, stop: hand over to the user when attended, look things up and try another way when unattended.

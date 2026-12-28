@@ -1,28 +1,19 @@
 // 已安装的路线和 JS 脚本：查目录、运行、按材料和数量采集。
 // 路线由 BetterGI 执行；这里只决定跑哪些、什么时候停。采到多少以背包实数为准，文件名里的数量只用来挑路线。
-// 刷新时间表、角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
+// 刷新时间和挑路线的计算在 routes.mjs，打怪的在 monsters.mjs。角色对照表取自社区脚本“带CD管理和目标设定的自动采集”（作者 Ayaka-Main）。
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { AI_PREFIX, BGI_PREFIX, createAiScripts, describeRun } from "./aiscripts.mjs";
 import { createLastRun, describeLast, isSameRun } from "./last-run.mjs";
+import { byFights, findMonster, isTaken, monstersOf, pickFights, worth } from "./monsters.mjs";
+import { DEFAULT_REFRESH, labelledCount, pickBatch, REFRESH, refreshAt } from "./routes.mjs";
 import { gaveUpReason, scriptEnding } from "./script-ending.mjs";
 
 const POLL_MS = 500;
-/** 一批最多连跑几条。太多的话，采够了也停不下来，中途取消时没数的也多 */
-const MAX_BATCH = 5;
 /** 平均每条不到这么久就失败，说明没有出发：光传送就要 6 秒以上 */
 const REFUSED_MS = 5000;
 /** 采集进度里最多列最近几批，路线多时每查一次都会很长 */
 const MAX_RAN = 5;
-const DEFAULT_REFRESH = "46小时";
-const REFRESH = Object.fromEntries(Object.entries({
-  "12小时": "「冷鲜肉」 发光髓 蝴蝶翅膀 晶蝶 晶核 鳗肉 螃蟹 禽肉 青蛙 鳅鳅宝玉 神秘的肉 兽肉 蜥蜴尾巴 鱼肉",
-  "24小时": "沉玉仙茗 风息花",
-  "每2天0点": "白铁块 电气水晶 星银矿石",
-  "每3天0点": "萃凝晶 虹滴晶 水晶块 紫晶块 毗波耶",
-  "每1天6点": "魔晶矿",
-  "每1天0点": "白灵果 白萝卜 薄荷 澄晶实 墩墩桃 海草 寒涌石 红果果菇 胡萝卜 金鱼草 堇瓜 烬芯花 久雨莲 颗粒果 苦种 莲蓬 马尾 蘑菇 茉洁草 鸟蛋 树莓 松果 松茸 宿影花 甜甜花 铁块 汐藻 夏槲果 香辛果 须弥蔷薇 枣椰 竹笋 红甜菜 冰星果 雪球花 冰醋栗 笼酸浆 幽光萤石 泡泡桔 苹果 日落果 星蕈 烛伞蘑菇",
-}).flatMap(([rule, names]) => names.split(" ").map((name) => [name, rule])));
 /** 路线文件夹用的名称与背包里不同的材料 */
 const BAG_NAMES = { 晶蝶: "晶核" };
 const NEEDS = {
@@ -37,50 +28,6 @@ const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/,
 const groupBy = (list, key) => list.reduce((m, x) => m.set(key(x), [...(m.get(key(x)) ?? []), x]), new Map());
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
-/** 上次采集之后的刷新时刻。offset 是服务器时区相对 UTC 的分钟数。 */
-export function refreshAt(rule, last, offset) {
-  const hours = rule.match(/^(\d+)小时$/);
-  if (hours) return last + hours[1] * 3600e3;
-  const [, days, hour] = rule.match(/^每(\d+)天(\d+)点$/);
-  const shift = offset * 60e3;
-  let next = Math.floor((last + shift) / 86400e3) * 86400e3 + hour * 3600e3 - shift;
-  while (next <= last) next += days * 86400e3;
-  return next;
-}
-
-/** 文件名里标的数量，例如“01-绝云椒椒-石门-21个”。没标为 null。 */
-export function labelledCount(name, material) {
-  const at = material ? name.indexOf(material) : -1;
-  // 一条路线有两种材料时，各自的数量写在各自的名称后面
-  const m = name.slice(Math.max(at, 0)).match(/(?:(\d+)[x×])?(\d+)\s*[个只朵株颗块]/);
-  return m ? Number(m[1] ?? 1) * Number(m[2]) : null;
-}
-
-/** 挑下一条：先选标注数量够缺口里最小的；都不够就选最多的；都没标就按文件顺序。 */
-export function pickRoute(routes, gap) {
-  const labelled = routes.filter((r) => r.count !== null);
-  const enough = labelled.filter((r) => r.count >= gap);
-  const best = (list, better) => list.reduce((a, b) => (better(b.count, a.count) ? b : a));
-  if (enough.length) return best(enough, (a, b) => a < b);
-  return labelled.length ? best(labelled, (a, b) => a > b) : routes[0];
-}
-
-/**
- * 挑一批连着跑的路线，预计正好补上缺口：数一次背包要十几秒，缺得多时不必每条都数。
- * 估不出产量的路线单独跑，数过之后才知道平均能采多少。
- * @param {number|null} average 没标数量的路线按这个估，是这次采集里平均每条的实际产出
- */
-export function pickBatch(routes, gap, average) {
-  const rest = [...routes], batch = [];
-  while (rest.length && gap > 0 && batch.length < MAX_BATCH) {
-    const route = pickRoute(rest, gap), expected = route.count ?? average;
-    if (!(expected > 0)) return batch.length ? batch : [route];
-    batch.push(...rest.splice(rest.indexOf(route), 1));
-    gap -= expected;
-  }
-  return batch;
-}
-
 // 采材料用到的分类，是脚本仓库“地图追踪”下的文件夹名，与控制口的 ControlRouteSubscriber 一致
 const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
 
@@ -88,7 +35,7 @@ const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
  * @param {string} root BetterGI 目录
  * @param {{ask: Function, gameProcess: Function, recentLog: Function}} bgi 向 BetterGI 发请求；查游戏进程名（区分国服和国际服）；读日志末尾
  */
-export function createScripts(root, { ask, gameProcess, groupStarting = () => false, recentLog = () => [] }) {
+export function createScripts(root, { ask, gameProcess, groupStarting = () => false, recentLog = () => [], whyLost = async () => null }) {
   const routeDir = join(root, "User", "AutoPathing");
   const scriptDir = join(root, "User", "JsScript");
   const recordFile = join(root, "User", "McpRoutes.json"); // BetterGI 写，这里只读：{ last: 账号, accounts: { 账号: { 路线: 上次跑完的时刻 } } }
@@ -106,8 +53,17 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
   const routeInfo = (path) => {
     try {
       const { info = {}, positions = [] } = readJson(join(routeDir, path));
-      return { needs: [...new Set(positions.map((p) => NEEDS[p.action]).filter(Boolean))], description: info.description || undefined };
-    } catch { return { needs: [], description: "路线文件读取失败" }; }
+      return { needs: [...new Set(positions.map((p) => NEEDS[p.action]).filter(Boolean))], description: info.description || undefined,
+        map: info.map_name || "Teyvat", fights: positions.filter((p) => p.action === "fight").map((p) => [p.x, p.y]) };
+    } catch { return { needs: [], description: "路线文件读取失败", fights: [] }; }
+  };
+  /** 打完去不去捡掉的东西，是用户在 BetterGI“自动战斗”里的设置，两项默认都开。只读不改；读不到就当开着，不乱提醒 */
+  const pickupOff = () => {
+    let c;
+    try { c = readJson(join(root, "User", "config.json")).autoFightConfig; } catch { return null; }
+    if (c?.pickDropsAfterFightEnabled !== false) return null;
+    const why = c.kazuhaPickupEnabled === false ? "“扫描掉落物光柱”和万叶、琴的聚集拾取都关着，打完不会走过去捡，材料会少很多" : "关掉了“扫描掉落物光柱”，队里没有万叶、琴时打完可能不去捡";
+    return `BetterGI 的“自动战斗”里${why}。这是用户的设置，没有改它，请用户决定要不要打开`;
   };
   /** 缺路线时怎么办：整类都没有就提议一键订阅，否则只能请用户自己订阅。 */
   const howToSubscribe = (all) => {
@@ -136,8 +92,8 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
   const materialOf = (path) => path.split(sep).slice(0, -1).find((x) => REFRESH[x]) ?? null;
   function refreshTime(path, book, account, zone, material = materialOf(path)) {
     const last = book.accounts[account]?.[path];
-    // 打怪之类的路线没有刷新表，不判断
-    const rule = REFRESH[material] ?? (material || path.startsWith("地方特产") ? DEFAULT_REFRESH : null);
+    // 不知道打的是什么怪的路线，没有刷新表，不判断
+    const rule = REFRESH[material] ?? monstersOf(path)[0]?.rule ?? (material || path.startsWith("地方特产") ? DEFAULT_REFRESH : null);
     return last && rule ? refreshAt(rule, Date.parse(last), zone) : 0;
   }
 
@@ -218,7 +174,8 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
       }
       if (!now.running) {
         current.processId = state.processId;
-        return now;
+        const why = now.problem && await whyLost(); // 桌面分身断开时，BetterGI 自己说的原因不对
+        return why ? { ...now, problem: why } : now;
       }
       if (now.progress) current.current = now.progress;
       onUpdate?.(now);
@@ -248,30 +205,40 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
     return current;
   }
 
-  async function count(current, material) {
-    const name = BAG_NAMES[material] ?? material;
+  /**
+   * 数背包。打怪的材料有几阶，一次数齐，按 bag.worth 合成一个数。
+   * @param {{names: string[], worth: Function}} bag @param {number[]} had 上次各数到几个：原来有、这次没看到的是没认出来，不是没有了
+   */
+  async function count(current, { names, worth }, had = []) {
     for (let attempt = 0; ; attempt++) {
-      const r = await run(current, "inventory.count", { names: [name] });
+      const r = await run(current, "inventory.count", { names });
       if (r.cancelled || r.problem) return r;
-      const [item] = r.items, n = item.count ?? null; // BetterGI 不发空值，数不清时没有 count
-      if (n !== null || item.status === "unknown_item" || attempt) return { count: n, status: item.status, account: r.account ?? "unknown" };
+      const each = r.items.map((x) => x.count ?? null), statuses = r.items.map((x) => x.status); // BetterGI 不发空值，数不清时没有 count
+      const status = statuses.includes("unknown_item") ? "unknown_item" : each.every((n, i) => n === null && statuses[i] === "not_found") ? "not_found"
+        : each.some((n, i) => n === null && (statuses[i] !== "not_found" || had[i] > 0)) ? "unreadable" : "counted";
+      if (["counted", "unknown_item"].includes(status) || attempt)
+        return { count: status === "counted" ? worth(each) : null, status, each: each.map((n) => n ?? 0), missing: names.filter((_, i) => statuses[i] === "not_found"), account: r.account ?? "unknown" };
     }
   }
 
-  async function gather(current, { material, amount, party, variant, groups }) {
+  async function gather(current, { material, amount, party, variant, ignoreCd, monster, bag, groups }) {
     const end = (state, reason) => Object.assign(current, { state, reason });
     const stopped = (r) => (r.cancelled || current.cancelled ? end("cancelled", "已取消") : r.problem ? end("failed", r.problem) : null);
     const note = (text) => { if (text && !current.notes?.includes(text)) (current.notes ??= []).push(text); };
 
     current.current = "数背包";
-    const before = await count(current, material);
+    const before = await count(current, bag);
     if (stopped(before)) return;
     if (before.account === "unknown") note("没认出当前账号，刷新记录可能和别的账号混在一起");
     // 没看到多半是一个都没有，也可能是图标没认出来。base 是采集前的数量，数不出时先不管，等数清了再倒推
-    let base = before.count ?? (before.status === "not_found" ? 0 : null), assumed = before.status === "not_found";
-    if (assumed) note("开始时背包里没看到这种材料，按 0 个算");
+    let base = before.count ?? (before.status === "not_found" ? 0 : null), assumed = before.count === null ? before.status === "not_found" : before.missing.length > 0;
+    if (assumed) note(`开始时背包里没看到${monster ? before.missing.join("、") : "这种材料"}，按 0 个算`);
     if (base === null) note(before.status === "unknown_item" ? "BetterGI 不认识这种物品，数不了背包，采到的数量按路线文件名估算" : "开始时背包里的数量认不出来，采到的数量可能不精确");
     Object.assign(current, { before: before.count, gained: 0 });
+    if (monster && bag.tier) note(`数量按 3 个低阶合 1 个高阶折算，低阶的还没有真的去合成`);
+    if (ignoreCd) note("这次跑过的路线不记进刷新记录，不影响自己的世界");
+    if (monster) note(pickupOff());
+    let each = before.each;
 
     const zone = await offset();
     const ranRoutes = () => current.ran.flatMap((x) => x.routes);
@@ -281,14 +248,18 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
     const isRefused = (route) => refused.some((needs) => needs.every((x) => route.needs.includes(x)));
     for (const [folder, routes] of groups) {
       const book = records();
-      let left = routes.filter((r) => refreshTime(r.path, book, before.account, zone, material) <= Date.now() && !isRefused(r));
-      while (left.length) {
+      const isReady = (r) => ignoreCd || refreshTime(r.path, book, before.account, zone, material) <= Date.now();
+      let left = routes.filter((r) => isReady(r) && !isRefused(r));
+      // 几位作者的路线常打同一群怪：别的路线刚打过、还没刷新的，再去也是空的
+      const taken = monster ? routes.filter((r) => !isReady(r)) : [];
+      while ((left = left.filter((r) => !taken.length || !isTaken(r, taken))).length) {
         const succeeded = ranRoutes().filter((x) => x.status === "succeeded").length;
         const average = succeeded ? current.gained / succeeded : null;
-        const batch = pickBatch(left, amount - current.gained, average);
+        const fought = monster ? ranRoutes().filter((x) => x.status === "succeeded").reduce((n, x) => n + (routes.find((r) => r.path === x.route)?.fights.length ?? 0), 0) : 0;
+        const batch = monster ? [pickFights(left, amount - current.gained, monster.tier, fought ? current.gained / fought : null)] : pickBatch(left, amount - current.gained, average); // 一条打怪路线要好几分钟，每条都数
         current.current = (batch.length > 1 ? `连跑 ${batch.length} 条：` : "") + batch.map((x) => basename(x.path)).join("、");
         const startedAt = Date.now();
-        const r = await run(current, "project.run", { routes: batch.map((x) => x.path), ...(party && { party }) });
+        const r = await run(current, "project.run", { routes: batch.map((x) => x.path), ...(party && { party }), ...(ignoreCd && { skipHistory: true }) });
         const done = batch.map((route, i) => ({ route, status: r.results?.[i]?.status ?? "not_run" })).filter((x) => x.status !== "not_run");
         // 取消时，最后轮到的那条是被打断的，不是自己失败的
         if (r.cancelled && done.at(-1)?.status === "failed") done.at(-1).status = "cancelled";
@@ -296,8 +267,9 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
         const entry = { routes: done.map(({ route, status }) => ({ route: route.path, status })) };
         if (done.length) current.ran.push(entry);
         const finished = done.filter((x) => x.status === "succeeded").map((x) => x.route);
+        if (monster) taken.push(...finished);
         (r.notes ?? []).forEach(note);
-        if (!r.notes?.length && !isRecorded(records(), before.account, finished.map((x) => x.path), startedAt)) note(NOT_RECORDED);
+        if (!ignoreCd && !r.notes?.length && !isRecorded(records(), before.account, finished.map((x) => x.path), startedAt)) note(NOT_RECORDED);
         if (stopped(r)) {
           if (done.length) note("最后这一批路线采到的还没数，不在 gained 里，要知道实际数量请用 count_items");
           return;
@@ -315,7 +287,7 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
         }
 
         current.current = "数背包";
-        const after = before.status === "unknown_item" ? { count: null } : await count(current, material);
+        const after = before.status === "unknown_item" ? { count: null } : await count(current, bag, each);
         if (stopped(after)) return;
         const expected = Math.round(sum(finished.map((x) => x.count ?? average ?? 0))), last = current.gained;
         if (after.count !== null) {
@@ -326,6 +298,9 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
             if (wrong) note(`开始时其实没认出背包里的数量，已按现在的 ${after.count} 个重新推算，采到的数量不精确`);
           }
           Object.assign(current, { gained: after.count - base, after: after.count });
+          if (monster && sum(after.each) > sum(each)) empty = -1; // 只掉了低阶、还折不成一个，也不算白跑
+          each = after.each;
+          if (monster) current.bag = Object.fromEntries(bag.names.map((name, i) => [name, each[i]]));
           assumed = false;
           delete current.estimated;
         } else if (!(assumed && after.status === "not_found")) {
@@ -336,21 +311,30 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
         }
         entry.gained = current.gained - last;
         if (current.gained >= amount) return end("done", current.estimated ? "按文件名估算已采够，背包没数清，请核对" : "已采够");
-        empty = entry.gained > 0 ? 0 : empty + done.length;
+        empty = entry.gained > 0 || empty < 0 ? 0 : empty + done.length;
         if (empty >= 3 && ranRoutes().slice(-empty).every((x) => x.status === "failed")) return end("failed", `连续 ${empty} 条路线都中途失败，可能队伍不合适，原因用 bgi_log 查看`);
-        if (empty >= 3) return end("incomplete", `连续 ${empty} 条路线都没看到数量增加，可能还没刷新、刚被采过，或数不清背包，已停下`);
+        if (empty >= 3) return end("incomplete", `连续 ${empty} 条路线都没看到数量增加，可能还没刷新、刚被采过${monster ? "、打完没捡" : ""}，或数不清背包，已停下`);
       }
       if (current.gained < amount && groups.length > 1) note(`“${folder}”这组路线跑完还不够`);
     }
     const book = records();
     const waiting = groups.flatMap(([, routes]) => routes).map((r) => refreshTime(r.path, book, before.account, zone, material)).filter((t) => t > Date.now());
     if (waiting.length) current.nextRefresh = new Date(Math.min(...waiting)).toLocaleString("zh-CN", { hour12: false });
-    end("incomplete", current.ran.length ? "能跑的路线都跑完了，还不够" : "所有路线按记录都还没刷新，没有跑");
+    end("incomplete", current.ran.length ? "能跑的路线都跑完了，还不够" : `所有路线按记录都还没刷新${monster ? "，或别的路线刚打过同一群怪" : ""}，没有跑`);
     if (variant) note(`只用了名称里带“${variant}”的路线`);
   }
 
-  function startGather({ material, amount, party, variant }) {
-    const all = files();
+  function startGather({ material, amount, party, variant, ignoreCd }) {
+    const all = files(), monster = findMonster(material);
+    const begin = (more) => start({ kind: "gather", target: material, amount, ran: [], request: { material, amount, ...(party && { party }), ...(variant && { variant }), ...(ignoreCd && { ignoreCd }) } },
+      (current) => gather(current, { material, amount, party, variant, ignoreCd, ...more }));
+    if (monster) {
+      const { names, drops, tier } = monster;
+      const routes = all.filter((p) => monstersOf(p).some((m) => m.drops[0] === drops[0]) && (!variant || p.includes(variant))).map((path) => ({ path, count: null, ...routeInfo(path) })).filter((r) => r.fights.length);
+      if (!routes.length) throw new Error(`没有安装打${names.join("、")}（掉${drops.join("、")}）${variant ? `、名称里带“${variant}”` : ""}的路线。请用户在 BetterGI 的脚本仓库里订阅“敌人与魔物”；仓库里也没有这种怪的，用 find_scripts 查“锄地”，或自己去打`);
+      return begin({ monster, bag: { names: drops, tier, worth: (each) => worth(each, tier) }, groups: [[names.join("、"), routes.sort(byFights)]] });
+    }
+    if (all.some((p) => p.split(sep)[0] === "敌人与魔物" && p.split(sep)[1] === material)) throw new Error(`有打“${material}”的路线，但不知道它掉什么，数不了。给材料全名再试，或用 find_scripts 查到路线后用 run_script 一条条跑`);
     const folderName = Object.keys(BAG_NAMES).find((x) => BAG_NAMES[x] === material) ?? material;
     const named = all.filter((p) => dirname(p).split(sep).includes(folderName) && (!variant || p.includes(variant)));
     if (!named.length) {
@@ -362,7 +346,7 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
     const groups = [...groupBy(named, (p) => dirname(p))].map(([folder, paths]) => [folder, paths.map((path) => ({ path, count: labelledCount(basename(path), folderName), needs: routeInfo(path).needs }))]);
     const score = ([, routes]) => [new Set(routes.flatMap((r) => r.needs)).size, -sum(routes.map((r) => r.count ?? 0))];
     groups.sort((a, b) => { const [x, y] = [score(a), score(b)]; return x[0] - y[0] || x[1] - y[1]; });
-    return start({ kind: "gather", target: material, amount, ran: [], request: { material, amount, ...(party && { party }), ...(variant && { variant }) } }, (current) => gather(current, { material, amount, party, variant, groups }));
+    return begin({ bag: { names: [BAG_NAMES[material] ?? material], worth: ([n]) => n }, groups });
   }
 
   /** 按文件夹加文件名，或只按文件名找已安装的路线。 */

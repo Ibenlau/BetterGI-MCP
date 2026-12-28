@@ -1,7 +1,7 @@
 // AI 脚本：模型写的一串动作（JSON，不是代码），存在 BetterGI 的 User/McpScripts/名称.json，由 BetterGI 按时刻执行。
 // 带自定义指令、路线或识别图的是脚本包，是同一处的文件夹：process.json 加 commands、paths、templates。
 // 这里只读目录、把保存交给控制口、把运行结果整理成模型看得懂的样子。步骤由 BetterGI 的 aiscript.save 检查，这里不重复检查。
-// 协议见 docs/需求与架构.md 4.7 节。
+// 步骤格式见 manuals.mjs 的 ai_script。
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 

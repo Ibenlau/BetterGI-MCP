@@ -1,16 +1,16 @@
 # BetterGI-MCP：给 AI 看的接入和使用说明
 
-这份文件写给能运行命令的 AI 助手（桌面版或命令行都行）。English version below.
+这份文件写给能运行命令的 AI 助手（桌面版或命令行都行）；English version below.
 
 **用户只要把下面这句话发给你的 AI**，把路径换成这个文件夹的位置：
 
 ```text
-读 <BetterGI-MCP 文件夹>\AI_SETUP_AND_USAGE.md，照着把 bettergi 接进你自己，然后告诉我还要我做什么。
+读 <BetterGI-MCP 文件夹>\AI_SETUP_AND_USAGE.md，照着把 bettergi 接进你自己，然后告诉我还要我做什么
 ```
 
 ## 1. 接入
 
-下面的 `<包>` 是这份文件所在的文件夹，里面有 `BetterGI.exe`。命令都在这个文件夹里运行，不用装 Node，包里自带。
+下面的 `<包>` 是这份文件所在的文件夹，里面有 `BetterGI.exe`；命令都在这个文件夹里运行，不用装 Node，包里自带
 
 1. 认出你自己是哪个客户端：
 
@@ -19,7 +19,7 @@
    | DeepSeek Harness（DSH） | `dsh` | `~/.dsh/cordis.patch.yml` |
    | OpenAI Codex | `codex` | `~/.codex/config.toml` |
    | Claude Code | `claude-code` | `~/.claude.json` |
-   | TRAE | `trae` | `%APPDATA%` 下 `Trae`、`Trae CN`、`Trae SOLO CN` 里的 `User\mcp.json`，装了哪个写哪个（位置未核实） |
+   | TRAE | `trae` | `%APPDATA%` 下 `Trae`、`Trae CN`、`Trae SOLO CN` 里的 `User\mcp.json`，装了哪个写哪个 |
    | Claude Desktop、Cursor、Antigravity、Kilo Code、5ire | `claude`、`cursor`、`antigravity`、`kilo`、`5ire` | 见 `BGI_MCP\setup\README.md` |
 
 2. 先看会改什么，再真的写：
@@ -29,17 +29,17 @@
    BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs install --client <客户端>
    ```
 
-   它只加 `bettergi` 这一项，改之前自动备份，别的内容不动。撤销用 `uninstall --client <客户端>`。
+   它只加 `bettergi` 这一项，改之前自动备份，别的内容不动；撤销用 `uninstall --client <客户端>`
 
-   TRAE 接完看不到 bettergi：运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs print --client trae`，请用户在 TRAE 的“Settings → MCP → Raw Config”里粘贴打印出来的 JSON。
+   TRAE 接完看不到 bettergi：运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs print --client trae`，请用户在 TRAE 的“Settings → MCP → Raw Config”里粘贴打印出来的 JSON
 
-3. 不在表里的客户端：运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs print`，把打印出来的那段加进它的 MCP 配置。
-4. 运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs check --client <客户端>` 核对，把“有问题”的几项和修法告诉用户。
-5. 请用户重启客户端，或新开一个会话。你自己这一次会话里多半还看不到新工具，这是正常的。
+3. 不在表里的客户端：运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs print`，把打印出来的那段加进它的 MCP 配置
+4. 运行 `BGI_MCP\node\node.exe BGI_MCP\setup\setup.mjs check --client <客户端>` 核对，把“有问题”的几项和修法告诉用户
+5. 请用户重启客户端，或新开一个会话；你自己这一次会话里多半还看不到新工具，这是正常的
 
 ## 2. 选参数
 
-加在 `install` 后面。不确定就都不写：每个客户端已有合适的默认值，DSH 是 `--image-mode small`，TRAE 是 `--profile compact`，其他的是全部工具加原图。
+加在 `install` 后面；不确定就都不写：每个客户端已有合适的默认值，DSH 是 `--image-mode small`，TRAE 是 `--profile compact`，其他的是全部工具加原图
 
 | 情况 | 加什么 |
 |---|---|
@@ -49,41 +49,41 @@
 | 模型看不了图、但客户端另有读图工具；或 `small` 还是太大 | `--image-mode file`，图存在 `%TEMP%\bgi-mcp-frames`，结果里只给路径 |
 | 完全看不了图 | `--image-mode off`，只适合跑现成脚本 |
 
-DSH 平时把图片上传后只引用编号，图太多时自己收起旧的；上传不成会改为整张附在请求里，所以默认给小图。看不清字再换 `--image-mode inline`，还报 413 就换 `file`。
+DSH 平时把图片上传后只引用编号，图太多时自己收起旧的；上传不成会改为整张附在请求里，所以默认给小图；看不清字再换 `--image-mode inline`，还报 413 就换 `file`
 
 ## 3. 怎么用
 
-- 接好后第一次先调 `bgi_status`：看 BetterGI 和游戏开着没有。没开就请用户打开，不要自己找别的办法启动。
-- **只用 bettergi 这几个 MCP 工具操作。** 停脚本用 `bgi_cancel_task`，暂停用 `pause_script`。不要用 `taskkill`、`Stop-Process` 结束 BetterGI 再打开：会抢走游戏的焦点、打断脚本、弹出权限确认，正在写的东西也可能丢。也不要改 `User\config.json`，不要另写脚本模拟鼠标键盘。
-- 有现成脚本就用脚本：`find_scripts` 查，`run_script` 或 `gather` 跑，`script_status`（`waitSeconds` 填 50）等结果。
-- 脚本在等人时，结果里有 `waitingForUser`：`pause_script` 接手（会附上当前画面），做完那一步，回到游戏主界面，再 `resume_script` 交回。`waitingForUser.key` 有值就填进 `key`。
-- 换了会话接着做：先调 `script_status`，按第 4 节做，不要从头跑。
-- 结果最前面出现【原地打转】，说明一直没起作用，马上换办法。
-- 拿不准能不能问用户，看 `attended`。充值、抽卡、换号、急停后重开，都只能用户自己来。
-- 报“环境问题 E01”这类编号：把编号和修法告诉用户。解决不了，请用户双击“反馈问题.cmd”。
+- 接好后第一次先调 `bgi_status`：看 BetterGI 和游戏开着没有；没开就请用户打开，不要自己找别的办法启动
+- **只用 bettergi 这几个 MCP 工具操作**；停脚本用 `bgi_cancel_task`，暂停用 `pause_script`；不要用 `taskkill`、`Stop-Process` 结束 BetterGI 再打开：会抢走游戏的焦点、打断脚本、弹出权限确认，正在写的东西也可能丢；也不要改 `User\config.json`，不要另写脚本模拟鼠标键盘
+- 有现成脚本就用脚本：`find_scripts` 查，`run_script` 或 `gather` 跑，`script_status`（`waitSeconds` 填 50）等结果
+- 脚本在等人时，结果里有 `waitingForUser`：`pause_script` 接手（会附上当前画面），做完那一步，回到游戏主界面，再 `resume_script` 交回；`waitingForUser.key` 有值就填进 `key`
+- 换了会话接着做：先调 `script_status`，按第 4 节做，不要从头跑
+- 结果最前面出现【原地打转】，说明一直没起作用，马上换办法
+- 拿不准能不能问用户，看 `attended`；充值、抽卡、换号、急停后重开，都只能用户自己来
+- 报“环境问题 E01”这类编号：把编号和修法告诉用户；解决不了，请用户双击“反馈问题.cmd”
 
 ## 4. 换了会话，接手停住的脚本
 
-上一个会话断了，脚本不会跟着停：它还在 BetterGI 里跑着，或者停在原地等人。**第一步永远是 `script_status`，不是 `run_script`。** 看结果分三种：
+上一个会话断了，脚本不会跟着停：它还在 BetterGI 里跑着，或者停在原地等人；**第一步永远是 `script_status`，不是 `run_script`**；看结果分三种：
 
 **A. `state` 是 `running`**（脚本还活着，已经接过来了）：
 
-1. 没有 `waitingForUser`，也没有 `paused`：正常在跑，继续用 `script_status`（`waitSeconds` 填 50）等。
-2. 有 `waitingForUser` 或 `paused`：调 `pause_script`。上一个会话已经暂停过也照样调，不会出错；它会附上当前画面。
-3. 对照画面和 `waitingForUser.messages`，用动作工具把卡住的那一步做完。用 `observe` 确认任务真的往前走了；做不了就不要交回，按 `attended` 问用户。
-4. 用 `back` 回到游戏主界面，调 `resume_script`；`waitingForUser.key` 有值就填进 `key`。
-5. 再调 `script_status`，确认它往下跑了。返回里还有 `waitingForUser`，说明没交回去，回到第 2 步。
+1. 没有 `waitingForUser`，也没有 `paused`：正常在跑，继续用 `script_status`（`waitSeconds` 填 50）等
+2. 有 `waitingForUser` 或 `paused`：调 `pause_script`；上一个会话已经暂停过也照样调，不会出错；它会附上当前画面
+3. 对照画面和 `waitingForUser.messages`，用动作工具把卡住的那一步做完；用 `observe` 确认任务真的往前走了；做不了就不要交回，按 `attended` 问用户
+4. 用 `back` 回到游戏主界面，调 `resume_script`；`waitingForUser.key` 有值就填进 `key`
+5. 再调 `script_status`，确认它往下跑了；返回里还有 `waitingForUser`，说明没交回去，回到第 2 步
 
-全程不调 `run_script`、`bgi_cancel_task`：前者会被拒绝，后者会把还能接着跑的脚本停掉。
+全程不调 `run_script`、`bgi_cancel_task`：前者会被拒绝，后者会把还能接着跑的脚本停掉
 
 **B. `state` 是 `none`，带 `lastSession`**（脚本已经不在跑了）：
 
-1. 看 `lastSession` 的 `state`、`reason`、`next`。`done` 是已经做完，不用再跑。
-2. 先 `observe`，核对任务栏：用户可能自己往前玩过，也可能换了账号。换过账号就不要接着跑。
-3. `lastSession.waitingForUser` 有内容，说明它是等人时断的，那一步没做就先做完。
-4. 照 `resume` 里的 `tool` 和 `args` 原样调用。剧情脚本会打开自己的断点，从上次那一段接着做；采集只采还差的数量；单条路线没有断点，只能从头走。
+1. 看 `lastSession` 的 `state`、`reason`、`next`；`done` 是已经做完，不用再跑
+2. 先 `observe`，核对任务栏：用户可能自己往前玩过，也可能换了账号；换过账号就不要接着跑
+3. `lastSession.waitingForUser` 有内容，说明它是等人时断的，那一步没做就先做完
+4. 照 `resume` 里的 `tool` 和 `args` 原样调用；剧情脚本会打开自己的断点，从上次那一段接着做；采集只采还差的数量；单条路线没有断点，只能从头走
 
-**C. `state` 是 `none`，也没有可接的 `lastSession`**：再看一眼 `bgi_status` 的 `task`。`running` 是 true，说明有配置组或用户自己开的脚本在跑，它停着等人时同样用 `pause_script`、`resume_script` 接手和交回；不是 true 就没有可以接的，照平常的来。
+**C. `state` 是 `none`，也没有可接的 `lastSession`**：再看一眼 `bgi_status` 的 `task`；`running` 是 true，说明有配置组或用户自己开的脚本在跑，它停着等人时同样用 `pause_script`、`resume_script` 接手和交回；不是 true 就没有可以接的，照平常的来
 
 ---
 
@@ -109,7 +109,7 @@ Run everything from the folder that holds this file and `BetterGI.exe`. Node is 
 
    It only adds the `bettergi` entry and makes a backup first. Undo with `uninstall --client <client>`.
 
-   For TRAE, files are written only for the editions that are installed (`Trae`, `Trae CN`, `Trae SOLO CN` under `%APPDATA%`; this location is not officially documented). If bettergi doesn't show up, run `setup.mjs print --client trae --lang en` and ask the user to paste the JSON under Settings → MCP → Raw Config.
+   For TRAE, files are written only for the editions that are installed (`Trae`, `Trae CN`, `Trae SOLO CN` under `%APPDATA%`). If bettergi doesn't show up, run `setup.mjs print --client trae --lang en` and ask the user to paste the JSON under Settings → MCP → Raw Config.
 3. Any other client: run `setup.mjs print` the same way and add the printed block to its MCP config.
 4. Run `setup.mjs check --client <client> --lang en` and tell the user about anything marked as a problem.
 5. Ask the user to restart the client or open a new session. You probably won't see the new tools in this session.

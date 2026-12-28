@@ -24,6 +24,16 @@ internal static class FileTests
         Stage(Directory.CreateDirectory(Path.Combine(temp, "stage")).FullName, check);
         LongLog(Path.Combine(temp, "log-test"), check);
         NoAccess(Path.Combine(temp, "no-access"), check);
+        OtherDesktop(check);
+    }
+
+    private static void OtherDesktop(Action<bool, string> check)
+    {
+        var session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+        var me = Shell.SessionUser(session);
+        check(me is not null && me.EndsWith("\\" + Environment.UserName, StringComparison.OrdinalIgnoreCase), "没查出当前会话登录的是谁");
+        check(!Shell.IsSameUser(me, Shell.SessionUser(0)), "系统会话被当成了这个用户的桌面");
+        check(Shell.IsSameUser("PC\\a", "pc\\A") && !Shell.IsSameUser("PC\\a", "PC\\b") && Shell.IsSameUser("PC\\a", null), "分不清是不是同一个用户");
     }
 
     private static string Json(string files, string obsolete = "[]", string packs = "[" + Pack + "]") =>

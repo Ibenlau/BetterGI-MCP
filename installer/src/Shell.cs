@@ -151,6 +151,51 @@ internal static class Shell
     /// <summary>这个文件夹里的 BetterGI 是不是开着。别处的 BetterGI 不管</summary>
     internal static bool IsRunning(string root) => IsRunning(root, Paths.MainExe);
 
+    /// <summary>
+    /// 这个用户的另一个桌面（BetterGI 的桌面分身）里有没有开着 BetterGI。Windows 不让跨桌面看它的路径，分不清是不是这个文件夹里的，
+    /// 所以有就算：当它没开的话，文件还被占着，会更新到一半出错。别的 Windows 用户开的不算
+    /// </summary>
+    internal static bool IsRunningOnOtherDesktop()
+    {
+        var mine = SessionOf(Process.GetCurrentProcess());
+        var others = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Paths.MainExe)).Select(SessionOf).Where(x => x != mine).Distinct().ToList();
+        return others.Count > 0 && others.Any(x => IsSameUser(SessionUser(mine), SessionUser(x)));
+    }
+
+    /// <summary>查不出是谁的，当作同一个用户：多拦一次只是要用户看一眼</summary>
+    internal static bool IsSameUser(string? mine, string? other) => mine is null || other is null || string.Equals(mine, other, StringComparison.OrdinalIgnoreCase);
+
+    private static int SessionOf(Process process)
+    {
+        using (process)
+        {
+            return process.SessionId;
+        }
+    }
+
+    /// <summary>这个会话登录的是谁，“域\\用户名”。查不出来为 null</summary>
+    internal static string? SessionUser(int session)
+    {
+        return Query(7) is { } domain && Query(5) is { } name ? domain + "\\" + name : null;
+
+        string? Query(int info)
+        {
+            if (!WTSQuerySessionInformation(IntPtr.Zero, session, info, out var buffer, out _))
+            {
+                return null;
+            }
+
+            try
+            {
+                return Marshal.PtrToStringUni(buffer);
+            }
+            finally
+            {
+                WTSFreeMemory(buffer);
+            }
+        }
+    }
+
     /// <summary>是不是有 AI 客户端正在用这个文件夹里的 MCP 服务端</summary>
     internal static bool IsAiConnected(string root) => IsRunning(root, Paths.NodeExe);
 
@@ -244,6 +289,12 @@ internal static class Shell
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk");
         }
     }
+
+    [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool WTSQuerySessionInformation(IntPtr server, int session, int info, out IntPtr buffer, out int bytes);
+
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr memory);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr OpenProcess(int access, bool inherit, int id);

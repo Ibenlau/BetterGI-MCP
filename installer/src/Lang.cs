@@ -140,6 +140,11 @@ internal static partial class Lang
             "BetterGI 还开着。请先退出它（右下角托盘图标也要退出），再点“重试”。正在录制的，先结束录制。",
             "BetterGI is still running. Exit it first (from the tray icon too), then click Retry. If it is recording, stop the recording first.",
         },
+        ["runningDesktop"] = new[]
+        {
+            "桌面分身里还开着 BetterGI，会占住文件。请先打开 BetterGI，在“MCP”页点“注销分身”，再退出 BetterGI，然后点“重试”。",
+            "BetterGI is still open inside the virtual desktop and is holding its files. Open BetterGI, click “Sign Out” on the MCP page, exit BetterGI, then click Retry.",
+        },
         ["alreadyRunning"] = new[] { "另一个安装或更新窗口正在处理这个文件夹。", "Another install or update window is already working on this folder." },
         ["noNetwork"] = new[] { "连不上下载站，也连不上 GitHub。检查网络后再试。", "Can't reach the download site or GitHub. Check your connection and try again." },
         ["badManifest"] = new[] { "下载站的文件清单不对，请稍后再试。", "The file list on the download site is invalid. Try again later." },

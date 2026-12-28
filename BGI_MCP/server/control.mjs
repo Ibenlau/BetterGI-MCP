@@ -16,7 +16,8 @@ export class ControlError extends Error {
 /** 只给自动测试用：设了 BGI_MCP_TEST_PIPE_SUFFIX，管道名后面加上它，几份测试同时跑也不会连到别人的假控制口，更连不到真的 BetterGI */
 const testSuffix = () => (process.env.BGI_MCP_TEST_PIPE_SUFFIX ? `.${process.env.BGI_MCP_TEST_PIPE_SUFFIX}` : "");
 
-export const controlPipe = (sid, lab) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control${testSuffix()}`;
+/** child：桌面分身里那份 BetterGI 的。旧切号器只用前两个参数 */
+export const controlPipe = (sid, lab, child = false) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control${child ? ".child" : ""}${testSuffix()}`;
 
 function once(pipe, operation, data, timeout, signal) {
   return new Promise((ok, fail) => {

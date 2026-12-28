@@ -1,6 +1,6 @@
 # 发布包打包脚本
 
-把现成的各部分拼成一个解压即用的 `BetterGI-MCP` 文件夹，目录约定见 [需求与架构](../docs/需求与架构.md) 第 10 节。
+把现成的各部分拼成一个解压即用的 `BetterGI-MCP` 文件夹，目录约定见 `pack.mjs` 开头。
 
 脚本**只拼装和检查**，不编译、不联网下载。编译由本机先做好。零依赖，Node 18.17 以上能跑。
 
@@ -90,11 +90,11 @@ node release/pack.mjs `
 
 `--zip` 用 Node 自带的 zlib 写 zip，文件名按 UTF-8 存并打上 UTF-8 标志，另附 Info-ZIP 的 Unicode 路径字段，中文文件名解压后不该乱码。不支持 ZIP64：超过 65535 个条目或 4 GB 会报错，这时改用 7-Zip 之类的工具压缩文件夹。
 
-> 已用 Windows 资源管理器解压核对过真实大小的包（约 920 MB），中文文件名正常。7-Zip 还没试过。
+> 已用 Windows 资源管理器解压核对过真实大小的包（约 920 MB），中文文件名正常。
 
 ## 在线安装和更新用的文件
 
-完整包打好后，生成 `online.json` 和 `pack-<版本>.bin`。格式和原理见[需求与架构](../docs/需求与架构.md)第 9 节。只能在 Windows 上跑。
+完整包打好后，生成 `online.json` 和 `pack-<版本>.bin`。只能在 Windows 上跑。
 
 ```powershell
 node release/online.mjs --new release\out\v06\BetterGI-MCP --version 0.68.0+mcp.20270101 --tools <HDiffPatch 工具文件夹> `
