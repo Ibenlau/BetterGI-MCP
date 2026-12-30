@@ -39,7 +39,7 @@ function compact(value) {
 }
 
 /** 太长时只留开头一步、出问题那一步前后、最后几步，中间用 {omitted: 省掉几步} 隔开。 */
-export function trimSteps(steps, focus) {
+function trimSteps(steps, focus) {
   if (steps.length <= MAX_STEPS) return steps;
   const keep = new Set([0]);
   const range = (from, to) => { for (let i = Math.max(0, from); i <= Math.min(steps.length - 1, to); i++) keep.add(i); };
@@ -167,6 +167,8 @@ export function createAiScripts(root, { ask, findRoute }) {
   /** 自动录制。停止和重新整理都马上返回，结果用 status 看。 */
   async function record({ action, name, message, session, waitSeconds }, signal) {
     if (action === "status") return recordings(session, waitSeconds, signal);
+    // 发过去的话，控制口只会说不认识这个操作，被当成 BetterGI 版本太旧
+    if (!["start", "mark", "stop", "rebuild"].includes(action)) throw new Error("参数 action 只能是 start / mark / stop / status / rebuild");
     const r = compact(await ask(`record.${action}`, { start: { name }, mark: { message }, rebuild: { session } }[action], 60000));
     if (r.scripts) return withNext(r); // 0.6 之前的版本整理完才答复
     if (action === "start") return { ...r, next: "已经在录。请用户切回游戏正常玩，玩完说一声，再用 stop 停止" };

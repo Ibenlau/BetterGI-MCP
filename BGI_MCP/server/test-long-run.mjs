@@ -54,6 +54,14 @@ try {
     Object.assign(bgi, { processId: 8, run: { id: 1, kind: "javascript", running: true } });
     const after = (await open().status()).lastSession;
     assert.deepEqual([after.state, after.waitingForUser.messages], ["interrupted", ["点燃火炬"]]);
+    // 采集中途断了会话：原因不能赖到 BetterGI 头上；最后一批还在跑时，先等它跑完再接着采
+    writeFileSync(file, JSON.stringify({ ...saved(), kind: "gather", target: "苹果", request: { material: "苹果", amount: 20 }, amount: 20, gained: 8, runId: 1, processId: 8, state: "running", waitingForUser: undefined }));
+    const cutGather = async () => (await open().status()).lastSession;
+    const stillGoing = await cutGather();
+    assert.deepEqual([stillGoing.state, /BetterGI 关过/.test(stillGoing.reason), stillGoing.resume.args.amount], ["interrupted", false, 12]);
+    assert.match(stillGoing.next, /最后一批还在跑.*bgi_status.*还差 12 个/);
+    bgi.run.running = false;
+    assert.doesNotMatch((await cutGather()).next, /还在跑/);
     // 坏了的、太久以前的都当没有
     writeFileSync(file, JSON.stringify({ ...saved(), updatedAt: Date.now() - 8 * 86400_000 }));
     assert.equal((await open().status()).lastSession, undefined);
@@ -81,6 +89,8 @@ try {
   writeFileSync(join(shots, "别人的.jpg"), "x");
   toFile.deliver(content);
   assert.ok(existsSync(join(shots, "别人的.jpg")), "不是自己存的不删");
+  mkdirSync(join(shots, "frame-0000000000001-1-1.jpg", "删不掉"), { recursive: true });
+  assert.match(toFile.deliver(content)[1].text, /imageFile/, "旧图正被别的程序占着、删不掉，新图照样给");
   writeFileSync(join(tmp, "占住"), "");
   assert.match(createImages("file", join(tmp, "占住")).deliver(content)[1].text, /imageProblem/, "存不下来要说，不能报错");
 
@@ -103,6 +113,8 @@ try {
   const fresh = () => createStallWatch(() => clock), walk = (w, distanceM, more) => w.check("move", { direction: "forward" }, { viewStill: false, quest: "去找七七", distanceM, ...more });
   let circle = fresh();
   assert.deepEqual(times(12, () => walk(circle, 120)), [...Array(8).fill(false), true, false, false, false], "第一次记下距离，再走八次没更近才说，说完重新数");
+  circle = fresh();
+  assert.match(Array.from({ length: 9 }, (_, i) => walk(circle, 120, { viewStill: i === 8 })).at(-1) ?? "", /【原地打转】又走了 8 次/, "正好那一步撞了墙，也要说");
   circle = fresh();
   assert.ok(!times(30, (i) => walk(circle, 300 - i * 4)).includes(true), "一直在靠近的不说");
   assert.ok(!times(30, (i) => walk(circle, 4 + i % 5)).includes(true), "到了附近来回找是正常的");

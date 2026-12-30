@@ -50,18 +50,19 @@ function breakpointOf(settings = []) {
 /**
  * 给新会话看的摘要：上次跑的什么、停在哪、接着做该怎么调。
  * @param {object} last read 的结果 @param {Array} settings 这个 JS 脚本的设置项，没有就不给
+ * @param {boolean} isStillRunning 采集断了会话，最后那一批还在 BetterGI 里跑
  */
-export function describeLast(last, settings) {
+export function describeLast(last, settings, isStillRunning = false) {
   const { kind, target, request, startedAt, state, reason, gained, amount, resumeFrom, stoppedAt, waitingForUser } = last;
   const cut = state === "running";
   const view = {
     kind, target, startedAt: new Date(startedAt).toLocaleString("zh-CN", { hour12: false }),
-    state: cut ? "interrupted" : state, reason: cut ? "没跑完就断了：BetterGI 关过，或后来又跑了别的" : reason,
+    state: cut ? "interrupted" : state, reason: !cut ? reason : kind === "gather" ? "上一个会话断了，后面几批没有再跑" : "没跑完就断了：BetterGI 关过，或后来又跑了别的",
     ...(gained !== undefined && { gained, amount }), ...(stoppedAt && { stoppedAt }), ...(cut && waitingForUser && { waitingForUser }),
   };
   if (state === "done") return { ...view, next: "上次已经跑完了，不用接着做" };
   const [resume, how] = nextStep();
-  return { ...view, resume, next: `${state === "cancelled" ? "上次是取消停下的，用户说要接着做再跑。" : ""}${how}。换过游戏账号就不要接着跑` };
+  return { ...view, resume, next: `${isStillRunning ? "最后一批还在跑，先用 bgi_status 等 task.running 变成 false。" : ""}${state === "cancelled" ? "上次是取消停下的，用户说要接着做再跑。" : ""}${how}。换过游戏账号就不要接着跑` };
 
   function nextStep() {
     if (kind === "gather") {

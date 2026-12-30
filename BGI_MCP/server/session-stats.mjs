@@ -108,7 +108,7 @@ export function createSessionStats({ root, profile, imageMode = "inline", server
       }
       // 日志和手册里也会写到编号，那不是这次遇到的
       if (name !== "bgi_log" && name !== "get_manual")
-        for (const code of new Set(content.flatMap((c) => (c.type === "text" ? [...c.text.matchAll(/环境问题 (E(?:0\d|1[0-7]))(?!\d)/g)].map((m) => m[1]) : [])))) add(envCodes, code);
+        for (const code of new Set(content.flatMap((c) => (c.type === "text" ? [...c.text.matchAll(/环境问题 (E(?:0\d|1\d|20))(?!\d)/g)].map((m) => m[1]) : [])))) add(envCodes, code);
       changed();
     },
     flush() { if (timer) write(); },

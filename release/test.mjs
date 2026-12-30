@@ -200,8 +200,30 @@ try {
     const stray = files.filter((r) => /(^|\/)(test|fake)[^/]*(\/|$)|\.test\.|\.(cs|csproj)$/i.test(r)
       || /^(installer|release|tools|docs|site|report-server)\//i.test(r) || /^BGI_MCP\/(?!server\/|setup\/|node\/node\.exe$)/.test(r));
     assert.deepEqual(stray, []);
+    const marked = files.filter((r) => /\.(md|html|mjs|ps1|cmd|json|xaml|txt)$/.test(r) && /<\/?\u5185\u90e8>/.test(fs.readFileSync(path.join(f.opts.out, r), 'utf8')));
+    assert.deepEqual(marked, [], '还有内部段落');
     // 没带的只能是测试、隐藏文件、子文件夹（本机设置）和已放到最外层的入口；冒出别的说明有新类型的文件要决定带不带
     assert.deepEqual(res.skipped.filter((s) => !/（(测试|隐藏文件|子文件夹)）$/.test(s)), []);
+  });
+
+  // 去掉内部段落的规则在 tools/ 里，公开出去的源码没有这个文件夹，也没有内部段落
+  test('内部段落不进包：我们仓库里的先去掉，别处混进来的和写坏的都停下', () => {
+    const [open, close] = ['', '/'].map((x) => `<!-- <${x}${'内部'}> -->`), text = `开头\n${open}\n秘密\n${close}\n结尾\n`;
+    if (fs.existsSync(path.join(REPO, 'tools', 'privacy-rules.mjs'))) {
+      const f = fixture('internal');
+      put(path.join(f.repo, 'BGI_MCP', 'setup', 'README.md'), text);
+      const { res } = quiet(f.opts, f.nodeSha256);
+      assert.equal(res.ok, true, res.problems?.join('\n'));
+      assert.equal(fs.readFileSync(path.join(f.opts.out, 'BGI_MCP', 'setup', 'README.md'), 'utf8'), '开头\n结尾\n');
+      assert.match(fs.readFileSync(path.join(f.opts.out, 'SHA256SUMS.txt'), 'utf8'), new RegExp(`^${crypto.createHash('sha256').update('开头\n结尾\n').digest('hex')}  BGI_MCP/setup/README\\.md$`, 'm'));
+    }
+    const f = fixture('internal-bad');
+    put(path.join(f.pub, 'Assets', 'a.txt'), text);
+    put(path.join(f.repo, 'BGI_MCP', 'server', 'README.md'), `${open}\n没有结尾\n`);
+    const { res } = quiet(f.opts, f.nodeSha256);
+    assert.equal(res.ok, false);
+    assert.match(res.problems.join('\n'), /Assets\/a\.txt.*第 2 行有内部标记/);
+    assert.match(res.problems.join('\n'), /server\/README\.md.*内部/);
   });
 
   test('更新亮点：两种语言条数一样、不空着', () => {
@@ -239,6 +261,7 @@ try {
     put(path.join(f.pub, 'Assets', 'Config', '大写.json'), JSON.stringify({ p: home.toUpperCase() }));
     put(path.join(f.pub, '混写.dll'), Buffer.from(`MZ ${[...home].map((c, i) => (i % 2 ? c.toUpperCase() : c.toLowerCase())).join('')}`, 'utf16le'));
     put(path.join(f.pub, 'Assets', 'Config', '别人.json'), '{"p":"D:\\\\Users\\\\zhangsan\\\\Desktop\\\\a.png"}');
+    put(path.join(f.pub, 'Assets', 'Config', '冒号.json'), '{"p":"/usr/bin:/home/lisi/bin"}');
     put(path.join(f.pub, 'Assets', 'Config', 'key.txt'), 'key = sk-ant-abcdefghijklmnopqrstuvwxyz0123');
     put(path.join(f.pub, 'Assets', 'Config', 'jwt.txt'), `token = ${['eyJ' + 'hbGciOiJub25l', 'eyJ' + 'zdWIiOiJhbGljZSJ9', 'c2ln'].join('.')}`);
     put(path.join(f.repo, 'BGI_MCP', 'server', 'id_rsa'), 'x');
@@ -248,7 +271,7 @@ try {
     assert.equal(res.ok, false);
     const all = res.problems.join('\n');
     for (const re of [/User\/config\.json/, /日志：log\//, /本机\.json.*本机用户目录/, /大写\.json.*本机用户目录/, /混写\.dll.*本机用户目录/,
-      /别人\.json[\s\S]*zhangsan/, /key\.txt[\s\S]*API 密钥/, /jwt\.txt.*登录令牌/, /BGI_MCP\/server 里有疑似 SSH 私钥/,
+      /别人\.json[\s\S]*zhangsan/, /冒号\.json.*lisi/, /key\.txt[\s\S]*API 密钥/, /jwt\.txt.*登录令牌/, /BGI_MCP\/server 里有疑似 SSH 私钥/,
       /guide\.en\.html（来自仓库）[\s\S]*lisi/, /重名：Connect-AI-Client\.cmd/]) {
       assert.match(all, re);
     }

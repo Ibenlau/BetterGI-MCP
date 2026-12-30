@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { deflateSync } from "node:zlib";
 import { controlPipe } from "../BGI_MCP/server/control.mjs";
+import { removeTemp } from "../BGI_MCP/server/test-temp.mjs";
 
 const { values } = parseArgs({ options: { wait: { type: "boolean" }, samples: { type: "string", default: "30" } } });
 const samples = Number(values.samples);
@@ -166,7 +167,9 @@ async function benchmark() {
     for (let i = 0; i < count; i++) {
       trial = { id: id + 1, seen: [], image, wait, waitMs: 0 };
       const { result, total } = await rpc("tools/call", { name, arguments: args });
-      assert.deepEqual(trial.seen, ["status", "frame"]);
+      // 刚核对过连的是哪一份时，服务端不再先问 status
+      assert.equal(trial.seen.at(-1), "frame");
+      assert(trial.seen.slice(0, -1).every((x) => x === "status"), trial.seen.join());
       for (const [key, value] of Object.entries(args)) assert.equal(trial.request[key], value, key);
       assert.equal(result.content.length, 2);
       const [picture, metadata] = result.content;
@@ -202,7 +205,7 @@ async function benchmark() {
   }));
 }
 
-// 只复制模块。临时 win.ps1 只报告模拟进程和随机管道，不枚举或操作真实进程。
+// 只复制模块。临时 win.ps1 只报告模拟进程和随机管道，不枚举或操作真实进程；和真的一样一直开着，每行请求带 id，回一行（见 ps.mjs）。
 const tempRoot = realpathSync(tmpdir());
 const tmp = mkdtempSync(join(tempRoot, "bgi-observe-"));
 const sid = "bench-" + randomUUID();
@@ -221,7 +224,10 @@ try {
   const identity = { sid, processes: [{ pid: process.pid, path: exe, name: "BetterGI" }] };
   writeFileSync(join(tmp, "server", "identity.json"), JSON.stringify(identity));
   writeFileSync(join(tmp, "server", "win.ps1"),
-    '[Console]::OutputEncoding = [Text.Encoding]::UTF8\nGet-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\\identity.json"\n');
+    `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$identity = (Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\\identity.json").Trim().Substring(1)
+while ($null -ne ($line = [Console]::In.ReadLine())) { [Console]::Out.WriteLine('{"id":' + ($line | ConvertFrom-Json).id + ',' + $identity) }
+`);
   backend.listen(controlPipe(sid, true));
   await once(backend, "listening");
   backend.on("error", fail);
@@ -245,7 +251,7 @@ try {
   backend.close();
   process.removeListener("SIGINT", abort);
   assert.equal(dirname(realpathSync(tmp)), tempRoot);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await removeTemp(tmp); // PowerShell 帮手跟着服务端退出，还会占着它一会儿
 }
 if (failure) throw failure;
 assert.equal(exit.code, 0, "MCP server exited with " + (exit.signal ?? exit.code));

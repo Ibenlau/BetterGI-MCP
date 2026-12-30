@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security;
 using System.Threading;
 using System.Windows;
 
@@ -120,6 +119,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        Privilege.OnlySystemDlls();
         Options options;
         try
         {
@@ -196,7 +196,7 @@ internal static class Program
         return result with { RestartAi = restartAi, Registered = options.Portable || Register(dir, result.Version, fresh, desktopShortcut) };
     }
 
-    /// <summary>文件已经装好，这一步出错不能说成“没有成功”</summary>
+    /// <summary>文件已经装好，这一步出错不能说成“没有成功”，所以什么异常都接住</summary>
     private static bool Register(string dir, string version, bool fresh, bool desktopShortcut)
     {
         try
@@ -212,7 +212,7 @@ internal static class Program
 
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or ExternalException)
+        catch (Exception e)
         {
             Log.Write(e.ToString());
             return false;

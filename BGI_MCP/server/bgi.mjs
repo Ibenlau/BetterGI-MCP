@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RUNNING, STOPPING, adoptChild, childGone, gameElsewhere, hostGone, hostStopped, isGameElsewhere, isOnChild } from "./desktop.mjs";
+import { RUNNING, STOPPING, adoptChild, childGone, gameElsewhere, hostGone, hostStopped, isGameElsewhere, isOnChild, isSamePath } from "./desktop.mjs";
 import { createGroupStarter } from "./group-start.mjs";
 import { createHealthWatch } from "./health.mjs";
 import { createImages } from "./images.mjs";
@@ -104,7 +104,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     const { processes, sid } = await winHelper("procs");
     let all = inTestScope(processes);
     if (all.some((p) => p.name === "BetterGI" && !p.path)) all = adoptChild(all, await controlRequest(controlPipe(sid, lab, true), "status", undefined, 2000).catch(() => null), root);
-    const same = (p) => p.path && resolve(p.path).toLowerCase() === exe.toLowerCase();
+    const same = (p) => p.path && isSamePath(p.path, exe);
     return {
       sid,
       bgi: all.filter((p) => p.name === "BetterGI" && same(p)),
@@ -276,7 +276,7 @@ export function createBgi(root, { lab = false, compact = false, images = createI
 
   /** 启动配置组，流程见 group-start.mjs；这里检查能不能启动。 */
   const startGroup = ({ name, waitSeconds = 30 }, signal) => starter.start(name, waitSeconds, async () => {
-    if (scripts.isRunning()) throw new Error("路线、采集或 AI 脚本还没结束，没有启动。用 script_status 查看，或先用 bgi_cancel_task 取消");
+    if (scripts.isRunning()) throw new Error(await scripts.busyReason());
     const group = getGroup(name);
     if (!group.projects.some((x) => x.status === "Enabled")) throw new Error(`调度组“${name}”里没有启用的任务`);
     const { p, c, main } = await inspect();
@@ -394,7 +394,8 @@ export function createBgi(root, { lab = false, compact = false, images = createI
     if (child && target !== "game") throw new Error("AI 在桌面分身里操作时，只能截游戏画面，截不到 BetterGI 的窗口");
     try {
       if (child) throw new Error("分身里的窗口只能由分身里的 BetterGI 来截");
-      return await winHelper("shot", { target, maxWidth, exe }, 20000);
+      // 帮手按 Windows 报的路径找窗口，装在目录链接里时和 exe 不一样
+      return await winHelper("shot", { target, maxWidth, exe: (target === "bettergi" && (await processes()).bgi[0]?.path) || exe }, 20000);
     } catch (e) {
       if (target !== "game") throw e;
       const seen = await observe({ grid: false, maxWidth }).catch((error) => { if (child) throw error; return null; });

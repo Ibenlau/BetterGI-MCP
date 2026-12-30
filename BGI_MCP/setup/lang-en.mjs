@@ -1,4 +1,4 @@
-// English text. All four lang-*.mjs files must have the same keys and the same {placeholders}.
+// English text. All lang-*.mjs files must have the same keys and the same {placeholders}.
 export default {
   // ---------- 通用 ----------
   "sep.list": ", ",
@@ -162,6 +162,7 @@ What would you like to do?
   "json.invalid": "is not valid JSON: {where}",
   "json.notObject": "has no { } object at the top level",
   "json.serversNotObject": "has a {section} entry that isn't a { } object",
+  "read.notUtf8": "isn't saved as UTF-8, so editing it would garble some of its text (open it in Notepad, choose Save As, and set the encoding to UTF-8)",
   "read.fail": "can't be read ({code})",
   "backup.fail": "Backup failed ({code})",
   "backup.mismatch": "Backup failed (the backup doesn't match the original)",

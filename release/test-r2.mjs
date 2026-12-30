@@ -10,6 +10,7 @@ import './test-sign.mjs'; // 清单签名的测试，先跑它
 import { makePlan, upload } from './publish-r2.mjs';
 import { objectUrl, sign } from './r2-sign.mjs';
 import { sign as signManifest } from './sign.mjs';
+import { listenFree } from './test-port.mjs';
 
 const VERSION = '0.68.0+mcp.20261220';
 const NAME = 'BetterGI-MCP-0.68.0-mcp.20261220.zip';
@@ -44,7 +45,7 @@ const server = http.createServer((req, res) => {
     return hit ? res.writeHead(200, { 'x-amz-meta-sha256': hit.headers['x-amz-meta-sha256'] }).end() : res.writeHead(404).end();
   });
 });
-await new Promise((resolve, reject) => server.once('error', reject).listen(18990, '127.0.0.1', resolve));
+const port = await listenFree(server);
 
 let passed = 0;
 async function test(name, fn) {
@@ -56,7 +57,7 @@ async function test(name, fn) {
 }
 
 try {
-  const env = { R2_ENDPOINT: 'http://127.0.0.1:18990', R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
+  const env = { R2_ENDPOINT: `http://127.0.0.1:${port}`, R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
   const opts = { zip, installer, online: dir, version: VERSION, keys };
   const plan = await makePlan(opts);
   const quiet = () => {};

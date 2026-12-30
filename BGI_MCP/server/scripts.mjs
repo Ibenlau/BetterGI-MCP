@@ -27,6 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, ""));
 const groupBy = (list, key) => list.reduce((m, x) => m.set(key(x), [...(m.get(key(x)) ?? []), x]), new Map());
 const sum = (list) => list.reduce((a, b) => a + b, 0);
+/** 几千条路线每次都要排，共用一个，不然每比一次都要重新处理语言选项 */
+const byName = new Intl.Collator("zh", { numeric: true }).compare;
 
 // 采材料用到的分类，是脚本仓库“地图追踪”下的文件夹名，与控制口的 ControlRouteSubscriber 一致
 const CATEGORIES = ["地方特产", "矿物", "食材与炼金"];
@@ -49,7 +51,7 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
   let lastId = 0;
 
   // ---------- 目录 ----------
-  const files = () => (existsSync(routeDir) ? readdirSync(routeDir, { recursive: true }).filter((f) => f.toLowerCase().endsWith(".json")).sort((a, b) => a.localeCompare(b, "zh", { numeric: true })) : []);
+  const files = () => (existsSync(routeDir) ? readdirSync(routeDir, { recursive: true }).filter((f) => f.toLowerCase().endsWith(".json")).sort(byName) : []);
   const routeInfo = (path) => {
     try {
       const { info = {}, positions = [] } = readJson(join(routeDir, path));
@@ -187,37 +189,47 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
   function begin(fields, work) {
     const current = job = { id: ++lastId, startedAt: Date.now(), ...fields, state: "running" };
     const started = new Promise((ok) => { current.launched = ok; });
-    current.finished = work(current).catch((e) => Object.assign(current, current.cancelled ? { state: "cancelled", reason: "已取消" } : { state: "failed", reason: e.message }))
+    let error;
+    current.finished = work(current).catch((e) => { error = e; Object.assign(current, current.cancelled ? { state: "cancelled", reason: "已取消" } : { state: "failed", reason: e.message }); })
       .finally(() => { delete current.current; if (!current.abandoned) lastRun.save(current); }); // 只是服务端要退出，脚本还在跑，留着“正在跑”给下一个会话接
-    return { current, started };
+    return { current, started, error: () => error };
+  }
+
+  /** 上一个还在跑，这次启动不了时告诉 AI 的话。停着等接手的不能叫它取消，剧情会白跑 */
+  async function busyReason({ kind, target } = job) {
+    return (await ask("status").catch(() => null))?.taskPaused ? `上一个任务还没结束：“${target}”停着等你接手，这时跑不了别的脚本和调度组，AI 脚本也不行。用动作工具做，做完用 resume_script 交回，不要为此取消它`
+      : `上一个任务还没结束（${kind} ${target}）。用 script_status 查看，或先用 bgi_cancel_task 取消`;
   }
 
   /** 后台执行，立即返回。work 里改 job 的字段，随时可查。 */
   async function start(fields, work) {
-    if (job?.state === "running") throw new Error(`上一个任务还没结束（${job.kind} ${job.target}）。用 script_status 查看，或先用 bgi_cancel_task 取消`);
+    if (job?.state === "running") throw new Error(await busyReason());
     if (groupStarting()) throw new Error("正在启动调度组，没有运行。等 bgi_start_group 有了结果再说，或先用 bgi_cancel_task 取消");
-    const last = job, { current, started } = begin(fields, work);
+    const last = job, { current, started, error } = begin(fields, work);
     // 等第一次运行启动，急停、正忙、连不上这类情况能当场说清
     if (!(await Promise.race([started, current.finished.then(() => false)])) && current.state === "failed") {
       if (job === current) job = last; // 没启动起来，上一次的结果还要能查
-      throw new Error(current.reason);
+      throw error() ?? new Error(current.reason); // 原样抛，错误码对应着环境问题的编号和修法
     }
     return current;
   }
 
   /**
    * 数背包。打怪的材料有几阶，一次数齐，按 bag.worth 合成一个数。
-   * @param {{names: string[], worth: Function}} bag @param {number[]} had 上次各数到几个：原来有、这次没看到的是没认出来，不是没有了
+   * @param {{names: string[], worth: Function}} bag @param {number[]} had 上次各数到几个：原来有、这次没看到的是没认出来，不是没有了。
+   * 不给就是开始那次：有几阶没看到也再数一遍，漏看了事后很难和新采的分开
    */
-  async function count(current, { names, worth }, had = []) {
-    for (let attempt = 0; ; attempt++) {
+  async function count(current, { names, worth }, had) {
+    for (let attempt = 0, seen = []; ; attempt++) {
       const r = await run(current, "inventory.count", { names });
       if (r.cancelled || r.problem) return r;
-      const each = r.items.map((x) => x.count ?? null), statuses = r.items.map((x) => x.status); // BetterGI 不发空值，数不清时没有 count
+      seen = r.items.map((x, i) => (x.count == null && seen[i]?.count != null ? seen[i] : x)); // 两遍里有一遍数清了就算
+      const each = seen.map((x) => x.count ?? null), statuses = seen.map((x) => x.status); // BetterGI 不发空值，数不清时没有 count
       const status = statuses.includes("unknown_item") ? "unknown_item" : each.every((n, i) => n === null && statuses[i] === "not_found") ? "not_found"
-        : each.some((n, i) => n === null && (statuses[i] !== "not_found" || had[i] > 0)) ? "unreadable" : "counted";
-      if (["counted", "unknown_item"].includes(status) || attempt)
-        return { count: status === "counted" ? worth(each) : null, status, each: each.map((n) => n ?? 0), missing: names.filter((_, i) => statuses[i] === "not_found"), account: r.account ?? "unknown" };
+        : each.some((n, i) => n === null && (statuses[i] !== "not_found" || had?.[i] > 0)) ? "unreadable" : "counted";
+      const missing = names.filter((_, i) => statuses[i] === "not_found");
+      if (status === "unknown_item" || (status === "counted" && (had || !missing.length)) || attempt)
+        return { count: status === "counted" ? worth(each) : null, status, each: each.map((n) => n ?? 0), missing, account: r.account ?? "unknown" };
     }
   }
 
@@ -291,11 +303,16 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
         if (stopped(after)) return;
         const expected = Math.round(sum(finished.map((x) => x.count ?? average ?? 0))), last = current.gained;
         if (after.count !== null) {
-          // 这一批路线采不到这么多，说明开始时只是没认出来
-          const wrong = assumed && after.count > sum(done.map((x) => x.route.count ?? 20)) * 2 + 10;
-          if (base === null || wrong) {
-            base = after.count - last - expected;
-            if (wrong) note(`开始时其实没认出背包里的数量，已按现在的 ${after.count} 个重新推算，采到的数量不精确`);
+          if (base === null) base = after.count - last - expected;
+          else if (assumed) {
+            // 开始时没看到的那几阶，现在多到这一批采不出来，说明当时只是没认出来。只补这几阶原来的数，别的阶本来就数对了。
+            // 打怪按每处战斗掉 3 个最低阶的算，高一阶少到三分之一；采集没标数量的按 50 个算，标了的两千多条里只有一条超过 60 个
+            const most = (tier) => sum(done.map(({ route }) => route.count ?? (monster ? Math.max(20, 3 * route.fights.length) / 3 ** tier : 50))) * 2 + 10;
+            const had = bag.worth(after.each.map((n, i) => (before.missing.includes(bag.names[i]) && n > most(i) ? n - last - expected : before.each[i])));
+            if (had !== base) {
+              base = had;
+              note(`开始时其实没认出背包里的数量，已按现在的 ${after.count} 个重新推算，采到的数量不精确`);
+            }
           }
           Object.assign(current, { gained: after.count - base, after: after.count });
           if (monster && sum(after.each) > sum(each)) empty = -1; // 只掉了低阶、还折不成一个，也不算白跑
@@ -436,7 +453,7 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
       last = lastRun.read() ?? last;
     }
     const script = last.kind === "run" && scripts().find((s) => s.folder === last.target);
-    return describeLast(last, script ? settingsOf(script) ?? [] : undefined);
+    return describeLast(last, script ? settingsOf(script) ?? [] : undefined, last.state === "running" && isSameRun(last, state) && state.run.running);
   }
 
   function startSubscribe() {
@@ -475,7 +492,7 @@ export function createScripts(root, { ask, gameProcess, groupStarting = () => fa
     find, startGather, startScript, startSubscribe, countItems, status,
     /** 保存 AI 脚本：不操控角色，正在跑别的也能存 */
     saveScript: ai.save, snap: ai.snap, record: ai.record,
-    isRunning: () => job?.state === "running",
+    isRunning: () => job?.state === "running", busyReason,
     recall,
     /** 脚本停下等人了，记下它要人做什么，会话断了也知道 */
     waiting: (waitingForUser) => { if (job?.state === "running") lastRun.save(job, { waitingForUser }); },

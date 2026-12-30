@@ -30,7 +30,7 @@ node.exe 的 SHA-256 写在 `pack.mjs` 开头的 `NODE` 常量里，取自 <http
 | `BGI_MCP/server/` | `BGI_MCP/server/` |
 | `BGI_MCP/setup/`（含 `lang-*.mjs` 语言文件） | `BGI_MCP/setup/` |
 | 最外层的双击入口 `接入AI客户端.cmd`、`反馈问题.cmd`，以及英文名的 `Connect-AI-Client.cmd`、`Report-Problem.cmd`（给非中文系统用） | `BGI_MCP/setup/` |
-| 最外层的使用说明 `使用说明.html`（简中）、`guide.en.html` | `docs/`，文件名不变 |
+| 最外层的使用说明 `使用说明.html`（简中）、`guide.en.html`，和给 AI 看的 `AI_SETUP_AND_USAGE.md` | `docs/`，文件名不变 |
 
 ## 用法
 
@@ -57,7 +57,7 @@ node release/pack.mjs `
 
 - **原样带上** Release 产物，但按上游发布流程去掉 `BetterGI.update.exe`、`*.pdb`、`*.lib`、`*ffmpeg*.dll`。
 - **从官方包补** 两个内置网页。
-- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`（不带测试、假程序、隐藏文件、子文件夹），四个双击入口和两份使用说明放最外层，原来的文件夹里不重复放入口。`installer/` 只带编译好的 `BetterGI-MCP.update.exe`，源码和测试都不进包。
+- **放好** `BGI_MCP/node/node.exe`、`BGI_MCP/server/`、`BGI_MCP/setup/`（不带测试、假程序、隐藏文件、子文件夹），双击入口和使用说明放最外层，原来的文件夹里不重复放入口。`installer/` 只带编译好的 `BetterGI-MCP.update.exe`，源码和测试都不进包。文档里只给自己看的内部段落会去掉。
 - **写** `LICENSES/`：BetterGI 和 Node.js 的许可证原文，`源码地址.txt` 写版本号和源码网址；`第三方组件清单.txt` 和 `第三方许可证原文.txt` 按 `BetterGI.deps.json` 自动生成。
 - **写** `SHA256SUMS.txt`：每个文件一行“哈希 两个空格 相对路径”。在 Windows 上可以用 `Get-FileHash -Algorithm SHA256 文件` 对照。
 
@@ -69,7 +69,7 @@ node release/pack.mjs `
 
 ## 它会拦下什么
 
-缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`BetterGI-MCP.update.exe`、`Assets/`、官方包里的两个网页、`BGI_MCP/` 里的必需文件（清单是 `pack.mjs` 的 `MUST_HAVE`）、四个双击入口、两份使用说明、两份许可证、任何一个第三方组件的许可证原文。
+缺了下面这些会停，并说清缺什么：`BetterGI.exe`、`BetterGI-MCP.update.exe`、`Assets/`、官方包里的两个网页、`BGI_MCP/` 里的必需文件（清单是 `pack.mjs` 的 `MUST_HAVE`）、双击入口、使用说明、两份许可证、任何一个第三方组件的许可证原文。
 
 发现下面这些也会停，**不会悄悄删掉**，要你自己去处理：
 
@@ -78,6 +78,7 @@ node release/pack.mjs `
 - 密钥：`.env`、`*.pem`、`*.key`、`*.pfx`、SSH 私钥这类文件；文本文件里像 `sk-…`、`AIza…`、`ghp_…`、`eyJ….…`（登录令牌）、私钥头这样的内容
 - 个人路径：任何文件（包括 exe、dll）里出现本机的用户目录（大小写怎么混写都算），多半是编译时漏了 `PathMap`；文本文件里出现别人的 `C:\Users\某人\`、`/home/某人/`
 - 第三方脚本和参考代码：`BGI_MCP/`、`story-ref/`、`Repos/`，以及 `User/` 下的 `JsScript`、`AutoPathing`、`KeyMouseScript`、`ScriptGroup`
+- 文本文件里还有内部段落的标记
 - 双击入口不是 CRLF 换行
 - `BGI_MCP/` 里的代码用 `import` 引用了没打进包的文件（新模块漏了，或者引用了测试）
 - 使用说明里的相对链接（含 URL 编码的中文文件名）指向的文件不在包里、指到包外，或写成了绝对路径。网址和页内锚点不查

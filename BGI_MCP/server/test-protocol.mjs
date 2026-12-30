@@ -1,7 +1,7 @@
 // test-logic.mjs 的一部分：工具清单、总说明、手册和精简档。起真的 server.mjs 查，不连 BetterGI。也能单独跑：node test-protocol.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { EDITS, HIDDEN, MINI } from "./profile.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 /** 起一个服务端，把 ask 里的请求都发过去，返回原始输出 */
-const run = (server, ask, flags) => spawnSync(process.execPath, [join(server, "server.mjs"), ...flags], { input: ask.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n").join(""), encoding: "utf8", timeout: 30000 });
+const run = (server, ask, flags, options) => spawnSync(process.execPath, [join(server, "server.mjs"), ...flags], { ...options, input: ask.map(([method, params], id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n").join(""), encoding: "utf8", timeout: 30000 });
 const parse = (stdout) => stdout.trim().split("\n").map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id);
 
 // --- 新版 MCP SDK（DSH 用的）先起一个临时进程发 server/discover，再起正式的 initialize：要马上回“没有这个方法”，标准输出除了协议一个字都不能有 ---
@@ -24,6 +24,14 @@ const parse = (stdout) => stdout.trim().split("\n").map((l) => JSON.parse(l)).so
     assert.deepEqual([session.stderr, lines.length, lines.pop()], ["", 3, ""]);
     assert.deepEqual(lines.map((l) => { const m = JSON.parse(l); return [m.jsonrpc, l === JSON.stringify(m), !!m.result]; }), [["2.0", true, true], ["2.0", true, true]]);
   }
+}
+
+// --- 开会话发的内容要逐字节一样：客户端按前缀缓存，混进时间、路径、语言，缓存就每次作废 ---
+for (const flags of [[], ["--profile", "compact"], ["--profile", "mini", "--image-mode", "file"]]) {
+  const ask = [["initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "x", version: "1" } }], ["tools/list"], ["resources/list"]];
+  const [here, there] = [["Asia/Shanghai", "zh_CN.UTF-8", HERE], ["America/New_York", "en_US.UTF-8", tmpdir()]].map(([TZ, LANG, cwd]) => run(HERE, ask, flags, { cwd, env: { ...process.env, TZ, LANG } }).stdout);
+  assert.equal(parse(here).length, 3);
+  assert.equal(here, there, `${flags.join(" ")} 换了时区、语言、工作目录，开头就不一样了`);
 }
 
 // --- MCP 协议：每次开会话都要发的内容有上限，长篇用法按需读 ---

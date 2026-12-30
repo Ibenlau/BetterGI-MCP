@@ -40,8 +40,8 @@ export function desiredEntry(client, root, nodePath = process.execPath, flags = 
 /** 可以给服务端多加的参数，含义见 server/README.md */
 const FLAGS = ["--profile", "--image-mode"];
 
-/** 这个配置文件里该带哪些参数：这次明确给了的优先，再是里面已有的，最后是这个客户端默认的。重新接入不会把用户选的档位冲掉。 */
-function flagsFor(c, file, given = {}) {
+/** 这个配置文件（只打印时没有文件，传空串）里该带哪些参数：这次明确给了的优先，再是里面已有的，最后是这个客户端默认的。重新接入不会把用户选的档位冲掉。 */
+export function flagsFor(c, file, given = {}) {
   const cfg = readConfig(file, c), old = cfg.data?.[c.section ?? "mcpServers"]?.[KEY], usual = c.flags ?? [];
   const args = isObj(old) ? launchOf(c, old).args : [];
   const after = (list, name) => (list.includes(name) ? list[list.indexOf(name) + 1] : undefined);

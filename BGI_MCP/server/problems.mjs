@@ -5,6 +5,7 @@ import { t } from "../setup/i18n.mjs";
 
 /** 控制口和服务端的错误码对应哪个编号。 */
 const CODES = {
+  unsupported_resolution: "E01",
   other_instance: "E02",
   unavailable: "E03", not_ready: "E03",
   unknown_operation: "E04", unsupported_version: "E04",

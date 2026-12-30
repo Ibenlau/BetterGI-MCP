@@ -10,8 +10,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { HERE, KEY, SERVER, context, isObj, samePath } from "./common.mjs";
+import { pathToFileURL } from "node:url";
+import { HERE, KEY, SERVER, context, isMain, isObj, samePath } from "./common.mjs";
 import { CLIENTS, CLIENT_IDS, afterText, launchOf, pickTargets, targetName } from "./clients.mjs";
 import { configure } from "./actions.mjs";
 import { readConfig } from "./config.mjs";
@@ -91,7 +91,7 @@ export async function undo({ ctx = context(), server = SERVER, svc, access = ctx
   return { done, failed };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   setLang(pickLang(takeLang(process.argv.slice(2)).lang ?? systemLocale()));
   process.stdout.write(`${JSON.stringify(await undo())}\n`);
 }

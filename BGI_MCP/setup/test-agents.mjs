@@ -103,6 +103,14 @@ try {
       assert.deepEqual([bad.ok, read(file)], [false, text], "分不清该动哪几行的不碰");
       assert.ok(bad.text.includes("serverName: bettergi"), bad.text);
     }
+    // 换了文件夹再接：用户自己加的超时、env 和注释留着，关掉的打开；写成好几行的认不准，整块换
+    const own = block.replace(q(root), q("D:\\旧的")).replace("toolCallTimeoutMs: 120000", "toolCallTimeoutMs: 300000 # 我改的\n        env:\n          P: '1'").replace("      config:", "      disabled: true\n      config:");
+    put(file, own);
+    assert.ok(u.install().ok);
+    assert.equal(read(file), own.replace(q("D:\\旧的"), q(root)).replace("      disabled: true\n", ""));
+    put(file, block.replace(/args: .*/, "args:\n          - 旧的"));
+    assert.ok(u.install().ok);
+    assert.equal(read(file), block);
     // 改成别的看图模式后，重新接入不冲掉
     put(file, "[]\n");
     assert.ok(u.install({ flags: { "--image-mode": "inline" } }).ok && u.install().ok);
@@ -144,6 +152,10 @@ try {
     assert.deepEqual([code, /cordis\.patch\.yml/.test(text), text.includes('"--image-mode", "file"')], [0, true, true], text);
     [code, text] = await cli("print", "--client", "codex", "--profile", "mini");
     assert.ok(text.includes("[mcp_servers.bettergi]") && text.includes('"--profile", "mini"'), text);
+    for (const argv of [["trae", "--image-mode", "small"], ["dsh", "--profile", "compact"]]) { // 多写一个参数，这个客户端默认的那个还在
+      [, text] = await cli("print", "--client", ...argv);
+      assert.match(text, /"--profile",\s*"compact",\s*"--image-mode",\s*"small"/, text);
+    }
     for (const bad of [["--profile", "tiny"], ["--image-mode", "big"]]) assert.equal((await cli("install", ...bad))[0], 2);
     for (const f of [".codex/config.toml", ".dsh/cordis.patch.yml"]) put(join(u.home, f), f.endsWith("toml") ? 'model = "x"\n' : "[]\n");
     assert.equal((await cli("install"))[0], 0);

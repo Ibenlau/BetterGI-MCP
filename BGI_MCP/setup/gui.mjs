@@ -2,9 +2,8 @@
 // 真正做事的还是 actions、checks 这几个文件，这里只把结果整理成窗口要的样子。配置内容不输出，里面可能有别的服务的密钥。
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { HERE, OK, SERVER, context } from "./common.mjs";
+import { HERE, OK, SERVER, context, isMain } from "./common.mjs";
 import { CLIENTS, CLIENT_IDS, afterText, pickTargets, targetName } from "./clients.mjs";
 import { getLang, pickLang, setLang } from "./i18n.mjs";
 import { checkClient, runChecks } from "./checks.mjs";
@@ -89,4 +88,4 @@ export async function runGui(argv = process.argv.slice(2), deps) {
   process.stdout.write(JSON.stringify(out));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await runGui();
+if (isMain(import.meta.url)) await runGui();

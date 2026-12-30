@@ -14,15 +14,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { makeOnline as makeUnsigned, readHighlights } from '../release/online.mjs';
 import { sign } from '../release/sign.mjs';
+import { listenFree } from '../release/test-port.mjs';
 import { clearReplaced } from '../BGI_MCP/server/leftovers.mjs';
 import { build } from './build.mjs';
 import { reuseTests } from './test-reuse.mjs';
 import { safetyTests } from './test-safety.mjs';
 
 const part = process.argv.includes('--part') ? process.argv[process.argv.indexOf('--part') + 1] : 'all';
-const PORT = { all: 18891, main: 18891, reuse: 18892, safety: 18894 }[part];
-if (!PORT) throw new Error('--part 只有 main、reuse 和 safety');
-const SOURCE = `http://127.0.0.1:${PORT}/`;
+if (!['all', 'main', 'reuse', 'safety'].includes(part)) throw new Error('--part 只有 main、reuse 和 safety');
 const tools = process.argv[process.argv.indexOf('--tools') + 1];
 if (!process.argv.includes('--tools') || !tools) throw new Error('用法：node installer/test.mjs --tools <HDiffPatch 工具文件夹>');
 if (process.platform === 'win32' && spawnSync('net', ['session'], { stdio: 'ignore' }).status === 0) throw new Error('这是管理员终端，请换成普通权限的终端再跑');
@@ -76,7 +75,13 @@ const oldDir = makePackage(at('old'), oldFiles);
 const newDir = makePackage(at('new'), newFiles);
 
 // ---------- 假下载站：按真的规则限流（10 秒 40 次），可以设成断线、传错、关站 ----------
-const net = { recent: [], log: [], throttleAt: 0, bytes: 0, requests: 0, throttled: 0, cut: 0, corrupt: 0, stopAfter: Infinity };
+// 每一项开头整个重来，见 test()：上一项改了什么、换没换回来，都不影响下一项
+const SITE = at('online');
+const clean = () => ({
+  dir: SITE, other: at('none'), recent: [], log: [], throttleAt: 0, bytes: 0, requests: 0, throttled: 0, forceThrottle: 0, retryAfter: '',
+  cut: 0, corrupt: 0, stopAfter: Infinity, onPack: null, endless: 0, errors: 0, stuck: 0,
+});
+const net = clean();
 const server = http.createServer((req, res) => {
   const now = Date.now();
   net.requests++;
@@ -121,7 +126,8 @@ const server = http.createServer((req, res) => {
   net.bytes += body.length;
   return res.end(body);
 });
-const listen = () => new Promise((resolve, reject) => server.once('error', reject).listen(PORT, '127.0.0.1', resolve));
+let port, SOURCE; // 第一次开时找空闲端口，关掉再开还用那个
+const listen = async () => { port = await listenFree(server, port); SOURCE = `http://127.0.0.1:${port}/`; };
 const close = () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
 
 function run(exe, args) {
@@ -163,7 +169,7 @@ const upgraded = expected(newDir, kept);
 
 let passed = 0;
 async function test(name, fn) {
-  Object.assign(net, { recent: [], log: [], throttleAt: 0, bytes: 0, requests: 0, throttled: 0, forceThrottle: 0, retryAfter: '', cut: 0, corrupt: 0, stopAfter: Infinity, onPack: null, endless: 0, errors: 0, stuck: 0 });
+  Object.assign(net, clean());
   const start = Date.now();
   try { await fn(); } catch (e) {
     console.error(`✗ ${name}\n${fs.existsSync(at('temp', 'BetterGI-MCP-update.log')) ? fs.readFileSync(at('temp', 'BetterGI-MCP-update.log'), 'utf8').split('\n').slice(-25).join('\n') : ''}`);
@@ -175,8 +181,7 @@ async function test(name, fn) {
 
 try {
   fs.mkdirSync(at('temp'));
-  net.dir = at('online');
-  const manifest = await makeOnline({ newDir, olds: [oldDir], version: '0.68.0+mcp.20261220', tools, out: net.dir }, () => {});
+  const manifest = await makeOnline({ newDir, olds: [oldDir], version: '0.68.0+mcp.20261220', tools, out: SITE }, () => {});
   await listen();
 
   if (part === 'all' || part === 'reuse') await reuseTests({ at, test, update, net, sha, makePackage, expected, snapshot, listFiles, newDir, newFiles, oldDir, lock, sign: (text) => sign(text, privateKey, keys) });
@@ -460,14 +465,12 @@ async function mainTests(manifest) {
     assert.ok(m.packs[1].size < 10_000);
     assert.ok(m.obsolete.some((o) => o.path === 'vcruntime140_cor3.dll'));
     fs.copyFileSync(path.join(net.dir, m.packs[0].name), path.join(out, m.packs[0].name));
-    const site = net.dir;
     net.dir = out;
     assert.equal(await update(at('fresh')), 0);
     assert.ok(net.bytes < 10_000);
     const dir = usedOld('two');
     assert.equal(await update(dir), 0);
     assert.deepEqual(expected(dir), expected(next, kept));
-    net.dir = site; // 后面的安全组还要用这一版
   });
 
   const uninstall = (dir) => run(updater, ['--silent', '--uninstall', '--dir', dir]);

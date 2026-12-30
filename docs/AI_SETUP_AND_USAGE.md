@@ -85,6 +85,89 @@ DSH 平时把图片上传后只引用编号，图太多时自己收起旧的；�
 
 **C. `state` 是 `none`，也没有可接的 `lastSession`**：再看一眼 `bgi_status` 的 `task`；`running` 是 true，说明有配置组或用户自己开的脚本在跑，它停着等人时同样用 `pause_script`、`resume_script` 接手和交回；不是 true 就没有可以接的，照平常的来
 
+## 5. 提示词模板
+
+这一节给玩家用，AI 接入时跳过；挑一段，把【】里的换成你要的，整段发给 AI
+
+### 剧情任务：脚本先跑，卡住了 AI 接手
+
+魔神任务、传说任务都能用；装了剧情脚本最省事，没有也能试，会慢一些，解谜多半要你自己来
+
+```text
+帮我做剧情任务：【魔神任务第七章第七幕】
+- 先看任务栏，再查有没有现成的剧情脚本；有就用脚本跑，没有就跟着任务导航走
+- 脚本停下来等人时你接手：看清画面，做完它要的那一步，回到大世界再交还给它，不要从头重跑
+- 脚本自己退出了，就补上差的那一步，再跑同一个
+- 同一处失败 2 次就换办法；限时战斗、解谜实在过不去，停在安全的地方告诉我
+- 对话选项你来选，不用问我
+- 做完告诉我现在停在哪个任务，哪几步是你自己做的
+```
+
+### 打怪刷材料：凑够就停
+
+先在 BetterGI 的“脚本仓库 → 地图追踪”里订阅“敌人与魔物”，队伍也得打得过
+
+```text
+帮我打怪凑材料：【名刀镡】，一共要【10】个
+- 先数背包，低阶的 3 个算 1 个（只折算，不要去合成），只打还差的
+- 只跑怪已经刷新的路线，打过的不要重复打
+- 用【队伍名】这支队伍（不用换就删掉这一行）
+- 够了就停；路线跑完还差，告诉我差几个、最早什么时候刷新
+- 脚本在跑就别插手；它停下来时血条是红的，先传送到神像回血再接着跑；连着倒下 2 次就是打不过，停下来告诉我
+- 做完告诉我背包里现在有几个，跑了哪几条路线
+```
+
+### 便宜的小模型：走稳一点，少截图
+
+小模型容易走错路、摔下悬崖，这一段把它管严；接入时跟它说一声用 `--profile mini --image-mode small`，更省
+
+```text
+帮我【去最近的七天神像】，全程照下面的规矩来
+- 一次只做一个动作，看清返回的新画面再做下一个
+- 有脚本就跑脚本，能传送就传送，最后才自己走；自己走就朝任务图标走，先对准再走
+- 自己走的时候，一次最多 2 秒；前面是悬崖、水面，或者看不清路，先停下看看四周
+- 不滑翔、不爬墙、不往下跳；目标在高处够不着，就停下告诉我
+- 动作做完会带回新画面，不要再单独截图；看不清小字才截那一小块
+- 等脚本时一次等 50 秒，不要隔几秒就查一次
+- 血条变红马上传送到神像
+- 同一处失败 2 次就停，告诉我卡在哪
+```
+
+### 复杂的事：先对一遍，再动手
+
+没有现成做法的事用这一段，先让它把目标复述一遍，免得跑偏；要它卡住时来问你，先在“MCP”页打开“有人值守”
+
+```text
+我想让你做这件事：【要什么，做到什么程度算完】
+先别动手，先回我这四条：
+1. 用你的话说一遍我要什么，怎样算做完
+2. 打算分几步，每一步用哪个脚本，没有脚本的怎么做
+3. 要我先准备什么，例如队伍、路线、权限
+4. 哪些事你拿不准，要我来定
+我回“开始”，你再动手
+做的时候：
+- 每做完一步，看画面确认真的成了，再用一句话告诉我
+- 情况和计划对不上就停下来说，不要自己改目标
+- 卡住了不要反复试同一招，列给我选：卡在哪、试过什么、有哪几种办法、你推荐哪种
+- 要花树脂、摩拉、稀缺材料的，先问我
+```
+
+### 人不在电脑前：一件一件做完
+
+走之前开好 BetterGI 和游戏，进到大世界，游戏放最前面，不要锁屏；“MCP”页的“有人值守”要关着（默认就是关的），它才不会停下来等你
+
+```text
+我不在电脑前，按顺序做完这几件事：
+1. 【运行“每日”配置组】
+2. 【采 20 个风车菊】
+3. 【凑 10 个名刀镡】
+- 拿不准的自己看画面、查攻略，不用等我
+- 做不成的记下原因，跳过它做下一件；同一处失败 2 次就算做不成
+- 每做完一件，回到大世界、站在安全的地方，再开始下一件
+- 被拦下的点击不要绕，留给我自己点
+- 全部做完给我一张清单：哪些做成了，哪些没有，为什么
+```
+
 ---
 
 # BetterGI-MCP: setup and usage for AI agents
@@ -161,3 +244,86 @@ Don't call `run_script` or `bgi_cancel_task` here: the first is refused, the sec
 4. Call `resume.tool` with `resume.args` as given. Story scripts turn on their own breakpoint and continue from the last part; gathering only collects what is left; a single route has no breakpoint and starts over.
 
 **C. `state` is `none` and there is nothing to continue in `lastSession`**: check `task` in `bgi_status`. If `running` is true, a config group or a script the user started is running; if it is waiting, take over and hand back with `pause_script` and `resume_script` the same way. Otherwise work as usual.
+
+## 5. Prompt templates
+
+For players. AI agents can skip this section when connecting. Pick one, replace the parts in [brackets], and send the whole block to your AI.
+
+### Story quests: scripts first, the AI takes over when they stop
+
+Works for Archon Quests and Story Quests. A story script makes it much easier. Without one it can still try, but it's slower, and puzzles are mostly on you.
+
+```text
+Do this story quest for me: [Archon Quest Chapter VII, Act VII]
+- Read the quest text on screen, then look for a story script. If there is one, run it. If not, follow the quest navigation.
+- When the script stops and waits, take over: read the screen, do the step it asks for, return to the open world and hand it back. Don't start over.
+- If the script quits by itself, finish the step it was missing, then run the same script again.
+- After 2 failures at the same spot, try another way. If a timed fight or a puzzle can't be done, stop somewhere safe and tell me.
+- Pick the dialogue options yourself. No need to ask me.
+- When you're done, tell me which quest step we are on and which parts you did by hand.
+```
+
+### Farming enemies: stop when there is enough
+
+First subscribe to “敌人与魔物” (enemies) under “地图追踪” in BetterGI's “Script Repo”, and bring a team that can win.
+
+```text
+Fight enemies until I have [10] [Famed Handguards].
+- Count what I have first, counting 3 of a lower tier as 1 of the next (don't craft anything), and only farm what is missing.
+- Only run routes whose enemies have respawned. Don't repeat the ones you just ran.
+- Use my team [team name]. (Delete this line to keep the current team.)
+- Stop as soon as there is enough. If you run out of routes, tell me how many are missing and when the next ones respawn.
+- Don't interrupt a running script. If health is red when it stops, teleport to a Statue of The Seven, then carry on. If we go down twice in a row, the team is too weak: stop and tell me.
+- When you're done, tell me how many I have now and which routes you ran.
+```
+
+### Small or cheap models: careful steps, fewer screenshots
+
+Small models take wrong turns and fall off cliffs. This keeps them on a short leash. When it connects itself, tell it to use `--profile mini --image-mode small` to save even more.
+
+```text
+[Go to the nearest Statue of The Seven]. Follow these rules all the way.
+- One action at a time. Look at the new screen it returns before the next one.
+- Use a script if there is one, then teleport. Walk on your own only as a last resort: head for the quest marker, and face it before you walk.
+- When you walk, 2 seconds at most each time. If there is a cliff or water ahead, or you can't see the path, stop and look around.
+- Don't glide, climb or jump down. If the target is too high to reach, stop and tell me.
+- Every action already returns a new screen, so don't take extra screenshots. Zoom in only on small text you can't read.
+- While a script runs, wait 50 seconds at a time instead of checking every few seconds.
+- If health turns red, teleport to a Statue of The Seven right away.
+- After 2 failures at the same spot, stop and tell me where you are stuck.
+```
+
+### Bigger jobs: agree on the plan first
+
+For anything without a ready-made way. It repeats your goal back to you first, so it doesn't drift. Turn on “Attended” on the “MCP” page first, so it may ask you when it gets stuck.
+
+```text
+I want you to do this: [what you want, and what counts as done]
+Don't start yet. Answer these four first:
+1. Say in your own words what I want and when it counts as done.
+2. List your steps. Which script does each one use, and what will you do where there is none?
+3. What do I need to prepare, such as a team, routes or permissions?
+4. What are you unsure about and want me to decide?
+Start only after I say "go".
+While you work:
+- After each step, check on screen that it really worked, then report it in one sentence.
+- If things don't match the plan, stop and tell me. Don't change the goal yourself.
+- If you are stuck, don't keep trying the same thing. Give me a choice: where you are stuck, what you tried, what the options are and which one you would pick.
+- Ask me before spending Resin, Mora or scarce materials.
+```
+
+### Away from the PC: one job after another
+
+Before you leave, open BetterGI and the game, enter the open world, keep the game in front and don't lock the screen. Keep “Attended” off on the “MCP” page (it's off by default), so it doesn't stop to wait for you.
+
+```text
+I'm away from the PC. Do these in order:
+1. [Run my "Daily" config group]
+2. [Gather 20 Windwheel Asters]
+3. [Fight enemies until I have 10 Famed Handguards]
+- If you're unsure, read the screen and look up a guide. Don't wait for me.
+- If something can't be done, note why and move on. 2 failures at the same spot count as can't be done.
+- After each job, return to the open world and stand somewhere safe before starting the next.
+- Don't work around blocked clicks. Leave them for me.
+- At the end give me a list: what worked, what didn't, and why.
+```

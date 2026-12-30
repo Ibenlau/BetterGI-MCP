@@ -5,7 +5,7 @@
 // 提权停止测的是去掉 -Verb RunAs 的副本，因此不弹 UAC；UAC 这一步本身需要人工验证。
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { controlPipe } from "./control.mjs";
@@ -163,7 +163,7 @@ try {
   assert.deepEqual((await call("pause_script")).content.map((c) => c.type), ["text", "image", "text"]);
   Object.assign(state, { taskRunning: false, taskPaused: false });
   process.env.TEMP = process.env.TMP = tmp;
-  for (const mode of ["small", "file"]) {
+  for (const mode of ["small", "file", "off"]) {
     const other = connect(srv, ["--bgi-root", root, "--lab", "--image-mode", mode]);
     const [first] = (await other.call("observe", {})).content;
     if (mode === "small") {
@@ -171,7 +171,13 @@ try {
       state.act = { completed: true, details: {}, frames: [] };
       await other.call("jump", {});
       assert.equal(state.action.smallImage, true);
-    } else assert.equal(readFileSync(JSON.parse(first.text).imageFile).toString("base64"), state.frame.image);
+    } else if (mode === "file") assert.equal(readFileSync(JSON.parse(first.text).imageFile).toString("base64"), state.frame.image);
+    // 脚本停下时附的那张也照这个模式给
+    state.frameRequest = null;
+    other.data(await other.call("run_script", { name: "自动钓鱼" }));
+    const [, picture, ...rest] = (await other.call("script_status", { waitSeconds: 20 })).content;
+    assert.deepEqual([picture.type, rest.length, state.frameRequest.maxWidth], mode === "small" ? ["image", 1, 960] : ["text", mode === "file" ? 1 : 0, 1536], mode);
+    if (mode === "file") assert.ok(existsSync(JSON.parse(picture.text).imageFile));
     other.server.stdin.end();
   }
 
@@ -185,6 +191,15 @@ try {
   const size = JSON.parse(shot.content[1].text);
   assert.deepEqual([size.windowWidth, size.windowHeight], [640, 360]);
   if (process.env.KEEP_SHOT) writeFileSync(process.env.KEEP_SHOT, jpg);
+
+  // 文件夹搬走、原处留了目录链接：Windows 报的是真实路径，--bgi-root 还是链接，不能当成另一份
+  const linked = join(tmp, "链接"), viaLink = (symlinkSync(root, linked, "junction"), connect(srv, ["--bgi-root", linked, "--lab"]));
+  const throughLink = data(await viaLink.call("bgi_status"));
+  assert.deepEqual([throughLink.betterGI.control, throughLink.otherInstances], ["可用", undefined]);
+  const linkShot = await viaLink.call("bgi_screenshot", { target: "bettergi", maxWidth: 200 });
+  assert.equal(linkShot.content[0].type, "image", JSON.stringify(linkShot).slice(0, 300));
+  viaLink.server.stdin.end();
+  unlinkSync(linked);
 
   // 游戏窗口截不到时改用 BetterGI 的截图器（这里没有假游戏窗口，必定截不到）
   const game = await call("bgi_screenshot", { target: "game" });

@@ -73,6 +73,9 @@ function fiveIreMoved(file) {
 /** 一行命令里的一段，照 5ire 的读法（src/utils/command-line.ts）加引号：引号里连着的、结尾的反斜杠要写两遍。 */
 const quoted = (s) => `"${s.replace(/\\(?=\\|$)/g, "\\\\")}"`;
 
+/** 更新已有的一项：用户自己加的字段留着，关掉的打开。原来写的不是本机程序（比如只有网址），整项换掉 */
+const keepOwn = ({ disabled, ...old }, entry) => (old.command === undefined ? entry : { ...old, ...entry });
+
 const trae = (label, folder) => ({ env }) => (env.APPDATA ? [{ label, verified: false, file: join(env.APPDATA, folder, "User", "mcp.json") }] : []);
 
 export const CLIENTS = {
@@ -96,7 +99,7 @@ export const CLIENTS = {
     name: "Claude Code",
     targets: ({ env, home }) => [{ label: "", verified: true, fileMustExist: true, file: join(env.CLAUDE_CONFIG_DIR || home, ".claude.json") }],
     entry: (command, args) => ({ type: "stdio", command, args, env: {} }),
-    merge: (old, entry) => ({ ...old, ...entry, env: old.env ?? {} }),
+    merge: (old, entry) => keepOwn(old, { ...entry, env: old.env ?? {} }),
     after: "after.claudeCode",
   },
   trae: {
@@ -105,7 +108,7 @@ export const CLIENTS = {
     flags: ["--profile", "compact"],
     onlyInstalled: true,
     entry: (command, args) => ({ command, args }),
-    merge: (old, entry) => ({ ...old, ...entry }),
+    merge: keepOwn,
     after: "after.trae",
   },
   claude: {
@@ -117,12 +120,14 @@ export const CLIENTS = {
           ? [{ label: "", verified: true, file: join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json") }]
           : [],
     entry: (command, args) => ({ command, args }),
+    merge: keepOwn,
     after: "after.claude",
   },
   cursor: {
     name: "Cursor",
     targets: ({ home }) => [{ label: "", verified: true, file: join(home, ".cursor", "mcp.json") }],
     entry: (command, args) => ({ type: "stdio", command, args }),
+    merge: keepOwn,
     after: "after.cursor",
   },
   antigravity: {
@@ -132,6 +137,7 @@ export const CLIENTS = {
       { label: "oldPlace", verified: false, fileMustExist: true, file: join(home, ".gemini", "antigravity", "mcp_config.json") },
     ],
     entry: (command, args) => ({ command, args }),
+    merge: keepOwn,
     after: "after.antigravity",
   },
   kilo: {

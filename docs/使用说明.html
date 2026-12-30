@@ -161,7 +161,7 @@
 </div>
 
 <h1>BetterGI 增强版 使用说明</h1>
-<p class="sub">照着从上往下做就行；看不懂的地方，先跳到“常见问题”</p>
+<p class="sub">照着从上往下做就行。看不懂的地方，先跳到“常见问题”。</p>
 
 <nav>
   <strong>目录</strong>
@@ -182,19 +182,22 @@
 <!-- ============================================================ -->
 <h2 id="what">1. 这是什么</h2>
 
-<p>这是 BetterGI 的一个增强版</p>
+<p>这是 BetterGI 的一个增强版。基于官方 BetterGI 0.69.0，适配原神 7.3。</p>
 <ul>
-  <li><strong>官方 BetterGI 有的功能，这里全都有</strong>，用法也一样；不用 AI 时，就当官方版用</li>
-  <li>另外加了一样东西：让你的 AI 助手（比如 Claude Desktop、Cursor、Antigravity）能用上 BetterGI</li>
+  <li><strong>官方 BetterGI 有的功能，这里全都有</strong>，用法也一样。不用 AI 时，就当官方版用。</li>
+  <li>另外加了一样东西：让你的 AI 助手（比如 Claude Desktop、Cursor、Antigravity）能用上 BetterGI。</li>
 </ul>
 
 <p>接好以后，AI 可以：</p>
 <ul>
-  <li><strong>看画面</strong>：截一张游戏画面，看你在哪、周围有什么</li>
-  <li><strong>调脚本</strong>：有现成的脚本就直接用；比如你要材料，它会挑你在 BetterGI 里订阅过的采集路线去跑，采够了就停</li>
-  <li><strong>动手操作</strong>：没有现成脚本时，它自己转镜头、走路、跳、按交互键、点游戏里的按钮</li>
+  <li><strong>看画面</strong>：截一张游戏画面，看你在哪、周围有什么。</li>
+  <li><strong>调脚本</strong>：有现成的脚本就直接用。比如你要材料，它会挑你在 BetterGI 里订阅过的采集路线去跑，采够了就停。</li>
+  <li><strong>动手操作</strong>：没有现成脚本时，它自己转镜头、走路、跳、按交互键、点游戏里的按钮。</li>
+  <li><strong>跟着任务导航走（测试中）</strong>：它按 <kbd>V</kbd>，跟着地上的星光走。走不动、快没血时停下。</li>
+  <li><strong>存成脚本</strong>：限时竞速、同一段要反复做的，把动作存成脚本，以后直接跑。</li>
+  <li><strong><a href="#record">自动录制（测试中）</a></strong>：你照常玩一遍，它存成能回放的脚本。</li>
 </ul>
-<p>你用平常说话的方式告诉 AI 要做什么就行，不用学命令</p>
+<p>你用平常说话的方式告诉 AI 要做什么就行，不用学命令。</p>
 
 <!-- ============================================================ -->
 <h2 id="prepare">2. 开始前要准备</h2>
@@ -202,17 +205,17 @@
 <table>
   <tr><th>要什么</th><th>说明</th></tr>
   <tr><td>电脑</td><td>Windows，64 位（x64）</td></tr>
-  <tr><td>原神的画面</td><td><strong>1920×1080，窗口化</strong>；在游戏的“设置 → 图像”里改；不是这个设置，AI 可能看不准，或者拒绝操作</td></tr>
-  <tr><td>原神的语言</td><td>支持 5 种：<strong>简体中文、繁体中文、英语、法语、意大利语</strong><br>BetterGI 的“设置 → 原神游戏语言”要选成和游戏里<strong>一样的语言</strong>；不一样的话，AI 会认错画面</td></tr>
-  <tr><td>AI 客户端</td><td>一个支持 MCP 的 AI 客户端；一键接入目前支持 <strong>Claude Desktop</strong>、<strong>Cursor</strong>、<strong>Antigravity</strong>，以及 DeepSeek Harness、Codex、Claude Code、TRAE；用的模型要能看图片<br>在国内用不了这几个的，可以试 <a href="#cherry">Cherry Studio + 阿里云百炼</a></td></tr>
-  <tr><td>采集路线（想让 AI 采材料才需要）</td><td>开着 BetterGI，跟 AI 说“帮我订阅采集路线”，它会替你下载好（约 70 MB，几分钟）；也可以自己来：打开 BetterGI 的“脚本仓库”，在“地图追踪”里订阅“地方特产”“矿物”“食材与炼金”；不订阅也能用别的功能，只是不能自动采材料</td></tr>
+  <tr><td>原神的画面</td><td><strong>1920×1080，窗口化</strong>。<br>在游戏的“设置 → 图像”里改。<br>不是这个设置，AI 可能看不准，或者拒绝操作。</td></tr>
+  <tr><td>原神的语言</td><td>米哈游版简体中文最稳。HoYoverse 版和其他 4 种语言已适配。<br>游戏语言可以是<strong>简体中文、繁体中文、英语、法语、意大利语</strong>。<br>BetterGI 的“设置 → 原神游戏语言”要选成和游戏里<strong>一样的语言</strong>。<br>不一样的话，AI 会认错画面。</td></tr>
+  <tr><td>AI 客户端</td><td>要自己准备一个支持 MCP 的 AI 客户端。本项目不含 AI，也不收费。<br>一键接入目前支持 <strong>Claude Desktop</strong>、<strong>Cursor</strong>、<strong>Antigravity</strong>，以及 DeepSeek Harness、Codex、Claude Code、TRAE、Kilo Code、5ire。<br>用的模型要能看图片。<br>在国内用不了这几个的，可以试 <a href="#cherry">Cherry Studio + 阿里云百炼</a>。</td></tr>
+  <tr><td>采集路线（想让 AI 采材料才需要）</td><td>开着 BetterGI，跟 AI 说“帮我订阅采集路线”，它会替你下载好（约 70 MB，几分钟）。<br>也可以自己来，打开 BetterGI 的“脚本仓库”，在“地图追踪”里订阅“地方特产”“矿物”“食材与炼金”。<br>不订阅也能用别的功能，只是不能自动采材料。</td></tr>
 </table>
 
-<p><strong>不用另外装 Node.js</strong>，自带了；.NET 8 由安装程序替你装；装好后大约占 800 MB</p>
+<p><strong>不用另外装 Node.js</strong>，自带了。<br>.NET 8 由安装程序替你装。<br>装好后大约占 800 MB。</p>
 
 <div class="box warn">
   <span class="title">电脑上还装着官方 BetterGI？</span>
-  <p>可以留着，但<strong>同一时间只开一个</strong>；用这个增强版之前，先把官方版完全退出；两个都开着，AI 会连不上</p>
+  <p>可以留着，但<strong>同一时间只开一个</strong>。<br>用这个增强版之前，先把官方版完全退出，两个都开着，AI 会连不上。</p>
 </div>
 
 <!-- ============================================================ -->
@@ -221,187 +224,205 @@
 <div class="step">
   <span class="num">1</span>
   <h3>安装</h3>
-  <p>下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，双击打开，点<strong>“安装”</strong></p>
-  <div class="box warn">
+  <p>下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，双击打开，点<strong>“安装”</strong>。安装程序不到 1 MB。</p>
+  <div class="box warn" id="blocked">
     <span class="title">Edge 提示“不常下载”，没让下载完？</span>
-    <p>鼠标移到那一条上，点<strong>“⋯”</strong>，再点<strong>“保留”</strong>；接着点“删除”旁边的小箭头，选<strong>“仍然保留”</strong>；没提示就不用管</p>
+    <p>鼠标移到那一条上，点<strong>“⋯”</strong>，再点<strong>“保留”</strong>。<br>接着点“删除”旁边的小箭头，选<strong>“仍然保留”</strong>。<br>没提示就不用管。</p>
   </div>
   <div class="box warn">
     <span class="title">第一次打开，弹出蓝色的“Windows 已保护你的电脑”？</span>
-    <p>因为这个程序没有购买数字签名，Windows 不认识它；确认文件是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>或 <code>dl.monodock.org</code> 下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong></p>
-    <p>别处转发来的文件不要这样放行</p>
+    <p>因为这个程序没有购买数字签名，Windows 不认识它。<br>确认文件是从<a href="https://github.com/Ibenlau/BetterGI-MCP/releases">我们的发布页</a>或 <code>dl.monodock.org</code> 下载的，再点<strong>“更多信息”</strong>，然后点<strong>“仍要运行”</strong>。</p>
+    <p>别处转发来的文件不要这样放行。</p>
   </div>
-  <p>它会下载约 550 MB<br>电脑上有官方 BetterGI 0.69.0 的，约 90 MB<br>没有 .NET 8 时，会先从微软官网下载安装，弹出“是否允许更改”时点“是”<br>中途断网了，重新打开会接着下载</p>
-  <p>安装位置用默认的就行<br>想换的话，<strong>文件夹的完整路径只用英文和数字</strong><br>路径里有中文、日文等其他文字时，有的电脑上会弹出“PaddleOcr预热失败”，认不出游戏里的文字<br>系统语言不是简体中文的电脑最容易遇到</p>
-  <p>不想用安装程序的，到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个文件夹，不要直接在压缩包里双击运行；这样要先自己装好 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a></p>
+  <p>它会下载约 550 MB。<br>电脑上有官方 BetterGI 0.69.0 的，约 90 MB。<br>没有 .NET 8 时，会先从微软官网下载安装，弹出“是否允许更改”时点“是”。<br>中途断网了，重新打开会接着下载。</p>
+  <p>安装位置用默认的就行。<br>想换的话，<strong>文件夹的完整路径只用英文和数字</strong>。<br>路径里有中文、日文等其他文字时，有的电脑上会弹出“PaddleOcr预热失败”，认不出游戏里的文字。<br>系统语言不是简体中文的电脑最容易遇到。</p>
+  <p>不想用安装程序的，到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个文件夹，不要直接在压缩包里双击运行。<br>这样要先自己装好 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a>。</p>
 </div>
 
 <div class="step">
   <span class="num">2</span>
   <h3>启动 BetterGI</h3>
-  <p>装好后点<strong>“打开 BetterGI”</strong>，以后双击桌面上的 <strong>BetterGI-MCP</strong>；解压的，双击文件夹里的 <strong>BetterGI.exe</strong>；弹出“是否允许更改”时点“是”，官方版也是这样</p>
-  <p>再打开原神就行，<strong>不用回来点“启动”</strong>：AI 看画面、操控角色时，BetterGI 会自己连上游戏</p>
-  <p>你自己在 BetterGI 里点过“停止”的话，它就不会自动连，要在首页点一次<strong>“启动”</strong>；不用 AI、只用 BetterGI 自己的功能时，也照旧要点“启动”</p>
+  <p>装好后点<strong>“打开 BetterGI”</strong>，以后双击桌面上的 <strong>BetterGI-MCP</strong>。<br>解压的，双击文件夹里的 <strong>BetterGI.exe</strong>。<br>弹出“是否允许更改”时点“是”，官方版也是这样。</p>
+  <p>再打开原神就行，<strong>不用回来点“启动”</strong>：AI 看画面、操控角色时，BetterGI 会自己连上游戏。</p>
+  <p>你自己在 BetterGI 里点过“停止”的话，它就不会自动连，要在首页点一次<strong>“启动”</strong>。<br>不用 AI、只用 BetterGI 自己的功能时，也照旧要点“启动”。</p>
 </div>
 
 <div class="step">
   <span class="num">3</span>
   <h3>接入 AI 客户端</h3>
-  <p>在 BetterGI 左侧栏下面点 <strong>“MCP”</strong>，再点<strong>“打开设置窗口”</strong>；AI 连没连上、反馈问题也都在这一页</p>
-  <p>不开 BetterGI 也行：双击安装文件夹里的 <strong>“接入AI客户端.cmd”</strong>，打开的是同一个窗口；如果弹出“打开文件 - 安全警告”，点<strong>“运行”</strong>（原因和第 1 步一样）；接着会打开设置窗口</p>
-  <p>在“AI 客户端”下面找到你用的那个，点<strong>“接入”</strong>；窗口最上面变成绿色的“都配好了”就行；哪里没配好，它会用橙色圆点标出来，并写清怎么改</p>
-  <p>用的是别的 AI 客户端，点“其他 AI 客户端”那一行的<strong>“复制配置”</strong>，粘贴到它的 MCP 设置里</p>
-  <p>然后<strong>把 AI 客户端完全退出，再重新打开</strong>；只关窗口不算：Claude Desktop 在屏幕右下角的托盘里还有图标，右键它选“退出”</p>
+  <p>在 BetterGI 左侧栏下面点 <strong>“MCP”</strong>，再点<strong>“打开设置窗口”</strong>。AI 连没连上、反馈问题也都在这一页。</p>
+  <p>不开 BetterGI 也行：双击安装文件夹里的 <strong>“接入AI客户端.cmd”</strong>，打开的是同一个窗口。<br>如果弹出“打开文件 - 安全警告”，点<strong>“运行”</strong>（原因和第 1 步一样），接着会打开设置窗口。</p>
+  <p>在“AI 客户端”下面找到你用的那个，点<strong>“接入”</strong>。<br>窗口最上面变成绿色的“都配好了”就行。<br>哪里没配好，它会用橙色圆点标出来，并写清怎么改。</p>
+  <p>用的是别的 AI 客户端，点“其他 AI 客户端”那一行的<strong>“复制配置”</strong>，粘贴到它的 MCP 设置里。</p>
+  <p>也可以把 <code>AI_SETUP_AND_USAGE.md</code> 开头那句话发给 AI，让它自己接。</p>
+  <p>然后<strong>把 AI 客户端完全退出，再重新打开</strong>。<br>只关窗口不算，Claude Desktop 在屏幕右下角的托盘里还有图标，右键它选“退出”。</p>
 </div>
 
-<p>重新打开 AI 客户端后，就可以对它说话了</p>
+<p>重新打开 AI 客户端后，就可以对它说话了。</p>
 
 <h3 id="cherry">国内玩家：用 Cherry Studio + 阿里云百炼</h3>
 <div class="box warn">
   <span class="title">先知道这几点</span>
-  <p>Cherry Studio 要 <strong>v2.2.10 或更新</strong>，模型要<strong>开启视觉</strong>（能看图片）；少一样，AI 就看不到游戏画面，只会瞎猜</p>
-  <p>下面的按钮名称取自 v2.2.11，别的版本可能不一样</p>
+  <p>Cherry Studio 要 <strong>v2.2.10 或更新</strong>，模型要<strong>开启视觉</strong>（能看图片）。<br>少一样，AI 就看不到游戏画面，只会瞎猜。</p>
+  <p>下面的按钮名称取自 v2.2.11，别的版本可能不一样。</p>
 </div>
 <ol>
-  <li>安装 <a href="https://www.cherry-ai.com/download">Cherry Studio</a>，打开一次</li>
-  <li>在阿里云百炼实名、开通，照<a href="https://help.aliyun.com/zh/model-studio/get-api-key">官方说明</a>创建一个 API Key；它按用量收费，游戏截图也算用量；有没有免费额度看<a href="https://help.aliyun.com/zh/model-studio/new-free-quota">这里</a>，建议先打开“免费额度用完即停”</li>
-  <li>在 Cherry Studio 的“模型服务”里找到“千问 AI 平台”（就是百炼），填进 API Key，选一个能看图片、上下文 256K 以上的模型，比如 <code>qwen3.7-plus</code>；模型旁边要有<strong>“视觉”</strong>标记</li>
-  <li>在 BetterGI 的设置窗口里，点 Cherry Studio 那一行的<strong>“一键导入”</strong>，在 Cherry Studio 的弹窗里确认信任；以前导入过的，先在它的 MCP 页删掉旧的 bettergi，不然会有两个；没反应的话，点那一行的“⋯”，选“复制导入链接”，粘贴到浏览器地址栏，按回车</li>
-  <li>到 Cherry Studio 的 MCP 页，自己打开 bettergi 的开关；设置窗口里看不到接没接好，以这一页为准；每一步都要你点批准的话，可以在它的工具列表里打开“自动批准”</li>
-  <li>新建对话，选上 bettergi，再打开游戏背包，问一句：“看一下画面，第一行第三格是什么？”<strong>答对了，才说明它真的看到了画面</strong>；答错就检查版本和“视觉”标记</li>
+  <li>安装 <a href="https://www.cherry-ai.com/download">Cherry Studio</a>，打开一次。</li>
+  <li>在阿里云百炼实名、开通，照<a href="https://help.aliyun.com/zh/model-studio/get-api-key">官方说明</a>创建一个 API Key。<br>它按用量收费，游戏截图也算用量。<br>有没有免费额度看<a href="https://help.aliyun.com/zh/model-studio/new-free-quota">这里</a>，建议先打开“免费额度用完即停”。</li>
+  <li>在 Cherry Studio 的“模型服务”里找到“千问 AI 平台”（就是百炼），填进 API Key。<br>选一个能看图片、上下文 256K 以上的模型，比如 <code>qwen3.7-plus</code>，模型旁边要有<strong>“视觉”</strong>标记。</li>
+  <li>在 BetterGI 的设置窗口里，点 Cherry Studio 那一行的<strong>“一键导入”</strong>，在 Cherry Studio 的弹窗里确认信任。<br>以前导入过的，先在它的 MCP 页删掉旧的 bettergi，不然会有两个。<br>没反应的话，点那一行的“⋯”，选“复制导入链接”，粘贴到浏览器地址栏，按回车。</li>
+  <li>到 Cherry Studio 的 MCP 页，自己打开 bettergi 的开关。<br>设置窗口里看不到接没接好，以这一页为准。<br>每一步都要你点批准的话，可以在它的工具列表里打开“自动批准”。</li>
+  <li>新建对话，选上 bettergi，再打开游戏背包，问一句：“看一下画面，第一行第三格是什么？”<br><strong>答对了，才说明它真的看到了画面</strong>，答错就检查版本和“视觉”标记。</li>
 </ol>
-<p>API Key 只填在 Cherry Studio 里，不要发给别人，也不要写进反馈</p>
+<p>API Key 只填在 Cherry Studio 里，不要发给别人，也不要写进反馈。</p>
 
 <!-- ============================================================ -->
 <h2 id="try">4. 第一次可以对 AI 说什么</h2>
 
-<p>开始前确认：BetterGI 和原神都开着，原神窗口在最前面</p>
+<p>开始前确认：BetterGI 和原神都开着，原神窗口在最前面。</p>
 
 <div class="say"><q>BetterGI 现在在运行吗？在做什么？</q>
-  <span class="note">先试这句，确认 AI 连上了</span></div>
+  <span class="note">先试这句，确认 AI 连上了。</span></div>
 
 <div class="say"><q>看看我的游戏画面，我现在在哪？</q>
-  <span class="note">AI 会截一张图来看</span></div>
+  <span class="note">AI 会截一张图来看。</span></div>
 
 <div class="say"><q>背包里有多少个薄荷？</q>
-  <span class="note">AI 会打开背包去数，数不清的时候它会说不知道</span></div>
+  <span class="note">AI 会打开背包去数，数不清的时候它会说不知道。</span></div>
 
 <div class="say"><q>帮我采 20 个风车菊</q>
-  <span class="note">要先订阅采集路线（见第 2 节）；AI 会先数背包，挑材料已经刷新的路线去跑，采够就停；材料都还没刷新、或者缺路线要的角色时，它会告诉你，不会硬采</span></div>
+  <span class="note">要先订阅采集路线（见第 2 节）。<br>AI 会先数背包，挑材料已经刷新的路线去跑，采够就停。<br>材料都还没刷新、或者缺路线要的角色时，它会告诉你，不会硬采。</span></div>
 
 <div class="say"><q>帮我打怪，凑 10 个名刀镡</q>
-  <span class="note">说怪物名或材料名都行，要先在“脚本仓库 → 地图追踪”里订阅“敌人与魔物”，队伍也得打得过；低阶材料按 3 个合 1 个算，够了就停，合成要你自己去合</span></div>
+  <span class="note">说怪物名或材料名都行，要先在“脚本仓库 → 地图追踪”里订阅“敌人与魔物”，队伍也得打得过。<br>低阶材料按 3 个合 1 个算，够了就停，合成要你自己去合。</span></div>
 
 <div class="say"><q>运行我的“每日”配置组</q>
-  <span class="note">把“每日”换成你在 BetterGI 里建的配置组名字</span></div>
+  <span class="note">把“每日”换成你在 BetterGI 里建的配置组名字。</span></div>
 
 <div class="say"><q>传送到最近的七天神像</q></div>
 
 <div class="say"><q>把游戏时间调到晚上 8 点</q></div>
 
 <div class="say"><q>打一下附近的敌人</q>
-  <span class="note">用 BetterGI 的自动战斗，每次最多打 30 秒</span></div>
+  <span class="note">用 BetterGI 的自动战斗，每次最多打 30 秒。</span></div>
 
 <div class="say"><q>停下</q>
-  <span class="note">AI 会取消正在跑的任务，松开所有按键；着急的话直接按 <kbd>F12</kbd>，见下一节</span></div>
+  <span class="note">AI 会取消正在跑的任务，松开所有按键。着急的话直接按 <kbd>F12</kbd>，见下一节。</span></div>
 
-<p>AI 卡在同一个地方几次过不去时，会停下来，这是正常的；接着会不会来问你，由 BetterGI“MCP”页的“有人值守”决定：关着（默认）时它自己查，最后再告诉你；打开后，它可以来问你、请你接手</p>
+<p>AI 卡在同一个地方几次过不去时，会停下来，这是正常的。</p>
+<p>接着会不会来问你，由 BetterGI“MCP”页的“有人值守”决定。</p>
+<ul>
+  <li>关着（默认）时，它自己查，最后再告诉你。</li>
+  <li>打开后，它可以来问你、请你接手。</li>
+</ul>
+
+<p>想让它做剧情、挂机这类长一点的事，安装文件夹里 <code>AI_SETUP_AND_USAGE.md</code> 的第 5 节有现成的提示词，挑一段复制给 AI 就行。</p>
 
 <!-- ============================================================ -->
 <h2 id="stop">5. 怎么停下来</h2>
 
 <div class="box danger">
   <span class="title">急停：按 <kbd>F12</kbd></span>
-  <p>只要 AI 动过手，随时按 <kbd>F12</kbd> 就会停下，所有按键松开；它启动的脚本和配置组也一起停</p>
-  <p>如果你在 BetterGI 里设置过“停止当前脚本/独立任务”快捷键，按它也一样</p>
+  <p>AI 动过手后，按 <kbd>F12</kbd> 就会停下，所有按键松开。它启动的脚本和配置组也一起停。</p>
+  <p>如果你在 BetterGI 里设置过“停止当前脚本/独立任务”快捷键，按它也一样。</p>
 </div>
 
 <h3>急停以后怎么恢复</h3>
-<p>急停后，AI 不能自己恢复操作，这是故意的</p>
-<p>要让它继续，打开 BetterGI 左侧的 <strong>“MCP”</strong>页，把<strong>“允许 MCP 操控角色”</strong>重新打开</p>
-<p>首页上也会出现同一个开关；不想让 AI 操作时，也可以在这里先关掉；重启 BetterGI 后也会恢复成允许</p>
+<p>急停后，AI 不能自己恢复操作，这是故意的。</p>
+<p>要让它继续，打开 BetterGI 左侧的 <strong>“MCP”</strong>页，把<strong>“允许 MCP 操控角色”</strong>重新打开。</p>
+<p>首页上也会出现同一个开关，不想让 AI 操作时，也可以在这里先关掉。<br>重启 BetterGI 后也会恢复成允许。</p>
+
+<h3>画面左侧的两行小字</h3>
+<p>AI 操作时，画面左侧会写着它在做什么、截了几张图、怎么停下。</p>
+<ul>
+  <li>不挡鼠标，AI 也看不到。</li>
+  <li>在游戏里按 <kbd>N</kbd> 隐藏，再按一次展开。</li>
+  <li>AI 停手 2 分钟，它自己收起。</li>
+  <li>默认开着，不想要就在 BetterGI 的“MCP”页关掉<strong>“在游戏画面上显示 AI 状态”</strong>。</li>
+  <li>一直没看到的话，看看 BetterGI 设置里的“启用遮罩窗口”是不是关着。</li>
+</ul>
 
 <h3>AI 操作时要注意</h3>
 <ul>
-  <li><strong>别碰键盘和鼠标</strong>；你和 AI 同时按，角色会乱走；想边用电脑边让 AI 玩，看<a href="#desktop">第 6 节</a></li>
-  <li><strong>原神窗口要留在最前面</strong>；给 AI 发完消息后，点一下游戏窗口</li>
-  <li>想切到别的窗口，按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 或 <kbd>Win</kbd> 键；游戏会锁住鼠标，直接点别的窗口点不到；一切走，AI 正在做的动作就会停下</li>
-  <li>抽卡、充值、强化、分解这类会花资源的按钮，默认会把 AI 拦下，要你自己点；拦截靠识别文字，<strong>不保证每次都拦住</strong>，所以请在旁边看着</li>
-  <li>想让 AI 多做一些：在 BetterGI 的“MCP”页的“AI 点击与按键拦截级别”里选；只有你能换，AI 换不了，F12 急停始终有效
+  <li><strong>别碰键盘和鼠标</strong>，你和 AI 同时按，角色会乱走。<br>想边用电脑边让 AI 玩，看<a href="#desktop">第 6 节</a>。</li>
+  <li><strong>原神窗口要留在最前面</strong>。给 AI 发完消息后，点一下游戏窗口。</li>
+  <li>想切到别的窗口，按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 或 <kbd>Win</kbd> 键。<br>游戏会锁住鼠标，直接点别的窗口点不到。<br>一切走，AI 正在做的动作就会停下。</li>
+  <li>抽卡、充值、强化、分解这类会花资源的按钮，还有账号操作，默认会把 AI 拦下，要你自己点。<br>拦截的范围和局限见<a href="#honest">第 9 节</a>。</li>
+  <li>想让 AI 多做一些，在 BetterGI 的“MCP”页的“AI 点击与按键拦截级别”里选。<br>只有你能换，AI 换不了。<br>AI 动过手后，哪一档按 F12 都会停。
     <ul>
-      <li><strong>限制</strong>（默认）：上面这些，加上购买、合成、用树脂等，都拦下</li>
-      <li><strong>部分访问</strong>：AI 可以花原粹树脂、浓缩树脂，合成、锻造、升天赋、突破；祈愿、购买、分解、强化、精炼仍然拦下；要用智识之冕、武器原胚这类稀缺材料，或一次要花超过 10 万摩拉的，也拦下</li>
-      <li><strong>完全访问</strong>：再放开购买、强化、精炼等，会花掉你的原石、摩拉和材料，花掉的找不回来；<strong>充值、抽卡、分解等销毁、账号操作仍然拦下</strong>，要你自己点；只在这次运行有效，重新打开 BetterGI 会回到之前那一档</li>
+      <li><strong>限制</strong>（默认）：上面这些，加上购买、合成、用树脂等，都拦下。</li>
+      <li><strong>部分访问</strong>：AI 可以花原粹树脂、浓缩树脂，合成、锻造、升天赋、突破。<br>祈愿、充值、购买、分解、强化、精炼、账号操作仍然拦下。<br>要用智识之冕、武器原胚这类稀缺材料，或一次要花超过 10 万摩拉的，也拦下。<br>脆弱树脂、须臾树脂也仍然拦下。</li>
+      <li><strong>完全访问</strong>：再放开购买、强化、精炼等，会花掉你的原石、摩拉和材料，花掉的找不回来。<br><strong>充值、抽卡、分解等销毁、账号操作仍然拦下</strong>，要你自己点。<br>只在这次运行有效，重新打开 BetterGI 会回到之前那一档。</li>
     </ul></li>
-  <li><strong>现成的脚本和配置组不归这三档管</strong>：在哪一档都直接跑，里面的点击不会被拦下，充值、抽卡也一样不查；AI 自己写的脚本除外，照样按上面的档位拦；会花资源的脚本，先想好再让 AI 跑</li>
-  <li>带命令的配置组，AI 默认启动不了；要让它启动，先在“MCP”页打开<strong>“允许 AI 启动带命令的配置组”</strong></li>
+  <li><strong>现成的脚本和配置组不归这三档管</strong>。<br>里面的点击不检查，充值、抽卡也一样。AI 自己写的脚本除外，照样按上面的档位拦。<br>会花资源的脚本，先想好再让 AI 跑。详见<a href="#honest">第 9 节</a>。</li>
+  <li>带命令的配置组，AI 默认启动不了。<br>要让它启动，先在“MCP”页打开<strong>“允许 AI 启动带命令的配置组”</strong>。</li>
 </ul>
 
 <!-- ============================================================ -->
 <h2 id="desktop">6. 让 AI 在“桌面分身”里玩（测试中）</h2>
 
-<p>平时 AI 操作时会占用你的鼠标键盘；用桌面分身，游戏和 AI 都在另一个桌面里，<strong>你可以照常用自己的桌面</strong>，分身窗口被盖住、最小化也不影响</p>
+<p>平时 AI 操作时会占用你的鼠标键盘。<br>用桌面分身，游戏和 AI 都在另一个桌面里，<strong>你可以照常用自己的桌面</strong>。<br>分身窗口被盖住、最小化也不影响。</p>
 
 <div class="box warn">
   <span class="title">先看这几条，再决定用不用</span>
   <ul>
-    <li>按 Windows 11 专业版做的，别的系统不一定能用</li>
-    <li>分身里会多开一份 BetterGI，多占约 2.4 GB 内存</li>
-    <li><strong>开机自动启动的程序会在分身里再开一遍</strong>，比如微信、QQ、Steam；介意的话，先在任务管理器的“启动应用”里关掉</li>
-    <li>AI 操作时<strong>不要锁屏</strong>，锁屏后多半会停</li>
+    <li>按 Windows 11 专业版做的，别的系统不一定能用。</li>
+    <li>分身里会多开一份 BetterGI，多占约 2.4 GB 内存。</li>
+    <li><strong>开机自动启动的程序会在分身里再开一遍</strong>，比如微信、QQ、Steam。介意的话，先在任务管理器的“启动应用”里关掉。</li>
+    <li>AI 操作时<strong>不要锁屏</strong>，锁屏后多半会停。</li>
   </ul>
 </div>
 
 <h3>怎么打开</h3>
 <ol>
-  <li>关掉主桌面上的原神，同一时间只能开一个</li>
-  <li>在 BetterGI 的 <strong>“MCP”</strong>页，把“AI 在哪里操作”选成<strong>“桌面分身（测试中）”</strong>；要先选这个，再打开分身</li>
-  <li>到首页找到“BetterGI 桌面分身”，点<strong>“打开”</strong>，再在新窗口里点<strong>“启动”</strong>；要密码时，输 Windows 的<strong>账户密码</strong>，PIN 不行</li>
-  <li>等十几秒，分身里会自己打开一个 BetterGI；没出现的话，点分身窗口上的“控制中心”，再点“运行 BetterGI”</li>
-  <li>在<strong>分身里的</strong> BetterGI 首页打开“同时启动原神”，点<strong>“启动”</strong>，由它打开游戏；自己双击打开的游戏，画面会被压扁，AI 会拒绝操作</li>
-  <li>进到游戏里，就可以对 AI 说话了</li>
+  <li>关掉主桌面上的原神，同一时间只能开一个。</li>
+  <li>在 BetterGI 的 <strong>“MCP”</strong>页，把“AI 在哪里操作”选成<strong>“桌面分身（测试中）”</strong>。<br>要先选这个，再打开分身。</li>
+  <li>到首页找到“BetterGI 桌面分身”，点<strong>“打开”</strong>，再在新窗口里点<strong>“启动”</strong>。<br>要密码时，输 Windows 的<strong>账户密码</strong>，PIN 不行。</li>
+  <li>等十几秒，分身里会自己打开一个 BetterGI。<br>没出现的话，点分身窗口上的“控制中心”，再点“运行 BetterGI”。</li>
+  <li>在<strong>分身里的</strong> BetterGI 首页打开“同时启动原神”，点<strong>“启动”</strong>，由它打开游戏。<br>自己双击打开的游戏，画面会被压扁，AI 会拒绝操作。</li>
+  <li>进到游戏里，就可以对 AI 说话了。</li>
 </ol>
-<p>你想自己在分身里转视角，点分身窗口上的“普通鼠标”，让它变成“游戏鼠标”；按住 <kbd>Alt</kbd> 可以临时放开鼠标</p>
-<p>给 AI 的权限、“有人值守”，要到<strong>分身里的</strong>“MCP”页改</p>
+<p>你想自己在分身里转视角，点分身窗口上的“普通鼠标”，让它变成“游戏鼠标”。<br>按住 <kbd>Alt</kbd> 可以临时放开鼠标。</p>
+<p>给 AI 的权限、“有人值守”、画面上的 AI 状态，要到<strong>分身里的</strong>“MCP”页改。</p>
 
 <div class="box danger">
   <span class="title">在自己的桌面急停：按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F12</kbd></span>
-  <p>只按 <kbd>F12</kbd> 停不了分身，除非先点一下分身的画面；也可以在自己桌面的“MCP”页关掉“允许 MCP 操控角色”</p>
-  <p>要让 AI 继续，到<strong>分身里的</strong> BetterGI 首页重新打开“允许 MCP 操控角色”；主桌面的开关关过的，也要打开</p>
+  <p>只按 <kbd>F12</kbd> 停不了分身，除非先点一下分身的画面。<br>也可以在自己桌面的“MCP”页关掉“允许 MCP 操控角色”。</p>
+  <p>要让 AI 继续，到<strong>分身里的</strong> BetterGI 首页重新打开“允许 MCP 操控角色”。<br>主桌面的开关关过的，也要打开。</p>
 </div>
 
 <h3>用完要注销，不要只点 ×</h3>
-<p>先在分身里退出原神，再到主桌面 BetterGI 的“MCP”页，点<strong>“注销分身”</strong>；里面的程序会全部关闭，没存的东西先存好</p>
-<p>只点窗口右上角的 × 不一定关得掉：以前留下的分身，点 × 只是藏起来，里面的程序还在跑，一直占着内存</p>
-<p><strong>更新、卸载 BetterGI 之前，一定先注销分身</strong>；不然里面那份 BetterGI 还占着文件，可能更新到一半出错</p>
+<p>先在分身里退出原神，再到主桌面 BetterGI 的“MCP”页，点<strong>“注销分身”</strong>。<br>里面的程序会全部关闭，没存的东西先存好。</p>
+<p>只点窗口右上角的 × 不一定关得掉，以前留下的分身，点 × 只是藏起来，里面的程序还在跑，一直占着内存。</p>
+<p><strong>更新、卸载 BetterGI 之前，一定先注销分身</strong>，不然里面那份 BetterGI 还占着文件，可能更新到一半出错。</p>
 
 <h3>密码明明对，却一直说不对</h3>
-<p>平时用 PIN、指纹或人脸登录微软账户的电脑容易遇到；让 Windows 重新记一次密码就行：</p>
+<p>平时用 PIN、指纹或人脸登录微软账户的电脑容易遇到，让 Windows 重新记一次密码就行：</p>
 <ol>
-  <li>按 <kbd>Win</kbd>+<kbd>L</kbd> 锁屏</li>
-  <li>点“登录选项”，选<strong>钥匙图标</strong>（密码），用微软账户的密码解锁一次</li>
-  <li>回来重新启动分身，输同一个密码</li>
+  <li>按 <kbd>Win</kbd>+<kbd>L</kbd> 锁屏。</li>
+  <li>点“登录选项”，选<strong>钥匙图标</strong>（密码），用微软账户的密码解锁一次。</li>
+  <li>回来重新启动分身，输同一个密码。</li>
 </ol>
-<p>不要一直试，错太多次账户可能会被锁住一阵；每次都要输的话，点“控制中心 → 更多 → 保存登录密码…”</p>
+<p>不要一直试，错太多次账户可能会被锁住一阵。<br>每次都要输的话，点“控制中心 → 更多 → 保存登录密码…”。</p>
 
 <h3>其他问题</h3>
 <ul>
-  <li>“诊断与修复”里说<strong>“远程桌面主机已关闭”，不要点修复</strong>；这是误报，点了会让电脑对外多开一个远程桌面端口</li>
-  <li>AI 说“环境问题 E18”：连不上分身；看看主桌面的 BetterGI 和分身是不是都开着；分身断了 AI 会停下，不会跑回来抢你的鼠标</li>
-  <li>不想用了：注销分身，再在“MCP”页把“AI 在哪里操作”改回“主桌面”</li>
+  <li>“诊断与修复”里说<strong>“远程桌面主机已关闭”，不要点修复</strong>。<br>这是误报，点了会让电脑对外多开一个远程桌面端口。</li>
+  <li>AI 说“环境问题 E18”，是连不上分身，看看主桌面的 BetterGI 和分身是不是都开着。<br>分身断了 AI 会停下，不会跑回来抢你的鼠标。</li>
+  <li>不想用了：注销分身，再在“MCP”页把“AI 在哪里操作”改回“主桌面”。</li>
 </ul>
 
 <!-- ============================================================ -->
 <h2 id="record">7. 自动录制（测试中）</h2>
 
-<p>你照常玩一遍，它自动记下路线、对话选项、战斗和爬墙，存成能回放的脚本；<strong>默认是关着的</strong>；它只看游戏画面，录下的只存在这台电脑上</p>
+<p>你照常玩一遍，它自动记下路线、对话选项、战斗和爬墙，存成能回放的脚本。<br><strong>默认是关着的</strong>。<br>它只看游戏画面，录下的只存在这台电脑上。<br>1 小时最多约 0.5 GB，满 5 GB 自动清掉最旧的画面。</p>
 <ol>
-  <li>在 BetterGI 的“MCP”页打开<strong>“自动录制（测试中）”</strong></li>
-  <li>最好站在传送点旁，点<strong>“开始自动录制”</strong>，再切回游戏照常玩；切出游戏时会自动暂停，切回去接着录</li>
-  <li>玩完点<strong>“结束并保存”</strong>；整理要等一会儿，好了会写出脚本的名字，让 AI 运行它就能回放</li>
+  <li>在 BetterGI 的“MCP”页打开<strong>“自动录制（测试中）”</strong>。</li>
+  <li>最好站在传送点旁，点<strong>“开始自动录制”</strong>，再切回游戏照常玩。<br>切出游戏时会自动暂停，切回去接着录。</li>
+  <li>玩完点<strong>“结束并保存”</strong>。<br>整理要等一会儿，好了会写出脚本的名字，让 AI 运行它就能回放。</li>
 </ol>
-<p>打开以后，也可以让 AI 替你开始和结束</p>
-<p>换个地方不一定一次就能走通；认不准的地方，回放到那里会停下，等你或 AI 接手；脚本不对时，在“录过的”里点“重新整理”，不用再玩一遍</p>
+<p>打开以后，也可以让 AI 替你开始和结束。</p>
+<p>脚本不对时，在“录过的”里点“重新整理”，不用再玩一遍。<br>回放的局限见<a href="#honest">第 9 节</a>。</p>
 
 <!-- ============================================================ -->
 <h2 id="faq">8. 常见问题</h2>
@@ -409,86 +430,88 @@
 
 <h3>AI 说连不上 BetterGI</h3>
 <ol>
-  <li>接入以后，AI 客户端有没有<strong>完全退出再打开</strong>？托盘里的图标也要退出</li>
-  <li>开着的是不是这个增强版？如果开的是官方 BetterGI，请退出它，再打开这个文件夹里的 BetterGI.exe</li>
-  <li>双击“接入AI客户端.cmd”，看有没有橙色圆点的项目；照它写的做，做完点“重新检查”</li>
-  <li>体检说服务端没有回应，可能是杀毒软件拦住了；把整个 BetterGI 文件夹加进杀毒软件的信任列表再试</li>
+  <li>接入以后，AI 客户端有没有<strong>完全退出再打开</strong>？托盘里的图标也要退出。</li>
+  <li>开着的是不是这个增强版？如果开的是官方 BetterGI，请退出它，再打开这个文件夹里的 BetterGI.exe。</li>
+  <li>双击“接入AI客户端.cmd”，看有没有橙色圆点的项目。照它写的做，做完点“重新检查”。</li>
+  <li>体检说服务端没有回应，可能是杀毒软件拦住了。把整个 BetterGI 文件夹加进杀毒软件的信任列表再试。</li>
 </ol>
 
 <h3>AI 能说话，但角色没反应</h3>
 <ul>
-  <li>AI 或体检提到<strong>“环境问题 E17”</strong>？这是 BetterGI 没有管理员权限，按键和鼠标都送不进游戏；退出 BetterGI（右下角托盘图标也要退出），重新打开，弹出“是否允许更改”时点<strong>“是”</strong>，游戏不用关；没有弹出来的话，右键点 BetterGI，选“以管理员身份运行”</li>
-  <li>原神窗口是不是在最前面？点一下游戏窗口再试</li>
-  <li>是不是按过 <kbd>F12</kbd>？去 BetterGI 首页打开“允许 MCP 操控角色”</li>
-  <li>是不是在 BetterGI 里点过“停止”？点过以后它不会自动连上游戏，去首页点一次“启动”</li>
-  <li>游戏窗口是不是最小化了？最小化时连不上，先把窗口还原</li>
+  <li>AI 或体检提到<strong>“环境问题 E17”</strong>？这是 BetterGI 没有管理员权限，按键和鼠标都送不进游戏。<br>退出 BetterGI（右下角托盘图标也要退出），重新打开，弹出“是否允许更改”时点<strong>“是”</strong>，游戏不用关。<br>没有弹出来的话，右键点 BetterGI，选“以管理员身份运行”。</li>
+  <li>原神窗口是不是在最前面？点一下游戏窗口再试。</li>
+  <li>是不是按过 <kbd>F12</kbd>？去 BetterGI 首页打开“允许 MCP 操控角色”。</li>
+  <li>是不是在 BetterGI 里点过“停止”？点过以后它不会自动连上游戏，去首页点一次“启动”。</li>
+  <li>游戏窗口是不是最小化了？最小化时连不上，先把窗口还原。</li>
   <li>游戏是不是 1920×1080 窗口化？BetterGI 的“设置 → 原神游戏语言”和游戏里选的语言一样吗？</li>
-  <li>BetterGI 是不是正在跑别的任务（比如配置组）？跑任务时 AI 不能同时动手，先停掉它</li>
+  <li>BetterGI 是不是正在跑别的任务（比如配置组）？跑任务时 AI 不能同时动手，先停掉它。</li>
 </ul>
 
 <h3>让 AI 采材料，采不到</h3>
 <ul>
-  <li>有没有在 BetterGI 的“脚本仓库 → 地图追踪”里订阅“地方特产”“矿物”“食材与炼金”？没有的话，让 AI 帮你订阅就行</li>
-  <li>路线是不是都刚跑过、还没刷新？材料刷新要时间，AI 会告诉你；过一阵再来</li>
-  <li>有的路线要队伍里有特定角色（比如纳西妲）；队伍里没有，那条路线就跑不了</li>
-  <li>采到多少以背包里的数量为准；差几个没采够，AI 会照实说</li>
+  <li>有没有在 BetterGI 的“脚本仓库 → 地图追踪”里订阅“地方特产”“矿物”“食材与炼金”？没有的话，让 AI 帮你订阅就行。</li>
+  <li>路线是不是都刚跑过、还没刷新？材料刷新要时间，AI 会告诉你。过一阵再来。</li>
+  <li>有的路线要队伍里有特定角色（比如纳西妲）。队伍里没有，那条路线就跑不了。</li>
+  <li>采到多少以背包里的数量为准。差几个没采够，AI 会照实说。</li>
 </ul>
 
 <h3>路线和脚本的名字都是中文，我该怎么说？</h3>
-<p>社区的采集路线和脚本，名字和说明都是中文；你用自己的语言对 AI 说材料名就行，AI 会换成中文去查</p>
-<p>它说找不到的话，可以直接把材料的中文名告诉它</p>
+<p>社区的采集路线和脚本，名字和说明都是中文。你用自己的语言对 AI 说材料名就行，AI 会换成中文去查。</p>
+<p>它说找不到的话，可以直接把材料的中文名告诉它。</p>
 
 <h3>怎么更新</h3>
-<p>只下载变了的部分；你的设置、脚本和存过的账号都会留着，也不用重新接入 AI 客户端</p>
+<p>只下载变了的部分。你的设置、脚本和存过的账号都会留着，也不用重新接入 AI 客户端。</p>
 <ol>
-  <li>BetterGI 提示有新版时，点“是”，它会退出，更新完再自己打开；也可以双击文件夹里的 <strong>BetterGI-MCP.update.exe</strong></li>
-  <li>完全退出 AI 客户端，再打开</li>
+  <li>BetterGI 提示有新版时，点“是”，它会退出，更新完再自己打开。也可以双击文件夹里的 <strong>BetterGI-MCP.update.exe</strong>。</li>
+  <li>完全退出 AI 客户端，再打开。</li>
 </ol>
-<p><strong>v0.4 和更早的版本</strong>没有这个更新程序，点“是”后浏览器会下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，也可以点这里的链接自己下<br>退出 BetterGI，双击它<br>窗口标题是“更新”就点“更新”<br>是“安装”的话，点“浏览”选旧文件夹（有 <strong>BetterGI.exe</strong> 的那一层），再点“安装”</p>
-<p>用过桌面分身的，更新前先<a href="#desktop">注销分身</a></p>
-<p>更新时 AI 客户端可以开着；更新完要把它<strong>完全退出再打开</strong>，才会用上新版</p>
-<p>更新到一半断网或关机了，再打开一次 BetterGI-MCP.update.exe 就行，它会先恢复原样，再接着更新</p>
+<p><strong>v0.4 和更早的版本</strong>没有这个更新程序，点“是”后浏览器会下载 <a href="https://dl.monodock.org/bettergi-mcp/BetterGI-MCP.OnlineInst.exe">BetterGI-MCP.OnlineInst.exe</a>，也可以点这里的链接自己下。<br>退出 BetterGI，双击它。<br>窗口标题是“更新”就点“更新”。<br>是“安装”的话，点“浏览”选旧文件夹（有 <strong>BetterGI.exe</strong> 的那一层），再点“安装”。</p>
+<p>用过桌面分身的，更新前先<a href="#desktop">注销分身</a>。</p>
+<p>更新时 AI 客户端可以开着。更新完要把它<strong>完全退出再打开</strong>，才会用上新版。</p>
+<p>更新到一半断网或关机了，再打开一次 BetterGI-MCP.update.exe 就行，它会先恢复原样，再接着更新。</p>
 
 <h3>更新程序用不了，怎么换完整包</h3>
 <ol>
-  <li>到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个<strong>新文件夹</strong>；没装过 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a>的，先装上</li>
-  <li>把旧文件夹里的 <strong>User</strong> 文件夹复制到新文件夹里，你的设置和订阅的脚本都在里面；如果平时用外语界面，复制前先删掉旧 User 里的 <strong>I18n</strong> 文件夹，免得旧译文盖掉新译文</li>
-  <li>在新文件夹里双击“接入AI客户端.cmd”，点“重新接入”；文件夹换了位置，要重新接一次</li>
-  <li>完全退出 AI 客户端，再打开</li>
+  <li>到<a href="https://github.com/Ibenlau/BetterGI-MCP/releases/latest">发布页</a>下载完整压缩包，解压到一个<strong>新文件夹</strong>。没装过 <a href="https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe">.NET 8 桌面运行时</a>的，先装上。</li>
+  <li>把旧文件夹里的 <strong>User</strong> 文件夹复制到新文件夹里，你的设置和订阅的脚本都在里面。<br>如果平时用外语界面，复制前先删掉旧 User 里的 <strong>I18n</strong> 文件夹，免得旧译文盖掉新译文。</li>
+  <li>在新文件夹里双击“接入AI客户端.cmd”，点“重新接入”。文件夹换了位置，要重新接一次。</li>
+  <li>完全退出 AI 客户端，再打开。</li>
 </ol>
 
 <h3>以前的“切换账号”去哪了</h3>
-<p>新版不再自带切换账号，AI 也不能再替你切；从 v0.6 或更早版本更新上来的，<strong>原来的切号窗口和存过的账号都还在</strong>，双击文件夹里的“切换账号.cmd”照样能用，只是以后不再更新</p>
+<p>新版不再自带切换账号，AI 也不能再替你切。</p>
+<p>需要多账号切换，用独立工具 <a href="https://github.com/Ibenlau/genshin-account-switcher">genshin-account-switcher</a>。</p>
+<p>从 v0.6 或更早版本更新上来的，<strong>原来的切号窗口和存过的账号都还在</strong>，双击文件夹里的“切换账号.cmd”照样能用，只是以后不再更新。</p>
 <ul>
-  <li>换到新文件夹时，把旧文件夹里的“切换账号.cmd”和整个 <code>BGI_MCP\accounts</code> 文件夹，复制到新文件夹的同一位置；启用过“不再弹框”的，在切号窗口最下面重新启用</li>
-  <li>卸载 BetterGI-MCP 时它不会跟着删；不想要了，先在切号窗口最下面停用“不再弹框”，再删掉“切换账号.cmd”和 <code>BGI_MCP\accounts</code>；存过的账号也会一起删掉</li>
+  <li>换到新文件夹时，把旧文件夹里的“切换账号.cmd”和整个 <code>BGI_MCP\accounts</code> 文件夹，复制到新文件夹的同一位置。<br>启用过“不再弹框”的，在切号窗口最下面重新启用。</li>
+  <li>卸载 BetterGI-MCP 时它不会跟着删。<br>不想要了，先在切号窗口最下面停用“不再弹框”，再删掉“切换账号.cmd”和 <code>BGI_MCP\accounts</code>，存过的账号也会一起删掉。</li>
 </ul>
 
 <h3>怎么卸载</h3>
 <p>用安装程序装的：</p>
 <ol>
-  <li>完全退出 AI 客户端和 BetterGI，右下角托盘图标也要退出</li>
-  <li>在 Windows 的“设置 → 应用”里卸载 BetterGI-MCP<br>AI 客户端里的接入和给 AI 的权限设置会一起撤掉<br>改过 AI 权限的，会弹权限框，请点“是”<br>你的 User 文件夹和存过的账号会留在原处，不要了再自己删</li>
+  <li>完全退出 AI 客户端和 BetterGI，右下角托盘图标也要退出。</li>
+  <li>在 Windows 的“设置 → 应用”里卸载 BetterGI-MCP。<br>AI 客户端里的接入和给 AI 的权限设置会一起撤掉。<br>改过 AI 权限的，会弹权限框，请点“是”。<br>你的 User 文件夹和存过的账号会留在原处，不要了再自己删。</li>
 </ol>
 <p>解压的：</p>
 <ol>
-  <li>双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“撤销接入”；改过给 AI 的权限的，在 BetterGI 的“MCP”页选回“限制”，再关掉“允许 AI 启动带命令的配置组”，不然重装后还会生效</li>
-  <li>完全退出 AI 客户端和 BetterGI</li>
-  <li>删掉整个文件夹；想留着设置，先把 User 文件夹另存一份</li>
+  <li>双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“撤销接入”。<br>改过给 AI 的权限的，在 BetterGI 的“MCP”页选回“限制”，再关掉“允许 AI 启动带命令的配置组”，不然重装后还会生效。</li>
+  <li>完全退出 AI 客户端和 BetterGI。</li>
+  <li>删掉整个文件夹。想留着设置，先把 User 文件夹另存一份。</li>
 </ol>
-<p>用 Cherry Studio 的，还要自己在它的 MCP 页删掉 bettergi，卸载时不会替你删</p>
+<p>用 Cherry Studio 的，还要自己在它的 MCP 页删掉 bettergi，卸载时不会替你删。</p>
 
 <h3>问题解决不了，怎么反馈</h3>
-<p>AI 或体检提到“环境问题 E01”这类编号时，是电脑上有个设置要改，不是程序坏了<br>照它说的步骤改<br>看不懂就把编号告诉 AI，让它一步步教你<br>改好就不用反馈了</p>
-<p>在 BetterGI 的“MCP”页点<strong>“反馈”</strong>，或双击文件夹里的 <strong>“反馈问题.cmd”</strong>，写一句遇到了什么，能填的话再写上你用的 AI 模型，点“下一步”<br>会先给你看要发送的全部内容，点“确认提交”才会发出去<br>不用注册账号，日志会自动带上，不用自己找<br>提交后会给你一个编号，问进展时报这个编号就行<br>BetterGI 的“设置”最下面也有“反馈问题”</p>
+<p>AI 或体检提到“环境问题 E01”这类编号时，程序没坏，是电脑上有个设置要改。<br>照它说的步骤改。<br>看不懂就把编号告诉 AI，让它一步步教你。<br>改好就不用反馈了。</p>
+<p>在 BetterGI 的“MCP”页点<strong>“反馈”</strong>，或双击文件夹里的 <strong>“反馈问题.cmd”</strong>，写一句遇到了什么，能填的话再写上你用的 AI 模型，点“下一步”。<br>会先给你看要发送的全部内容，点“确认提交”才会发出去。<br>不用注册账号，日志会自动带上，不用自己找。<br>提交后会给你一个编号，问进展时报这个编号就行。<br>BetterGI 的“设置”最下面也有“反馈问题”。</p>
 <ul>
-  <li><strong>会发送</strong>：版本、系统、体检结果、AI 工具的使用次数（用的哪个客户端、每个工具用了几次、报了什么错）、最近的日志；用户名、文件路径、UID、邮箱、兑换码、登录信息会先在你的电脑上去掉</li>
-  <li><strong>不会发送</strong>：你的配置、存过的账号、脚本内容、和 AI 的对话、截图</li>
-  <li>只有开发者看得到；你写的话会原样发送，不要写密码</li>
+  <li><strong>会发送</strong>：版本、系统、体检结果、AI 工具的使用次数（用的哪个客户端、每个工具用了几次、报了什么错）、最近的日志。<br>用户名、文件路径、UID、邮箱、兑换码、登录信息会先在你的电脑上去掉。</li>
+  <li><strong>不会发送</strong>：你的配置、存过的账号、脚本内容、和 AI 的对话、截图。</li>
+  <li>只有开发者看得到。你写的话会原样发送，不要写密码。</li>
 </ul>
 
 <h3>接入把我 AI 客户端的设置弄乱了</h3>
-<p>接入前会自动备份；双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“还原备份”，然后完全退出 AI 客户端再打开</p>
+<p>接入前会自动备份。<br>双击“接入AI客户端.cmd”，点客户端右边的“⋯”，选“还原备份”，然后完全退出 AI 客户端再打开。</p>
 
 </div>
 
@@ -497,43 +520,64 @@
 
 <div class="box warn">
   <span class="title">米哈游版简体中文最稳</span>
-  <p>HoYoverse 版和其他 4 种语言也适配了，<strong>可能有小问题</strong>，碰到了直接到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>反馈</p>
-  <p><strong>有些官方功能只支持简体中文</strong>，游戏用其他语言时多半会卡住或失败：自动地脉花、幽境危战、讨伐世界 Boss、合成材料、切换队伍和角色、探索派遣、兑换码、自动秘境的提升指南模式、启动后自动点进登录页（要自己点一下“开始游戏”）</p>
+  <p>HoYoverse 版和其他 4 种语言已适配，<strong>可能有小问题</strong>，碰到了直接到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>反馈。</p>
+  <p><strong>有些官方功能只支持简体中文</strong>，游戏用其他语言时多半会卡住或失败：<br>自动地脉花、幽境危战、讨伐世界 Boss、合成材料、切换队伍和角色、探索派遣、兑换码、自动秘境的提升指南模式、启动后自动点进登录页（要自己点一下“开始游戏”）。</p>
 </div>
 
 <div class="box warn">
-  <span class="title">解谜和剧情可能要你自己来</span>
-  <p>没有现成脚本的机关，<strong>AI 多半解不开</strong>，剧情也可能做到一半停下，剩下的你来</p>
+  <span class="title">解谜、剧情和测试中的功能</span>
+  <p>没有现成脚本的机关，<strong>AI 多半解不开</strong>，剧情也可能做到一半停下，剩下的你来。</p>
+  <p>跟着任务导航走还在测试中，用的时候在旁边看着点。</p>
+  <p>自动录制还在测试中。换个地方不一定一次就能走通。认不准的地方，回放到那里会停下，等你或 AI 接手。</p>
+</div>
+
+<div class="box warn">
+  <span class="title">秘境里要注意</span>
+  <ul>
+    <li>普通秘境里大地图打得开。<strong>AI 一传送就直接离开秘境，没打完的挑战作废</strong>。AI 会收到提醒。</li>
+    <li>剧情秘境、剧情挑战这类打不开大地图的地方，AI 要传送时会停下告诉你，不替你退出。</li>
+    <li>AI 自己打的战斗里有人倒下，它会停手，人留在秘境里。</li>
+    <li>现成的 JS 脚本和配置组照官方来，可能会退出秘境。</li>
+  </ul>
+</div>
+
+<div class="box danger">
+  <span class="title">权限拦截有局限，请在旁边看着</span>
+  <ul>
+    <li>拦截靠识别画面文字，<strong>不保证每次都拦住</strong>。</li>
+    <li>只管 AI 自己的点击和按键，包括它写的脚本。</li>
+    <li><strong>现成的脚本和配置组在哪一档都直接跑</strong>，里面的点击不检查，充值、抽卡也一样。</li>
+  </ul>
 </div>
 
 <div class="box danger">
   <span class="title">有账号风险，由你自己承担</span>
-  <p>自动化操作违反原神的用户协议，<strong>可能封号</strong>，用不用你自己决定</p>
-  <p>本工具不读写游戏内存，不注入游戏，不绕过反作弊，但不等于没有风险</p>
+  <p>自动化操作违反原神的用户协议，<strong>可能封号</strong>，用不用你自己决定。</p>
+  <p>本工具不读写游戏内存，不注入游戏，不绕过反作弊。这不等于没有风险。</p>
 </div>
 
 <div class="box warn">
   <span class="title">游戏截图会发给你选的 AI 服务商</span>
-  <p>AI 要“看”画面，截图就会发给你在 AI 客户端里用的那家服务商（比如 Anthropic、Google、阿里云）</p>
-  <p>画面里可能有你的 UID、昵称和聊天内容；介意的话，就不要让 AI 看画面</p>
+  <p>AI 要“看”画面，截图就会发给你在 AI 客户端里用的那家服务商（比如 Anthropic、Google、阿里云）。</p>
+  <p>画面里可能有你的 UID、昵称和聊天内容。介意的话，就不要让 AI 看画面。</p>
 </div>
 
-<p>另外，AI 会看错、会做错；它说“做完了”时，请自己看一眼游戏确认</p>
+<p>另外，AI 会看错、会做错。它说“做完了”时，请自己看一眼游戏确认。</p>
 
 <!-- ============================================================ -->
 <h2 id="license">10. 许可证</h2>
 
 <ul>
-  <li>BetterGI 使用 <strong>GPL-3.0</strong> 许可证</li>
-  <li>随包附带的 Node.js 使用 <strong>MIT</strong> 许可证</li>
-  <li>两份许可证的原文在发布包的 <strong>LICENSES</strong> 文件夹里；用到的其他组件和它们的许可证也列在里面</li>
-  <li>本软件的界面使用了 MiSans 字体</li>
+  <li>BetterGI 使用 <strong>GPL-3.0</strong> 许可证。</li>
+  <li>随包附带的 Node.js 使用 <strong>MIT</strong> 许可证。</li>
+  <li>两份许可证的原文在发布包的 <strong>LICENSES</strong> 文件夹里。用到的其他组件和它们的许可证也列在里面。</li>
+  <li>本软件的界面使用了 MiSans 字体。</li>
 </ul>
 
-<p>完整源码：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 服务端和工具</a>；遇到问题请双击“反馈问题.cmd”，也可以到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>（所有人可见），不要打扰官方 BetterGI</p>
+<p>完整源码：<a href="https://github.com/Ibenlau/BetterGI-MCP-source">修改版 BetterGI</a>、<a href="https://github.com/Ibenlau/BetterGI-MCP">MCP 服务端和工具</a>。<br>遇到问题请双击“反馈问题.cmd”，也可以到<a href="https://github.com/Ibenlau/BetterGI-MCP/issues">这里</a>（所有人可见），不要打扰官方 BetterGI。</p>
 
 <footer>
-  本说明随发布包分发，不联网，可以直接打印
+  本说明随发布包分发，不联网，可以直接打印。
 </footer>
 
 </body>

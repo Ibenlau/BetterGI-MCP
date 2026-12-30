@@ -17,13 +17,12 @@
 //   undo.mjs     卸载前的收尾，由更新程序调用
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { BAD, KEY, OK, SERVER, context } from "./common.mjs";
+import { BAD, KEY, OK, SERVER, context, isMain } from "./common.mjs";
 import { CLIENT_IDS, CLIENTS, targetName } from "./clients.mjs";
 import { pickLang, setLang, t, takeLang } from "./i18n.mjs";
 import { checkNode, formatChecks, runChecks } from "./checks.mjs";
-import { collectBackups, configure, doRestore, findBackup, findBgiRoot, formatBackups, snippetOf } from "./actions.mjs";
+import { collectBackups, configure, doRestore, findBackup, findBgiRoot, flagsFor, formatBackups, snippetOf } from "./actions.mjs";
 import { importToCherry } from "./cherry.mjs";
 import { confirm, lineReader, menu } from "./menu.mjs";
 import { IMAGE_MODES } from "../server/images.mjs";
@@ -117,9 +116,9 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   const node = checkNode();
   if (node.status !== OK) { log(t("setup.nodeBad", { detail: node.detail, next: node.next })); return 1; }
   if (cmd === "print") {
-    const id = explicitClient ? clientArg : "claude", given = Object.entries(flags).flatMap(([k, x]) => (x ? [k, x] : []));
+    const id = explicitClient ? clientArg : "claude";
     log(CLIENTS[id].codec || CLIENTS[id].snippet ? t("print.file", { file: CLIENTS[id].targets(ctx)[0]?.file ?? CLIENTS[id].name }) : t("print.intro", { key: KEY }));
-    log(snippetOf(id, root, process.execPath, given.length ? given : undefined));
+    log(snippetOf(id, root, process.execPath, flagsFor(CLIENTS[id], "", flags)));
     return 0;
   }
   if (cmd === "cherry") return importToCherry({ root, dryRun: v["dry-run"], log, ...cherry });
@@ -130,6 +129,6 @@ export async function main(rawArgv = process.argv.slice(2), { ctx = context(), l
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(t("crash", { msg: e.message })); process.exitCode = 1; });
 }

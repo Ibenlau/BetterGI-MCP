@@ -33,7 +33,9 @@ export function createImages(mode, dir = join(tmpdir(), "bgi-mcp-frames")) {
     // 每张一个新名字：总写同一个文件的话，AI 隔几步再打开，看到的是后来的画面
     const file = join(dir, `frame-${Date.now()}-${process.pid}-${++count}.${mimeType === "image/png" ? "png" : "jpg"}`);
     writeFileSync(file, Buffer.from(data, "base64"));
-    for (const old of readdirSync(dir).filter((f) => FILE_RE.test(f)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, -KEEP)) rmSync(join(dir, old), { force: true });
+    for (const old of readdirSync(dir).filter((f) => FILE_RE.test(f)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, -KEEP)) {
+      try { rmSync(join(dir, old), { force: true }); } catch { /* 正被看图程序占着，下次再删 */ }
+    }
     return file;
   }
 

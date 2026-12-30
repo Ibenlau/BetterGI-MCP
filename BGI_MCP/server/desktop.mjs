@@ -1,6 +1,6 @@
 // AI 在哪个桌面操作：主桌面（默认）还是 BetterGI 的桌面分身。只有用户能在 BetterGI 的“MCP”页选。
 // 选了分身就只连分身：它断开时照实报错，绝不退回主桌面，否则 AI 会突然去抢用户的鼠标。
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ControlError } from "./control.mjs";
 
@@ -13,6 +13,10 @@ export function isOnChild(root) {
 /** 主桌面那份关掉了操控时，分身里还能做的：只看状态、停下 */
 export const STOPPING = ["status", "task.cancel", "release", "record.stop", "shutdown"];
 
+/** 比较用的路径，目录链接和 8.3 短名称都解开。Windows 报的进程路径已经解开了链接，但可能是短的，所以两边都要解 */
+const real = (path) => { try { return realpathSync.native(path).toLowerCase(); } catch { return resolve(path).toLowerCase(); } };
+export const isSamePath = (a, b) => real(a) === real(b);
+
 /** 会启动脚本的操作。游戏开在另一个桌面时不能做：BetterGI 找不到游戏，会在这边再开一个 */
 export const RUNNING = ["group.run", "project.run", "inventory.count"];
 
@@ -21,7 +25,7 @@ export const RUNNING = ["group.run", "project.run", "inventory.count"];
  * 所以看分身的控制口报的进程号和目录：对得上就补上路径。对不上、问不到的保持原样，仍然算另一份。
  */
 export function adoptChild(processes, state, root) {
-  const isOurs = typeof state?.root === "string" && resolve(state.root).toLowerCase() === resolve(root).toLowerCase();
+  const isOurs = typeof state?.root === "string" && isSamePath(state.root, root);
   return processes.map((p) => (isOurs && !p.path && p.name === "BetterGI" && p.pid === state.processId ? { ...p, path: join(root, "BetterGI.exe") } : p));
 }
 

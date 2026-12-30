@@ -1,4 +1,4 @@
-// 简体中文文案。四个 lang-*.mjs 的条目和 {占位符} 必须一致。
+// 简体中文文案。各个 lang-*.mjs 的条目和 {占位符} 必须一致。
 export default {
   // ---------- 通用 ----------
   "sep.list": "、",
@@ -162,6 +162,7 @@ export default {
   "json.invalid": "不是合法的 JSON，{where}",
   "json.notObject": "最外层不是 { } 对象",
   "json.serversNotObject": "里面的 {section} 不是 { } 对象",
+  "read.notUtf8": "不是 UTF-8 编码，直接改会把里面的中文变成乱码，请用记事本打开，另存为时把编码选成 UTF-8",
   "read.fail": "读不了这个文件（{code}）",
   "backup.fail": "备份失败（{code}）",
   "backup.mismatch": "备份失败（备份读回来和原文件不一样）",

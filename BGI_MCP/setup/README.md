@@ -10,17 +10,17 @@
 
 界面有简体中文和 English 两种，默认跟着系统语言，见下面的“界面语言”。
 
-> 双击入口和菜单在 Windows 11 上试过。客户端重启后没加载，先重新检查一遍。
+> 客户端重启后没加载，先重新检查一遍。
 
 ## 最简单的用法：双击
 
 在 BetterGI 文件夹里双击 **`接入AI客户端.cmd`**（不是中文系统的话，双击 **`Connect-AI-Client.cmd`**，两个完全一样），会打开设置窗口：
 
 - 最上面一句话说清现在能不能用、还差什么，绿色就是都配好了。
-- **AI 客户端**：每个客户端一行，点“接入”；接好的点“⋯”可以撤销接入、还原备份。Cherry Studio 点“一键导入”，或在“⋯”里复制导入链接。Kilo Code 的配置里有注释、或 5ire 已经不读配置文件时，按钮会变成“复制配置”“复制命令”，照窗口下面的提示自己粘贴。别的客户端点“复制配置”，自己粘贴。
+- **AI 客户端**：每个客户端一行，点“接入”。接好的点“⋯”可以撤销接入、还原备份。Cherry Studio 点“一键导入”，或在“⋯”里复制导入链接。Kilo Code 的配置里有注释、或 5ire 已经不读配置文件时，按钮会变成“复制配置”“复制命令”，照窗口下面的提示自己粘贴。别的客户端点“复制配置”，自己粘贴。
 - **检查结果**：有问题的带橙色圆点，写着怎么改。没订阅采集路线只是提醒，不算没配好。
-- **权限**：只显示用户给 AI 选的是哪一档（限制、部分访问、完全访问），要换去 BetterGI 左侧的“MCP”页。档位直接问正在运行的 BetterGI，没开时看不到；从别的窗口切回来会重新看一次。旧版 BetterGI 没有三档，只显示完全访问模式开没开。`gui.mjs`、命令行菜单和 MCP 工具都不能换档，以前的开关文件 `User/mcp-access.json` 不再写。
-- 左侧点一下跳到对应的那一段；左下角是使用说明和反馈问题。右上角换语言。
+- **权限**：只显示用户给 AI 选的是哪一档（限制、部分访问、完全访问），要换去 BetterGI 左侧的“MCP”页。档位直接问正在运行的 BetterGI，没开时看不到。从别的窗口切回来会重新看一次。旧版 BetterGI 没有三档，只显示完全访问模式开没开。`gui.mjs`、命令行菜单和 MCP 工具都不能换档，以前的开关文件 `User/mcp-access.json` 不再写。
+- 左侧点一下跳到对应的那一段。左下角是使用说明和反馈问题。右上角换语言。
 - 样子和 BetterGI 一致：深色、浅色跟 BetterGI 里选的走，强调色跟 Windows 走。
 
 说明：
@@ -29,7 +29,7 @@
 - 撤销、还原都会先问一次。
 - 文件夹路径里有中文、空格、括号、`&` 都没关系。
 
-`接入AI客户端.cmd` 和 `Connect-AI-Client.cmd` 内容一字不差，只是文件名不同：中文文件名在没装中文的系统上可能显示成乱码，所以另备一个英文名的。它们用自己所在的位置找 `BGI_MCP\node\node.exe` 和 `BGI_MCP\setup\setup.mjs`，所以要和 `BGI_MCP` 文件夹放在一起，不要单独挪走。源文件在 `BGI_MCP/setup/` 里，打包时复制到发布包最外层；在命令行里带参数运行时不开窗口，例如 `接入AI客户端.cmd check`；`接入AI客户端.cmd menu` 是以前的数字菜单，窗口打不开时用它。直接在 `BGI_MCP\setup\` 里双击也能用，这时找不到自带的 `node.exe` 就用电脑上装的 Node。
+`接入AI客户端.cmd` 和 `Connect-AI-Client.cmd` 内容一字不差，只是文件名不同：中文文件名在没装中文的系统上可能显示成乱码，所以另备一个英文名的。它们用自己所在的位置找 `BGI_MCP\node\node.exe` 和 `BGI_MCP\setup\setup.mjs`，所以要和 `BGI_MCP` 文件夹放在一起，不要单独挪走。源文件在 `BGI_MCP/setup/` 里，打包时复制到发布包最外层。在命令行里带参数运行时不开窗口，例如 `接入AI客户端.cmd check`。`接入AI客户端.cmd menu` 是以前的数字菜单，窗口打不开时用它。直接在 `BGI_MCP\setup\` 里双击也能用，这时找不到自带的 `node.exe` 就用电脑上装的 Node。
 
 ## 用命令
 
@@ -78,7 +78,7 @@ node BGI_MCP\setup\setup.mjs check
 | E19 | 没有任何窗口在最前面，多半是锁屏了 |
 | E20 | 游戏不在 AI 操作的那个桌面 |
 
-修法的两种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14、E17–E20 是 `E01.fix` 这样的条目；E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
+修法的两种语言都在 `lang-*.mjs` 里：E01–E11、E13、E14、E17–E20 是 `E01.fix` 这样的条目。E12、E15、E16 用体检各项自己的“下一步”。哪个报错对应哪个编号在 `../server/problems.mjs`。编号定了就不改、不挪作他用，新问题往后加。
 
 ### 第二步：接入
 
@@ -114,7 +114,7 @@ node BGI_MCP\setup\setup.mjs uninstall
 node BGI_MCP\setup\setup.mjs restore
 ```
 
-列出本工具留下的所有备份：哪个客户端、什么时候备份的、里面有没有 `bettergi`。在命令行窗口里运行时，输入编号就能选一个还原；被别的程序调用时只列出来，再用下面这条指定：
+列出本工具留下的所有备份：哪个客户端、什么时候备份的、里面有没有 `bettergi`。在命令行窗口里运行时，输入编号就能选一个还原。被别的程序调用时只列出来，再用下面这条指定：
 
 ```
 node BGI_MCP\setup\setup.mjs restore --backup "C:\Users\你\.cursor\mcp.json.bak-20261213-101751"
@@ -124,18 +124,18 @@ node BGI_MCP\setup\setup.mjs restore --backup "C:\Users\你\.cursor\mcp.json.bak
 
 ### DSH、Codex、Claude Code、TRAE
 
-- **DSH**：写进 `~/.dsh/cordis.patch.yml`，网页版、桌面版、命令行都能用到。默认带 `--image-mode small`：DSH 平时把图上传后引用，上传不成会整张附在请求里，小图不容易报 413；工具是全部 44 个。撤销后文件里会留一个 `[]`，因为空文件会让 DSH 启动失败。
+- **DSH**：写进 `~/.dsh/cordis.patch.yml`，网页版、桌面版、命令行都能用到。默认带 `--image-mode small`：DSH 平时把图上传后引用，上传不成会整张附在请求里，小图不容易报 413。工具是全部 44 个。撤销后文件里会留一个 `[]`，因为空文件会让 DSH 启动失败。
 - **Codex**：写进 `~/.codex/config.toml`，命令行、桌面版、编辑器插件共用。工具超时写成 120 秒，默认的 60 秒太紧。
 - **Claude Code**：写进 `~/.claude.json`，所有项目都能用。没有这个文件就当没装。
 - **TRAE**：最多收 40 个工具，所以自动带 `--profile compact`。国际版、国内版、SOLO 国内版装了哪个就写哪个，都没装时不新建文件夹。接完看不到 bettergi，就用 `print --client trae` 打印出来，在 TRAE 的“Settings → MCP → Raw Config”（原始配置）里粘贴。
-- 前两个不是 JSON。本工具只加、改、删 bettergi 自己那一块，注释和别的内容不动；碰到不认识的写法就不改，给出一段让你自己粘贴。
+- 前两个不是 JSON。本工具只加、改、删 bettergi 自己那一块，注释和别的内容不动。碰到不认识的写法就不改，给出一段让你自己粘贴。
 
 ### Kilo Code
 
 装在 VS Code 里的扩展，配置在 `%USERPROFILE%\.config\kilo\`。接入后**完全关掉 VS Code 再打开**，到 Kilo Code 的“Settings → Agent Behaviour → MCP Servers”里看 bettergi 有没有连上。
 
-- 有 `kilo.jsonc` 就改它，没有才用 `kilo.json`。两个都在时 Kilo 以 `kilo.jsonc` 为准，所以只往它里面写；已经接在 `kilo.json` 里、`kilo.jsonc` 里没有这一项的，就在 `kilo.json` 里改。撤销时两个都会删。
-- **配置里有注释时一个字都不改**：自动改会弄丢注释。这时会给出一段可以直接复制的配置，请自己粘贴；撤销也要自己删。粘贴好以后，体检认得出来。只是结尾多一个逗号、没有注释的，照常自动改。
+- 有 `kilo.jsonc` 就改它，没有才用 `kilo.json`。两个都在时 Kilo 以 `kilo.jsonc` 为准，所以只往它里面写。已经接在 `kilo.json` 里、`kilo.jsonc` 里没有这一项的，就在 `kilo.json` 里改。撤销时两个都会删。
+- **配置里有注释时一个字都不改**：自动改会弄丢注释。这时会给出一段可以直接复制的配置，请自己粘贴。撤销也要自己删。粘贴好以后，体检认得出来。只是结尾多一个逗号、没有注释的，照常自动改。
 - 还原备份是整份换回去，注释不会丢。
 
 ### 5ire
@@ -148,7 +148,7 @@ node BGI_MCP\setup\setup.mjs restore --backup "C:\Users\你\.cursor\mcp.json.bak
 2. 名称写 `bettergi`，命令粘贴那一行，保存。
 3. 打开它的开关。
 
-这种情况下体检看不到接没接好；不想用了，也要到“工具”页里删，撤销和卸载 BetterGI-MCP 都删不到那里。
+这种情况下体检看不到接没接好。不想用了，也要到“工具”页里删，撤销和卸载 BetterGI-MCP 都删不到那里。
 
 ### Cherry Studio
 
@@ -168,7 +168,7 @@ node BGI_MCP\setup\setup.mjs cherry
 
 - 本工具不读也不改 Cherry Studio 的数据，所以没有备份和还原，体检看不到接没接好，卸载 BetterGI-MCP 时也不会替你删。不想用了，在它的 MCP 页删掉 `bettergi`。
 - 再导入一次不会覆盖旧的，会多出一个。BetterGI 的文件夹移动过、要重新导入时，先删掉旧的。
-- 链接里只有 Node、服务端和 BetterGI 文件夹的位置，没有密钥。文件夹放在用户目录里时，位置里会带你的 Windows 用户名，所以不要把链接发给别人；别人的电脑上也用不了。
+- 链接里只有 Node、服务端和 BetterGI 文件夹的位置，没有密钥。文件夹放在用户目录里时，位置里会带你的 Windows 用户名，所以不要把链接发给别人。别人的电脑上也用不了。
 
 ### 其他 AI 客户端
 
@@ -187,7 +187,7 @@ node BGI_MCP\setup\setup.mjs print
 
 只写 `--lang`、不写命令时进菜单，例如在命令行里运行 `Connect-AI-Client.cmd --lang en` 就是英文菜单。菜单里选 6 也能随时换。
 
-换语言只改屏幕上的文字。命令、参数、退出码、写进客户端配置的内容在两种语言下完全一样。BetterGI 里的按钮名用 BetterGI 自己的译名；脚本仓库里“地方特产”“矿物”“食材与炼金”这三个文件夹名只有中文，其他语言照写中文并在括号里说明。
+换语言只改屏幕上的文字。命令、参数、退出码、写进客户端配置的内容在两种语言下完全一样。BetterGI 里的按钮名用 BetterGI 自己的译名。脚本仓库里“地方特产”“矿物”“食材与炼金”这三个文件夹名只有中文，其他语言照写中文并在括号里说明。
 
 ## 它是怎么找到 BetterGI 的
 
@@ -198,14 +198,16 @@ node BGI_MCP\setup\setup.mjs print
 ## 改配置文件时有多小心
 
 - 只增加或修改 `bettergi` 这一项，别的内容原样保留，缩进、换行方式也尽量照旧。
+- 你自己在 `bettergi` 这一项里加的设置（环境变量、超时、关掉的工具）留着，重新接入也还在（DSH 里把 `args` 分成几行写的除外，整块换成默认写法，旧的在备份里）。配置里写着整项关掉的会重新打开。在客户端界面里关掉的，有的客户端记在别处（比如 Claude Code 按项目记），要在客户端里自己打开。
 - 改之前先在同一个文件夹里备份，文件名是原名后面加 `.bak-日期-时间`，同一秒里有两份就再加 `-1`、`-2`。备份完读回来和原文件比一遍，**备份失败就不改**。
 - 先写到临时文件，写好了再替换原文件，中途断电也不会留下写了一半的配置。
 - **写完读回来核对**，和要写的不一样就自动换回备份（原来没有这个文件就删掉），并告诉你。
 - 想恢复，用上面的“还原备份”，或者把备份改回原来的名字。
 - Kilo Code 的配置里有注释时只读不改，见上面的“Kilo Code”。
 - 原来的配置文件格式有错，就停下来告诉你大概在第几行，不会覆盖它。
+- 原来的配置文件不是 UTF-8 编码（旧记事本存的 ANSI），也停下来告诉你，不写，免得里面的中文变成乱码。
 - 配置文件是 0 字节的空文件（有的客户端第一次打开时会建一个空文件），当作空配置处理。
-- 运行多少次结果都一样；已经接好了就不会再改，也不会多出备份。
+- 运行多少次结果都一样。已经接好了就不会再改，也不会多出备份。
 - 配置文件里可能有其他服务的密钥，所以除了 `bettergi` 这一项，屏幕上不显示配置的任何内容。
 - 写进配置的 Node 是当前正在运行的这一个。用发布包自带的 `node.exe` 运行本工具，配置里就是它。
 
@@ -213,28 +215,28 @@ node BGI_MCP\setup\setup.mjs print
 
 | 客户端 | Windows | macOS | 来源 |
 |---|---|---|---|
-| DeepSeek Harness | `%USERPROFILE%\.dsh\cordis.patch.yml`，设了 `DSH_HOME` 就在那里 | `~/.dsh/cordis.patch.yml` | [官方仓库](https://github.com/deepseek-ai/deepseek-harness)的 `docs/user/guide/mcp-memory.md`（2026-12 查询） |
-| OpenAI Codex | `%USERPROFILE%\.codex\config.toml`，设了 `CODEX_HOME` 就在那里 | `~/.codex/config.toml` | [Codex 文档：MCP](https://developers.openai.com/codex/mcp)（2026-12 查询） |
-| Claude Code | `%USERPROFILE%\.claude.json`，设了 `CLAUDE_CONFIG_DIR` 就在那里 | `~/.claude.json` | 2026-12-27 用 2.1.358 核对 |
+| DeepSeek Harness | `%USERPROFILE%\.dsh\cordis.patch.yml`，设了 `DSH_HOME` 就在那里 | `~/.dsh/cordis.patch.yml` | [官方仓库](https://github.com/deepseek-ai/deepseek-harness)的 `docs/user/guide/mcp-memory.md` |
+| OpenAI Codex | `%USERPROFILE%\.codex\config.toml`，设了 `CODEX_HOME` 就在那里 | `~/.codex/config.toml` | [Codex 文档：MCP](https://developers.openai.com/codex/mcp) |
+| Claude Code | `%USERPROFILE%\.claude.json`，设了 `CLAUDE_CONFIG_DIR` 就在那里 | `~/.claude.json` | 用 2.1.358 核对 |
 | TRAE | `%APPDATA%\Trae CN\User\mcp.json`、`Trae\User\mcp.json`、`Trae SOLO CN\User\mcp.json` | 不支持 | 官方文档只写了从界面里改 |
 | Claude Desktop 普通版 | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` | [MCP 官方文档：Connect to local MCP servers](https://modelcontextprotocol.io/docs/develop/connect-local-servers) |
-| Claude Desktop 商店版 | `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json` | 无 | 官方文档没写。2026-12-13 在本机 19.9903.1.0 上从进程参数核实 |
+| Claude Desktop 商店版 | `%LOCALAPPDATA%\Claude-Data\claude_*\claude_desktop_config.json` | 无 | 官方文档没写。在 19.9903.1.0 版上从进程参数核实 |
 | Claude Desktop 较早的商店版 | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` | 无 | 官方文档没写。[有用户报告](https://github.com/anthropics/claude-code/issues/26073)从微软商店新装的 Claude Desktop 读的是这里 |
-| Cursor | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | [Cursor 文档：MCP](https://cursor.com/docs/context/mcp)（2026-12 查询时跳转到 docs.grok.com 的同名页面，内容仍写 `~/.cursor/mcp.json`） |
-| Antigravity | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | [Antigravity 文档：MCP](https://antigravity.google/docs/mcp)（2026-12 查询，写明 Antigravity 2.0、IDE、CLI 共用这一个文件） |
+| Cursor | `%USERPROFILE%\.cursor\mcp.json` | `~/.cursor/mcp.json` | [Cursor 文档：MCP](https://cursor.com/docs/context/mcp)（链接会跳转到 docs.grok.com 的同名页面，内容仍写 `~/.cursor/mcp.json`） |
+| Antigravity | `%USERPROFILE%\.gemini\config\mcp_config.json` | `~/.gemini/config/mcp_config.json` | [Antigravity 文档：MCP](https://antigravity.google/docs/mcp)（写明 Antigravity 2.0、IDE、CLI 共用这一个文件） |
 | Antigravity 旧位置 | `%USERPROFILE%\.gemini\antigravity\mcp_config.json` | `~/.gemini/antigravity/mcp_config.json` | 早期版本用过，现在的官方文档不提 |
-| Kilo Code | `%USERPROFILE%\.config\kilo\kilo.jsonc`，没有就用同一文件夹的 `kilo.json` | `~/.config/kilo/` 里同名的文件 | [Kilo Code 文档：MCP](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) 和[源码](https://github.com/Kilo-Org/kilocode)里的 `packages/opencode/src/config/config.ts`（2026-12 查询）。用环境变量改过位置的，请用 `--config` 指定 |
-| 5ire | `%APPDATA%\5ire\mcp.json` | 不支持 | 官方文档没写。2026-12 从 v0.15.2 到 v0.15.4 的[源码](https://github.com/nanbingxyz/5ire)查到 |
+| Kilo Code | `%USERPROFILE%\.config\kilo\kilo.jsonc`，没有就用同一文件夹的 `kilo.json` | `~/.config/kilo/` 里同名的文件 | [Kilo Code 文档：MCP](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) 和[源码](https://github.com/Kilo-Org/kilocode)里的 `packages/opencode/src/config/config.ts`。用环境变量改过位置的，请用 `--config` 指定 |
+| 5ire | `%APPDATA%\5ire\mcp.json` | 不支持 | 官方文档没写。从 v0.15.2 到 v0.15.4 的[源码](https://github.com/nanbingxyz/5ire)查到 |
 
 **哪个位置的文件夹已经存在，就改哪个。** 普通版和商店版 Claude Desktop 都装了、或者 Antigravity 新旧两个位置都在，就都改，体检也分开各列一行。Claude 把数据搬走后，旧文件夹里会留下 `.user-data-left` 开头的标记，写进那里它读不到，所以跳过。Antigravity 的旧位置所在的文件夹还放着它别的东西，所以要里面已经有 `mcp_config.json` 才改。
 
-写进 Cursor 的一项带 `"type": "stdio"`（Cursor 文档的字段表要求）；Claude Desktop 和 Antigravity 不带（Antigravity 文档说没有这个字段，靠有没有 `command` 判断）。5ire 的一项带 `"isActive": true`，不写就是关着的。Kilo Code 差别最大：放在 `mcp` 里，程序和参数合成一个数组：
+写进 Cursor 的一项带 `"type": "stdio"`（Cursor 文档的字段表要求）。Claude Desktop 和 Antigravity 不带（Antigravity 文档说没有这个字段，靠有没有 `command` 判断）。5ire 的一项带 `"isActive": true`，不写就是关着的。Kilo Code 差别最大：放在 `mcp` 里，程序和参数合成一个数组：
 
 ```json
 { "mcp": { "bettergi": { "type": "local", "command": ["node.exe 的位置", "server.mjs 的位置", "--bgi-root", "BetterGI 文件夹"] } } }
 ```
 
-Kilo Code 和 5ire 里已有的 `bettergi` 会原地更新，你自己加的超时、审批方式这些设置留着；关着的会打开。
+Kilo Code 和 5ire 里已有的 `bettergi` 会原地更新，你自己加的超时、审批方式这些设置留着。关着的会打开。
 
 Claude Desktop 的“设置 → 开发者 → 编辑配置”会打开一个配置文件，但商店版有时打开的不是它实际在读的那个（见上面的报告）。Antigravity 里可以在 MCP 设置里点“Copy Config File Path”看它用的是哪个。和上表都不一样时，用 `--config` 指定：
 
@@ -248,7 +250,20 @@ node BGI_MCP\setup\setup.mjs install --client claude --config "C:\实际\路径\
 node BGI_MCP/setup/test.mjs
 ```
 
-只用 Node 自带模块，Linux、Windows 都能跑，几秒钟。全部在临时目录里做，不碰你的真实配置。覆盖：新建配置、合并已有配置且其他项不变、坏 JSON 不覆盖、重复运行不变、只看不写、撤销、路径带中文和空格、体检的各项结果、记事本存的文件（带 BOM、Windows 换行、0 字节）；备份失败就不写、写完读回不对自动恢复、列出备份和还原、坏备份不用；商店版和普通版 Claude Desktop 都在、Antigravity 新旧位置都在；菜单的接入、撤销、还原；两个双击入口的静态检查（还要求两个文件一字不差）；两种语言的文案条目和占位符一致、选语言的规则、确认词；用英文走一遍接入、体检、撤销；菜单里切换语言；Cherry Studio 的导入链接解开后只有该有的字段（不会真的打开链接，也不动剪贴板）；Kilo Code 和 5ire 的接入、撤销、还原、体检、卸载收尾，带注释的 `kilo.jsonc` 一字不动，5ire 搬走设置后不假装接好。系统语言不一定是简中，所以检查中文文字的地方都写明了 `--lang zh-Hans`。备份失败和读回不对是在进程内把文件操作换成会出错的版本模拟的。
+只用 Node 自带模块，Linux、Windows 都能跑，几秒钟。全部在临时目录里做，不碰你的真实配置。覆盖：
+
+- 新建配置、合并已有配置且其他项不变、坏 JSON 不覆盖、重复运行不变、只看不写、撤销、路径带中文和空格、体检的各项结果、记事本存的文件（带 BOM、Windows 换行、0 字节）
+- 备份失败就不写、写完读回不对自动恢复、列出备份和还原、坏备份不用
+- 商店版和普通版 Claude Desktop 都在、Antigravity 新旧位置都在
+- 菜单的接入、撤销、还原
+- 两个双击入口的静态检查（还要求两个文件一字不差）
+- 两种语言的文案条目和占位符一致、选语言的规则、确认词
+- 用英文走一遍接入、体检、撤销
+- 菜单里切换语言
+- Cherry Studio 的导入链接解开后只有该有的字段（不会真的打开链接，也不动剪贴板）
+- Kilo Code 和 5ire 的接入、撤销、还原、体检、卸载收尾，带注释的 `kilo.jsonc` 一字不动，5ire 搬走设置后不假装接好
+
+系统语言不一定是简中，所以检查中文文字的地方都写明了 `--lang zh-Hans`。备份失败和读回不对是在进程内把文件操作换成会出错的版本模拟的。
 
 ## 文件
 
@@ -268,8 +283,10 @@ node BGI_MCP/setup/test.mjs
 | `clients.mjs` | 各客户端的配置文件位置和写法 |
 | `config.mjs` | 读写配置：保留格式、备份、读回核对、还原 |
 | `actions.mjs` | 接入、撤销、还原、找 BetterGI 目录 |
+| `blocks.mjs` | Codex 的 TOML、DSH 的 YAML 里只改我们那一块 |
+| `undo.mjs` | 卸载前的收尾，由安装更新程序调用 |
 | `cherry.mjs` | Cherry Studio 的导入链接：生成、打开、体检里的那一行 |
 | `checks.mjs` | 体检 |
 | `common.mjs` | 共用常量 |
-| `test.mjs`、`test-undo.mjs`、`test-cherry.mjs`、`test-kilo-5ire.mjs`、`test-panel.ps1`、`test-panel-cli.mjs` | 测试，不进发布包。窗口测试会在屏幕外真的打开窗口逐个点按钮，计划任务是假的 |
+| `test.mjs`、`test-agents.mjs`、`test-onedrive.mjs`、`test-undo.mjs`、`test-cherry.mjs`、`test-kilo-5ire.mjs`、`test-panel.ps1`、`test-panel-cli.mjs` | 测试，不进发布包。窗口测试会在屏幕外真的打开窗口逐个点按钮，计划任务是假的 |
 | `.gitattributes` | 让 `.cmd` 固定用 CRLF 换行，不进发布包 |

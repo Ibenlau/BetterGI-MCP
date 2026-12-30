@@ -44,9 +44,10 @@ export async function testScripts({ root, control, state, call, data, until }) {
   Object.assign(control.handlers, {
     status: () => { if (state.run?.running && !game.hold && ++state.polls > 1) finishRun(state.finishRun()); return state; },
     "inventory.count": ({ names }) => begin("inventory", () => { game.counts++; return { account: game.account, items: names.map((name) => game.unknown.has(name) ? { name, count: null, status: "unknown_item" } : name in game.bag ? game.bag[name] === "?" ? { name, count: null, status: "unreadable" } : { name, count: game.bag[name], status: "counted" } : { name, count: null, status: "not_found" }) }; }),
-    "project.run": (request) => begin(request.script ? "javascript" : "pathing", () => {
-      game.request = request; game.batches.push((request.routes ?? [request.script]).length);
-      return { results: (request.routes ?? [request.script]).map((name) => {
+    "project.run": (request) => begin(request.aiScript ? "ai_script" : request.script ? "javascript" : "pathing", () => {
+      const names = request.routes ?? [request.aiScript ?? request.script];
+      game.request = request; game.batches.push(names.length);
+      return { results: names.map((name) => {
         game.ran.push(name);
         if (game.fail.has(name)) return { name, status: "failed" };
         for (const [item, n] of Object.entries(game.yields[name] ?? {})) if (game.bag[item] !== "?") game.bag[item] = (game.bag[item] ?? 0) + n;
@@ -171,11 +172,39 @@ export async function testScripts({ root, control, state, call, data, until }) {
   assert.match(early.reason, /没有做完[\s\S]*约 5 米/);
   data(await call("run_script", { name: "苹果1.json" }));
   assert.equal((await settle()).target, "食材与炼金\\苹果\\甲\\苹果1.json");
+  // 脚本一停就附上当前画面，省一趟 observe。同一次只附一回；走完的路线、采集、取消的不附；截不到、半天截不出来都照旧只给文字
+  mkdirSync(join(root, "User", "McpScripts"));
+  writeFileSync(join(root, "User", "McpScripts", "对话.json"), JSON.stringify({ steps: [] }));
+  const ended = async () => { let r; do r = await call("script_status", { waitSeconds: 50 }); while (data(r).state === "running"); return r.content.map((c) => c.type).join(); };
+  const run = async (name) => { data(await call("run_script", { name })); return ended(); }, WITH_FRAME = "text,image,text", { frame } = control.handlers;
+  assert.deepEqual([await run("自动钓鱼"), await ended(), await run("ai:对话"), await ended()], [WITH_FRAME, "text", WITH_FRAME, "text"]);
+  assert.equal(await run("苹果1.json"), "text");
+  game.fail.add("食材与炼金\\苹果\\甲\\苹果1.json"); game.fail.add("对话");
+  assert.deepEqual([await run("苹果1.json"), await run("ai:对话")], [WITH_FRAME, WITH_FRAME], "半路失败的都要看");
+  game.fail.clear();
+  data(await call("gather", { material: "苹果", amount: 1 }));
+  assert.equal(await ended(), "text");
+  game.hold = true;
+  data(await call("run_script", { name: "ai:对话" }));
+  data(await call("bgi_cancel_task"));
+  game.hold = false;
+  assert.equal(await ended(), "text");
+  control.handlers.frame = () => { throw Object.assign(new Error("截不到"), { code: "capture_failed" }); };
+  assert.equal(await run("ai:对话"), "text");
+  control.handlers.frame = () => new Promise(() => {});
+  const asked = Date.now();
+  assert.equal(await run("ai:对话"), "text");
+  assert.ok(Date.now() - asked < 9000, "画面最多等几秒，不能把进度也拖住");
+  control.handlers.frame = frame;
   assert.match((await call("run_script", { name: "..\\..\\config" })).content[0].text, /没有“/);
   const counted = data(await call("count_items", { names: ["风车菊", "薄荷"] }));
   assert.deepEqual([counted.state, counted.items[1]], ["done", { name: "薄荷", count: null, status: "not_found" }]);
   game.stopped = true;
-  const refusedRun = await call("gather", { material: "苹果", amount: 5 });
-  assert.deepEqual([refusedRun.isError, refusedRun.content[0].text], [true, "失败：用户已急停，没有运行"], "急停要当场说清");
+  for (const [tool, args] of [["gather", { material: "苹果", amount: 5 }], ["run_script", { name: "自动钓鱼" }], ["count_items", { names: ["苹果"] }]]) {
+    const refusedRun = await call(tool, args);
+    assert.deepEqual([refusedRun.isError, refusedRun.content[0].text], [true, "失败：用户已急停，没有运行"], "急停要当场说清");
+    assert.match(refusedRun.content[1]?.text ?? "", /^环境问题 E10：.+修法：/, `${tool} 要带编号和修法`);
+  }
+  assert.ok(!("code" in data(await call("script_status"))), "错误码不给模型看");
   game.stopped = false;
 }

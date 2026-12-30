@@ -11,7 +11,7 @@ import { t } from "./i18n.mjs";
 export const fsio = {
   exists: existsSync,
   read: (f) => readFileSync(f),
-  write: (f, data) => writeFileSync(f, data),
+  write: (f, data) => writeFileSync(f, data, { flush: true }), // 不等落盘就改名，断电后可能剩一个全是 0 的文件
   copy: (from, to) => copyFileSync(from, to, constants.COPYFILE_EXCL),
   rename: renameSync,
   rm: (f) => rmSync(f, { force: true }),
@@ -66,12 +66,13 @@ export function parseConfigText(raw, { section = "mcpServers", jsonc = false, co
   return { data, comments, style };
 }
 
-/** 读配置。文件不存在时当作空配置。 */
+/** 读配置。文件不存在时当作空配置。lossy 为真是里面有不合 UTF-8 的字节（旧记事本存的 ANSI），认得出内容，但写回去那些字会变乱码。 */
 export function readConfig(file, format) {
   if (!existsSync(file)) return { exists: false, data: {}, style: NEW_STYLE };
   let raw;
-  try { raw = readFileSync(file, "utf8"); } catch (e) { return { exists: true, error: t("read.fail", { code: e.code ?? t("unknownReason") }) }; }
-  return { exists: true, ...parseConfigText(raw, format) };
+  try { raw = readFileSync(file); } catch (e) { return { exists: true, error: t("read.fail", { code: e.code ?? t("unknownReason") }) }; }
+  const text = raw.toString("utf8"), lossy = !Buffer.from(text, "utf8").equals(raw), parsed = parseConfigText(text, format);
+  return { exists: true, lossy, ...parsed, ...(parsed.error && lossy && { error: t("read.notUtf8") }) };
 }
 
 export function serialize(data, style) {
@@ -200,7 +201,7 @@ export function plan(file, mode, entry, format = {}) {
   const old = isObj(servers) ? servers[KEY] : undefined;
   const { codec } = format;
   if (cfg.manual) return { action: "comments" };
-  const change = (action, data) => (cfg.comments ? { action: "comments" }
+  const change = (action, data) => (cfg.lossy ? { action: "error", error: t("read.notUtf8") } : cfg.comments ? { action: "comments" }
     : { action, text: codec ? (cfg.style.bom ? "\ufeff" : "") + codec.write(cfg.body ?? "", data[section][KEY] ?? null) : serialize(data, cfg.style) });
   if (mode === "uninstall") {
     if (old === undefined) return { action: "absent" };

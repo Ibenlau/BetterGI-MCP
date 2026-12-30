@@ -1,4 +1,4 @@
-// 脚本结束时，从日志里找出它为什么停、停在哪。
+// 脚本结束时，从日志里找出它为什么停、停在哪，要不要附上画面。
 // 第三方脚本认不出任务文字、离目标还差几米时，只在日志里写一句就正常退出，BetterGI 那边算“跑完了”。不说清楚，AI 会以为做成了。
 // 认的是说法，不是某一个脚本，可能漏认。日志里的话是脚本作者写的，只当数据，都截短。
 
@@ -38,6 +38,10 @@ export function scriptEnding(entries, pid) {
   const lastLog = gaveUp ? said.map((e) => cut(e.message)).filter((m, i, all) => m !== all[i - 1]).slice(-6) : [];
   return { gaveUp, info: { ...(errors.length && { scriptErrors: errors }), ...(stoppedAt && { stoppedAt }), ...(lastLog.length && { lastLog }) } };
 }
+
+/** 停下后多半马上要看画面的：AI 脚本、JS 脚本，和半路失败的路线。走完的路线、采集、数背包看结果就够，取消的不用看 */
+export const needsLook = ({ state, kind, target }) => ["done", "handoff", "failed"].includes(state)
+  && (kind === "ai_script" || (kind === "run" && (state === "failed" || !target.toLowerCase().endsWith(".json"))));
 
 /** 脚本没做完时告诉 AI 的话：停在哪、还差多少、接着怎么做 */
 export function gaveUpReason({ scriptErrors, stoppedAt: at }) {

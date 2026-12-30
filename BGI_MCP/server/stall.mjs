@@ -32,7 +32,7 @@ export function createStallWatch(now) {
       same = key === last ? same + 1 : 1;
       last = key;
       if (!error) any++;
-      if (same < SAME && (error || any < ANY)) return null;
+      if (same < SAME && (error || any < ANY)) return circle ? `【原地打转】${circle}` : null; // circling 说过就重新数，这里不说就丢了
       return `【原地打转】${same >= SAME ? `${name} 用同样的参数连着做了 ${same} 次，` : `连着 ${any} 步，`}每次都没起作用${error ? "，报的是同一个错" : ""}。不要再这样重复：先看清现在的画面，再换办法（换站位或方向、绕开、teleport 到附近重来，或用 find_scripts 找现成脚本）。再不行就按 attended 请用户接管，或停在安全处说明`;
     },
   };

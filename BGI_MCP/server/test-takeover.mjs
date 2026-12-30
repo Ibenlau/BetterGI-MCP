@@ -29,7 +29,11 @@ export async function testTakeover({ srv, root, control, state, said, sayNow }) 
     const found = next.data(await next.call("script_status"));
     assert.deepEqual([found.state, found.target, found.paused, found.waitingForUser.key], ["running", "Story", true, "F10"]);
     assert.match(found.waitingForUser.messages.join(), /点燃三座火炬/);
-    assert.match((await next.call("run_script", { name: "自动剧情" })).content[0].text, /还没结束/, "重跑要被拒绝");
+    const again = (await next.call("run_script", { name: "自动剧情" })).content[0].text;
+    assert.match(again, /还没结束.*停着等你接手.*动作工具.*resume_script.*不要为此取消/, "重跑要被拒绝");
+    assert.doesNotMatch(again, /bgi_cancel_task/, "不能叫模型把还能接着跑的剧情取消掉");
+    assert.doesNotMatch(again, /act_sequence/, "精简档没有这个工具，不能叫模型去用");
+    assert.equal((await next.call("bgi_start_group", { name: "测试组" })).content[0].text, again, "启动调度组被拒绝时也一样");
     assert.deepEqual((await next.call("pause_script")).content.map((c) => c.type), ["text", "image", "text"], "已经停着也能再调，附上画面");
     state.act = { completed: true, details: { prompt: "点燃" }, frames: [] };
     next.data(await next.call("interact", {}));

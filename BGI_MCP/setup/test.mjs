@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -133,6 +133,46 @@ try {
   assert.equal(run("install", "--client", "claude", "--config", claudeCfg).code, 1, "mcpServers 不是对象也要停下");
   assert.equal(readFileSync(claudeCfg, "utf8"), '{"mcpServers": []}');
   ok("坏 JSON：停下说明是第几行，不覆盖、不备份、不带出原文");
+
+  // --- 不是 UTF-8 的配置（旧记事本存的 ANSI）不写，写回去别的服务的中文会变乱码；以前留下的这种备份照样能还原 ---
+  const gbkCfg = join(tmp, "ANSI", "mcp.json"), gbk = Buffer.concat([Buffer.from('{"mcpServers":{"other":{"command":"D:\\\\'), Buffer.from([0xd3, 0xce, 0xcf, 0xb7]), Buffer.from('\\\\a.exe"}}}\n')]);
+  mkdirSync(dirname(gbkCfg));
+  writeFileSync(gbkCfg, gbk);
+  r = run("install", "--client", "cursor", "--config", gbkCfg);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /UTF-8/);
+  assert.deepEqual([readFileSync(gbkCfg).equals(gbk), readdirSync(dirname(gbkCfg))], [true, ["mcp.json"]], "一个字节都不变");
+  writeFileSync(`${gbkCfg}.bak-20260101-000000`, gbk);
+  writeFileSync(gbkCfg, "{}");
+  r = run("restore", "--client", "cursor", "--config", gbkCfg, "--backup", `${gbkCfg}.bak-20260101-000000`);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(readFileSync(gbkCfg).equals(gbk));
+  ok("不是 UTF-8 的配置：不写，说清怎么办；这种备份照样能还原");
+
+  // --- 再接一次时，用户在这一项里自己加的设置留着，关掉的打开；原来写的是网址就整项换 ---
+  for (const id of ["claude", "cursor", "antigravity", "claude-code", "trae"]) {
+    const file = join(tmp, "自己加的", id, "mcp.json"), entry = () => JSON.parse(readFileSync(file, "utf8")).mcpServers.bettergi;
+    mkdirSync(dirname(file), { recursive: true });
+    const again = (old) => { writeFileSync(file, JSON.stringify({ mcpServers: { bettergi: old } })); return setup.configure({ mode: "install", clients: [id], root: pkg, configPath: file, explicitClient: true }); };
+    assert.ok(again({ command: "旧", args: [], env: { P: "1" }, disabledTools: ["fight"], disabled: true }).ok);
+    const { env, disabledTools, disabled, command } = entry();
+    assert.deepEqual({ env, disabledTools, disabled, command }, { env: { P: "1" }, disabledTools: ["fight"], disabled: undefined, command: process.execPath }, id);
+    assert.ok(again({ url: "http://127.0.0.1:1" }).ok);
+    assert.deepEqual([entry().url, entry().command], [undefined, process.execPath]);
+  }
+  ok("再接一次：自己加的设置留着，关掉的打开");
+
+  // --- 程序文件夹是目录链接，从链接里打开也要干活 ---
+  if (process.platform === "win32") {
+    const link = join(tmp, "链接");
+    symlinkSync(join(pkg, "BGI_MCP"), link, "junction");
+    const via = (file, ...args) => spawnSync(process.execPath, [join(link, "setup", file), ...args], { env, encoding: "utf8", timeout: 60000 }).stdout;
+    try {
+      assert.match(via("setup.mjs", "--lang", "zh-Hans", "--help"), /--bgi-root/);
+      assert.match(via("gui.mjs", "没有这个命令"), /unknown command/);
+    } finally { rmdirSync(link); }
+    ok("从目录链接里打开：照常运行");
+  }
 
   // --- 体检 ---
   r = run("check", "--client", "cursor");

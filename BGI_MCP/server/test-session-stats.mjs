@@ -1,11 +1,12 @@
 // test-logic.mjs 的一部分：会话统计。先直接调模块核对数字和隐私，再起真的 server.mjs 看有没有落盘。也能单独跑。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanName, createSessionStats } from "./session-stats.mjs";
+import { removeTemp } from "./test-temp.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "bgi-mcp-stats-")), dir = join(root, "log", "mcp-summary");
 const say = (value) => ({ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) });
@@ -38,6 +39,11 @@ try {
   stats.flush();
   assert.equal(readFileSync(join(dir, readdirSync(dir)[0]), "utf8"), out);
 
+  // 每个编号都数得到：以后加了编号，这里会提醒跟着改
+  const codes = readFileSync(new URL("../setup/README.md", import.meta.url), "utf8").match(/(?<=^\| )E\d\d(?= \|)/gm), every = createSessionStats({ root: () => root, profile: "full", server: "1" });
+  every.called("observe", codes.map((id) => say(`环境问题 ${id}：x`)));
+  assert.deepEqual(codes.filter((id) => !every.render().includes(`${id} 1 次`)), []);
+
   // 只留最近 10 份，别的文件不动
   for (let i = 10; i < 30; i++) writeFileSync(join(dir, `mcp-202001${i}-000000-1.txt`), "旧");
   writeFileSync(join(dir, "用户自己的.txt"), "x");
@@ -63,5 +69,5 @@ try {
   const saved = readFileSync(join(other, "log", "mcp-summary", made()[0]), "utf8");
   for (const s of ["客户端：Test Client 7；工具档：默认", "get_manual 1", "没有的工具 1 次"]) assert.ok(saved.includes(s), saved);
 } finally {
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  await removeTemp(root);
 }

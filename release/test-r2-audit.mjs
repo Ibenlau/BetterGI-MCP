@@ -6,9 +6,10 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { audit, list, removeOld, toKeep } from './r2-audit.mjs';
 import { encode, sign } from './r2-sign.mjs';
+import { listenFree } from './test-port.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./r2-audit.mjs', import.meta.url));
-const env = { R2_ENDPOINT: 'http://127.0.0.1:18991', R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
+const env = { R2_ENDPOINT: '', R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret' };
 const zip = (v) => `bettergi-mcp/BetterGI-MCP-0.68.0-mcp.${v}.zip`;
 const pack = (v) => `bettergi-mcp/online/pack-0.68.0-mcp.${v}.bin`;
 const INST = 'bettergi-mcp/BetterGI-MCP.OnlineInst.exe';
@@ -56,7 +57,7 @@ const server = http.createServer((req, res) => {
   const more = from + 4 < all.length;
   res.end(`<?xml version="1.0"?><ListBucketResult><IsTruncated>${more}</IsTruncated>${all.slice(from, from + 4).map(([k, size]) => `<Contents><Key>${k.replaceAll('&', '&amp;')}</Key><Size>${size}</Size></Contents>`).join('')}${more ? `<NextContinuationToken>a+/=${from + 4}</NextContinuationToken>` : ''}</ListBucketResult>`);
 });
-await new Promise((resolve, reject) => server.once('error', reject).listen(18991, '127.0.0.1', resolve));
+env.R2_ENDPOINT = `http://127.0.0.1:${await listenFree(server)}`;
 
 const deletes = () => seen.filter((s) => s.startsWith('DELETE'));
 const left = () => [...store.keys()].sort();

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeTemp } from '../BGI_MCP/server/test-temp.mjs';
 import { sync } from './sync-local.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./sync-local.mjs', import.meta.url));
@@ -135,5 +136,5 @@ try {
   await Promise.all(Object.entries(tests).map(async ([name, fn]) => { try { await fn(); console.log(`✓ ${name}`); } catch (e) { e.message = `${name}：${e.message}`; throw e; } }));
   console.log(`同步到本机：${Object.keys(tests).length} 项全部通过`);
 } finally {
-  fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  await removeTemp(TMP);
 }

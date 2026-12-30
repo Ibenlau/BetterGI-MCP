@@ -1,11 +1,12 @@
 // 一直开着的 PowerShell 帮手（ps.mjs）。由 test.mjs 调用，也能单独跑：node test-ps.mjs（只能在 Windows 上跑）
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPsWorker, runPs } from "./ps.mjs";
+import { removeTemp } from "./test-temp.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "bgi-ps-")), script = join(dir, "帮手 'a'.ps1");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,5 +67,5 @@ try {
       await gone(pid);
     })(),
   ]);
-} finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+} finally { await removeTemp(dir); }
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log("PowerShell 帮手：全部通过");

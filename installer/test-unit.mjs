@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeTemp } from '../BGI_MCP/server/test-temp.mjs';
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'bgi-installer-unit-'));
 try {
@@ -14,5 +15,5 @@ try {
   execFileSync('dotnet', ['build', project, '-c', 'Release', '-nologo', '-clp:ErrorsOnly', '-o', path.join(temp, 'bin')], { stdio: 'inherit' });
   process.exitCode = spawnSync(path.join(temp, 'bin', 'Installer.UnitTest.exe'), [temp], { stdio: 'inherit' }).status ?? 1;
 } finally {
-  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
+  await removeTemp(temp);
 }

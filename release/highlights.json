@@ -1,17 +1,17 @@
 {
-  "version": "0.69.0+mcp.20261228",
+  "version": "0.69.0+mcp.20261230",
   "zh-Hans": [
-    "AI 可以在“桌面分身”里玩（测试中）：不抢你的鼠标键盘，在“MCP”页打开，用法看使用说明第 6 节",
-    "在分身里急停按 Ctrl+Alt+F12，用完点“注销分身”把内存还回来",
-    "能打怪拿材料了：说“凑 10 个名刀镡”，AI 挑路线去打，够了就停；要先订阅“敌人与魔物”路线",
-    "走到跟前没有交互提示时，AI 会自己在附近找一圈；原地绕圈会提醒它换办法",
-    "看图更省：小块截图不再放得老大，看四周的六张图拼成一张"
+    "画面左侧多了两行小字，写着 AI 在做什么、怎么停下。按 N 隐藏或展开，在“MCP”页可以关",
+    "AI 在秘境里打怪时有人倒下，会马上停手，人留在秘境里",
+    "打不开大地图的地方，AI 不再空等，会停下告诉你",
+    "用剧情里的试用角色，AI 也会打了。打怪和采集够了就停",
+    "AI_SETUP_AND_USAGE.md 第 5 节有 5 套现成的提示词，改几个字就能用"
   ],
   "en": [
-    "The AI can play in a virtual desktop (beta), so it leaves your mouse and keyboard alone. Turn it on on the “MCP” page; section 6 of the guide shows how",
-    "To stop it there in a hurry, press Ctrl+Alt+F12. When you're done, click “Sign Out” on the “MCP” page to free the memory",
-    "The AI can fight enemies for materials: say what you need and how many, and it picks routes and stops when you have enough. Subscribe to the enemy routes first",
-    "If there is no prompt when it arrives, the AI looks around nearby for one, and it is warned when it keeps going in circles",
-    "Fewer image tokens: small crops are no longer blown up, and a look around now comes as one picture instead of six"
+    "Two small lines on the left of the screen show what the AI is doing and how to stop it. Press N to hide or show them, or turn them off on the “MCP” page",
+    "If a character goes down while the AI is fighting in a domain, it stops at once and you stay in the domain",
+    "Where the map can't be opened, the AI no longer waits around. It stops and tells you",
+    "The AI can now fight with trial characters in story quests, and farming stops once you have enough",
+    "Section 5 of AI_SETUP_AND_USAGE.md has 5 ready-made prompts. Change a few words and send one"
   ]
 }

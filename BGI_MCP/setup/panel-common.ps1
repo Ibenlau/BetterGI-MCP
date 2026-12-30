@@ -132,9 +132,8 @@ function Start-Cli([string[]]$CliArgs, $Ctx, [scriptblock]$Then) {
 function Step-Jobs {
     foreach ($job in @($script:jobs)) {
         while ($job.Err -and $job.Err.IsCompleted) {
-            $line = $job.Err.Result
-            if ($null -eq $line) { $job.Err = $null; break }
-            if ($line -match '^progress:(\w+)$') { $ui.Status.Text = Get-StageText $Matches[1] }
+            # keep draining stderr, a full pipe would block the child
+            if ($null -eq $job.Err.Result) { $job.Err = $null; break }
             $job.Err = $job.Proc.StandardError.ReadLineAsync()
         }
         if (-not $job.Out.IsCompleted) { continue }
@@ -163,12 +162,10 @@ function Invoke-Escape($Event) {
     $Event.Handled = $true
     $script:askCancel.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
 }
-# $Buttons: @(text, style, scriptblock), ... ; the scriptblock gets ($ctx, $typedText)
-function Show-Ask([string]$Title, [string]$Text, $Ctx, [object[]]$Buttons, $InputText = $null) {
+# $Buttons: @(text, style, scriptblock), ... ; the scriptblock gets ($ctx)
+function Show-Ask([string]$Title, [string]$Text, $Ctx, [object[]]$Buttons) {
     $ui.AskTitle.Text = $Title
     $ui.AskText.Text = $Text
-    $ui.AskInput.Visibility = $(if ($null -eq $InputText) { 'Collapsed' } else { 'Visible' })
-    $ui.AskInput.Text = [string]$InputText
     $ui.AskButtons.Children.Clear()
     $script:askActions = $Buttons
     $script:askCtx = $Ctx
@@ -186,20 +183,15 @@ function Show-Ask([string]$Title, [string]$Text, $Ctx, [object[]]$Buttons, $Inpu
         $b.IsDefault = $i -eq ($Buttons.Count - 1) -and $Buttons[$i][1] -eq 'Primary'
         $b.Add_Click({
             $action = $script:askActions[$this.Tag][2]
-            $typed = $ui.AskInput.Text.Trim()
-            if ($action -and $ui.AskInput.Visibility -eq 'Visible' -and -not $typed) { [void]$ui.AskInput.Focus(); return }
             $ui.Overlay.Visibility = 'Collapsed'
             $ui.Main.IsEnabled = $true
-            if ($action) { & $action $script:askCtx $typed }
+            if ($action) { & $action $script:askCtx }
         })
         [void]$ui.AskButtons.Children.Add($b)
     }
     $ui.Main.IsEnabled = $false
     $ui.Overlay.Visibility = 'Visible'
-    if ($null -ne $InputText) { [void]$ui.AskInput.Focus(); $ui.AskInput.SelectAll() }
-    else {
-        # Enter must not delete anything: with a red last button, start on the first one (cancel)
-        $last = $Buttons.Count - 1
-        [void]$ui.AskButtons.Children[$(if ($Buttons[$last][1] -eq 'Danger') { 0 } else { $last })].Focus()
-    }
+    # Enter must not delete anything: with a red last button, start on the first one (cancel)
+    $last = $Buttons.Count - 1
+    [void]$ui.AskButtons.Children[$(if ($Buttons[$last][1] -eq 'Danger') { 0 } else { $last })].Focus()
 }

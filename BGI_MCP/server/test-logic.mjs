@@ -4,14 +4,14 @@
 // 启动确认、挑路线、刷新时间是纯函数；采集调度用临时目录加假的 ask 跑完整的 gather 流程，不走管道。
 // 真实协议（MCP 工具、命名管道、假 BetterGI.exe）仍由 test.mjs 测。
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { attendance, inTestScope, statusProblem, userChoices } from "./bgi.mjs";
-import { lastTaskState, startEvidence, taskState, waitingForUser } from "./task-log.mjs";
+import { startEvidence, taskState, waitingForUser } from "./task-log.mjs";
 import { adoptChild, isGameElsewhere } from "./desktop.mjs";
-import { createLogs, parseLog } from "./logs.mjs";
-import { labelledCount, pickBatch, pickRoute, refreshAt } from "./routes.mjs";
+import { parseLog } from "./logs.mjs";
+import { labelledCount, pickBatch, pickRoute, REFRESH, refreshAt } from "./routes.mjs";
 import { findMonster, monstersOf, pickFights, worth } from "./monsters.mjs";
 import { createScripts } from "./scripts.mjs";
 import { describeRun } from "./aiscripts.mjs";
@@ -25,6 +25,7 @@ import "./test-logs.mjs";
 import "./test-script-ending.mjs";
 import "./test-session-stats.mjs";
 import "./test-long-run.mjs";
+import "./test-counting.mjs";
 
 // --- 日志解析 ---
 const L = (pid, m) => `[10:00:00.000] [INF] [Primary:S1:P${pid}:T1] A.B.TaskRunner\r\n${m}\r\n\r\n`;
@@ -38,6 +39,7 @@ assert.equal(st(start + L(1, '→ "任务结束"') + L(1, '→ "任务启动！"
 // 环境问题：报错码对得上编号，不是环境问题的不带；警告里修法只说一次
 assert.match(fixFor(new ControlError("game_minimized", "x")), /^环境问题 E08：.+修法：.+/);
 assert.match(fixFor(new ControlError("input_blocked", "x")), /^环境问题 E17：.+修法：.+/);
+assert.match(fixFor(new ControlError("unsupported_resolution", "x")) ?? "", /^环境问题 E01：/);
 assert.equal(fixFor(new ControlError("needs_user", "x")), null);
 assert.equal(fixFor(new Error("x")), null);
 assert.ok(tag("E01").includes(howToFix("E01")));
@@ -49,6 +51,14 @@ assert.deepEqual([{ noChild: true, unreachable: true }, { others: true, noChild:
 const inChild = { name: "BetterGI", pid: 7, path: null, sessionId: 2 }, bgiDir = join(tmpdir(), "BetterGI");
 assert.deepEqual([{ processId: 7, root: bgiDir.toUpperCase() + sep }, { processId: 8, root: bgiDir }, { processId: 7, root: join(bgiDir, "x") }, { processId: 7 }, null]
   .map((s) => adoptChild([inChild], s, bgiDir)[0].path), [join(bgiDir, "BetterGI.exe"), null, null, null, null]);
+{ // 文件夹搬走后原处留的目录链接，和真实路径是同一处
+  const at = mkdtempSync(join(tmpdir(), "bgi-mcp-link-")), real = join(at, "真的"), link = join(at, "链接");
+  mkdirSync(real);
+  symlinkSync(real, link, "junction");
+  assert.deepEqual([[link, real], [real, link], [join(link, "."), link], [link, at]].map(([root, given]) => !!adoptChild([inChild], { processId: 7, root }, given)[0].path), [true, true, true, false]);
+  unlinkSync(link);
+  rmSync(at, { recursive: true });
+}
 assert.deepEqual([[[], 1], [[{ sessionId: 2 }], 1], [[{ sessionId: 1 }, { sessionId: 2 }], 1], [[{ sessionId: 2 }], undefined]].map((x) => isGameElsewhere(...x)), [false, true, false, false]);
 const listed = readFileSync(new URL("../setup/README.md", import.meta.url), "utf8");
 const numbers = [...new Set([..."problems.mjs bgi.mjs scripts.mjs ../setup/checks.mjs".split(" ").flatMap((f) => readFileSync(new URL(f, import.meta.url), "utf8").match(/\bE\d\d\b/g))])];
@@ -130,6 +140,7 @@ assert.equal(refreshAt("46小时", at("2026-01-01T00:00:00+08:00"), 480), at("20
 assert.equal(refreshAt("每1天0点", at("2026-01-01T07:30:00+08:00"), 480), at("2026-01-02T00:00:00+08:00"));
 assert.equal(refreshAt("每1天6点", at("2026-01-01T05:00:00+08:00"), 480), at("2026-01-01T06:00:00+08:00"));
 assert.equal(refreshAt("每3天0点", at("2026-01-01T07:30:00+08:00"), 480), at("2026-01-04T00:00:00+08:00"));
+assert.deepEqual([REFRESH.魔晶块, REFRESH.烈焰花花蕊], [REFRESH.水晶块, "46小时"], "名称要和路线文件夹一样，不然查不到");
 
 // --- 采集调度 ---
 // 假 BetterGI：每次运行在下一次查状态时结束（hold 时路线和 AI 脚本一直跑，直到取消）。bag 是背包，yields 是每条路线实际采到的。
@@ -251,7 +262,7 @@ try {
   // 没启动起来的不能顶掉上一次的结果；调度组正在启动时也不能跑；BetterGI 一条都没跑又没说原因，要停下
   const more = () => t.scripts.startGather({ material: "风车菊", amount: 3 });
   t.game.refuses = true;
-  await assert.rejects(more(), /用户已急停/);
+  await assert.rejects(more(), { code: "user_stopped", message: /用户已急停/ }, "错误码要带出去，服务端靠它附上编号和修法");
   Object.assign(t.game, { refuses: false, groupStarting: true });
   await assert.rejects(more(), /正在启动调度组/);
   assert.deepEqual(await t.scripts.status(), got);
@@ -420,6 +431,7 @@ try {
   assert.deepEqual([foundRecording.generatedBy, foundRecording.recording], ["自动录制整理的", { mainCharacter: { slot: 1, name: "可莉", body: "萝莉" }, needs: ["climb"] }]);
   assert.deepEqual((await t.scripts.record({ action: "start", name: "录制" })).asked, { name: "录制" });
   assert.match((await t.scripts.record({ action: "stop" })).next, /ai:录制.*没有回放过/);
+  for (const action of ["pause", undefined]) await assert.rejects(t.scripts.record({ action }), /action 只能是 start/, "不能说成 BetterGI 版本太旧");
   assert.equal((await t.scripts.record({ action: "status" })).enabled, false, "旧版 BetterGI 没有录制");
 
   // 停止马上返回，整理的进度和结果从 status 看

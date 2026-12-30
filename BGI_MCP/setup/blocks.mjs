@@ -191,6 +191,18 @@ function yamlItems(text) {
   return { lines, items, empty, mine: mine[0] };
 }
 
+/** 换掉已有的那一项：command、args 各占一行时只换这两行，去掉 disabled: true，用户自己加的超时、env 和注释都留着。别的写法整块换 */
+function yamlUpdate(body, entry) {
+  const at = ["command", "args"].map((name) => body.flatMap((l, i) => { const m = new RegExp(`^(\\s+${name}:\\s+)(.*)$`).exec(l); return m ? [{ i, head: m[1], old: m[2] }] : []; }));
+  const [[command], [args]] = at;
+  const simple = at.every((x) => x.length === 1) && (readValue(command.old) !== undefined || /^\w/.test(command.old)) && Array.isArray(readValue(args.old));
+  if (!simple) return yamlBlock(entry);
+  const out = [...body];
+  out[command.i] = command.head + JSON.stringify(entry.command);
+  out[args.i] = `${args.head}[${entry.args.map((a) => JSON.stringify(a)).join(", ")}]`;
+  return out.filter((l) => !/^\s+disabled:\s*true\b/.test(l));
+}
+
 export const dshYaml = {
   read(text) {
     const { manual, lines, mine } = yamlItems(text);
@@ -202,7 +214,7 @@ export const dshYaml = {
   },
   write(text, entry) {
     const eol = eolOf(text), { lines, items, empty, mine } = yamlItems(text);
-    if (entry && mine) return [...lines.slice(0, mine.from), ...yamlBlock(entry), ...lines.slice(mine.to)].join(eol);
+    if (entry && mine) return [...lines.slice(0, mine.from), ...yamlUpdate(lines.slice(mine.from, mine.to), entry), ...lines.slice(mine.to)].join(eol);
     if (entry) return append(empty < 0 ? text : lines.filter((_, n) => n !== empty).join(eol), yamlBlock(entry), eol);
     const left = cut(lines, mine.from, mine.to);
     // 空文件、只剩注释的文件会让 DSH 启动失败，要留一个空列表

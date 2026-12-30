@@ -9,6 +9,9 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
+// 我们自己的 DllImport 只从 System32 加载。不写的话先找程序自己的文件夹，“下载”里被人放了同名 DLL 就会带着管理员权限加载它
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace BetterGiMcp.Installer;
 
 /// <summary>
@@ -161,6 +164,12 @@ internal static class Privilege
         internal IntPtr Process, Thread;
         internal int ProcessId, ThreadId;
     }
+
+    /// <summary>WPF 和系统自己加载的 DLL（profapi、dwmapi、d3d9）不归上面的 DefaultDllImportSearchPaths 管，在程序一开始时一起限定。限定不了就算了</summary>
+    internal static bool OnlySystemDlls() => SetDefaultDllDirectories(0x800);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetDefaultDllDirectories(int flags);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);

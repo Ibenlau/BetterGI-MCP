@@ -131,17 +131,12 @@ export async function reuseTests({ at, test, update, net, sha, makePackage, expe
       chunks.push(blob);
       offset += blob.length;
     }
-    const dir = net.dir;
     net.dir = at('many');
     fs.mkdirSync(net.dir);
     fs.writeFileSync(path.join(net.dir, base.packs[0].name), Buffer.concat(chunks));
     fs.writeFileSync(path.join(net.dir, 'online.json'), sign(JSON.stringify({ format: 1, version: base.version, packs: [{ ...base.packs[0], size: offset }], obsolete: [], files: entries })));
-    try {
-      Object.assign(net, { throttleAt: 12, retryAfter: '3' });
-      assert.equal(await update(at('many-files')), 0);
-    } finally {
-      net.dir = dir;
-    }
+    Object.assign(net, { throttleAt: 12, retryAfter: '3' });
+    assert.equal(await update(at('many-files')), 0);
     assert.deepEqual(snapshot(at('many-files')), Object.fromEntries(Object.entries(files).map(([k, v]) => [k, sha(v)]).sort(([a], [b]) => (a < b ? -1 : 1))));
     // 1 次清单、45 段、被 429 的那一段再来一次
     assert.equal(net.log.length, 47);

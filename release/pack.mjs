@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { brokenGuideLinks } from './guide-links.mjs';
 import { collectLicenses } from './licenses.mjs';
 import { zipDirectory } from './zip.mjs';
@@ -46,12 +46,17 @@ const SECRET_RES = [
 // 别人家的路径：C:\Users\某人\、/home/某人/、/Users/某人/。示例里常见的占位名不算。
 const USER_PATH_RES = [
   /\b[A-Za-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/)([^\\/\s"'<>%{}$*?|:]+)[\\/]/gi,
-  /(?:^|[\s"'=(,`])\/(?:home|Users)\/([^/\s"'<>%{}$*]+)\//gm,
+  /(?:^|[\s"'=(,`]|(?<!\b[A-Za-z]):)\/(?:home|Users)\/([^/\s"'<>%{}$*]+)\//gm,
 ];
 const PLACEHOLDER_NAMES = new Set(['public', 'default', 'all users', 'default user', 'xxx', 'yourname',
   'your_name', 'username', 'user', 'name', 'runneradmin', 'runner', 'administrator', '你', '用户名', '你的用户名']);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// 内部段落的标记。用转义写，免得导出公开源码时把这一行当成标记
+const INTERNAL_RE = /<\/?\u5185\u90e8>/;
+// 去掉内部段落的规则和导出公开源码时共用。公开出去的源码没有 tools/，那里的内容已经去过了，不用再去
+const RULES = path.join(here, '..', 'tools', 'privacy-rules.mjs');
+const { stripInternal } = fs.existsSync(RULES) ? await import(pathToFileURL(RULES).href) : { stripInternal: (text) => text };
 
 function usage() {
   return `用法：
@@ -164,7 +169,24 @@ function lineOf(text, index) {
   return n;
 }
 
-// 读一遍文件：算 SHA-256，找本机用户目录；文本文件再找别人家的路径和密钥。
+// 文本文件里不该有的：别人家的路径、密钥、内部段落
+function textProblems(buf) {
+  const found = [];
+  const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
+  for (const re of USER_PATH_RES) {
+    const m = [...text.matchAll(re)].find(([, name]) => !PLACEHOLDER_NAMES.has(lower(name)));
+    if (m) found.push(`第 ${lineOf(text, m.index)} 行有别人电脑上的路径：${m[0].trim().slice(0, 80)}`);
+  }
+  for (const [re, what] of SECRET_RES) {
+    const m = re.exec(text);
+    if (m) found.push(`第 ${lineOf(text, m.index)} 行像是${what}`);
+  }
+  const mark = INTERNAL_RE.exec(text);
+  if (mark) found.push(`第 ${lineOf(text, mark.index)} 行有内部标记，那一段不能给用户`);
+  return found;
+}
+
+// 读一遍文件：算 SHA-256，找本机用户目录；文本文件再看 textProblems 那几样。
 function scanFile(src, rel, home, extraPats = []) {
   const hash = crypto.createHash('sha256');
   const found = [];
@@ -177,20 +199,7 @@ function scanFile(src, rel, home, extraPats = []) {
     hash.update(buf);
     inHome = hasHome(buf, home);
     for (const p of extraPats) if (buf.indexOf(p) >= 0) hits.add(p);
-    const text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8');
-    for (const re of USER_PATH_RES) {
-      re.lastIndex = 0;
-      let m;
-      while ((m = re.exec(text))) {
-        if (PLACEHOLDER_NAMES.has(lower(m[1]))) continue;
-        found.push(`第 ${lineOf(text, m.index)} 行有别人电脑上的路径：${m[0].trim().slice(0, 80)}`);
-        break;
-      }
-    }
-    for (const [re, what] of SECRET_RES) {
-      const m = re.exec(text);
-      if (m) found.push(`第 ${lineOf(text, m.index)} 行像是${what}`);
-    }
+    found.push(...textProblems(buf));
   } else {
     const overlap = Math.max(1, ...[...home, ...extraPats].map((p) => p.length)) - 1;
     const chunk = Buffer.alloc(16 * 1024 * 1024 + overlap);
@@ -341,7 +350,14 @@ export function pack(opts, log = console.log, testing = {}) {
     `MCP 服务端、接入工具、打包脚本：\r\nhttps://github.com/Ibenlau/BetterGI-MCP\r\n\r\n` +
     `BGI_MCP\\node\\node.exe 是 Node.js ${NODE.version} 官方 Windows x64 版本，未修改，许可证见 Node.js-LICENSE.txt。\r\n`, 'utf8') });
 
-  // 5. MCP 服务端、接入工具、双击入口、使用说明
+  // 5. MCP 服务端、接入工具、双击入口、使用说明。里面的内部段落先去掉
+  const fromRepo = (rel, src) => {
+    const p = { rel, src, from: '仓库' };
+    if (!TEXT_EXTS.has(lower(path.extname(rel)))) return p;
+    const text = fs.readFileSync(src, 'utf8');
+    if (!INTERNAL_RE.test(text)) return p;
+    try { return { ...p, data: Buffer.from(stripInternal(text), 'utf8') }; } catch (e) { problems.push(`${rel}：${e.message}`); return p; }
+  };
   for (const sub of ['server', 'setup']) {
     const dir = path.join(repo, 'BGI_MCP', sub);
     if (!need(fs.existsSync(dir), `仓库里没有 BGI_MCP/${sub}：${dir}`)) continue;
@@ -353,7 +369,7 @@ export function pack(opts, log = console.log, testing = {}) {
       const why = rel.includes('/') || rel === 'data（不是普通文件）' ? '子文件夹' : mcpFileReason(name);
       if (why) { skipped.push(`BGI_MCP/${sub}/${rel}（${why}）`); continue; }
       if (name in ENTRY_CMDS) continue;
-      plan.push({ rel: `BGI_MCP/${sub}/${rel}`, src: path.join(dir, rel), from: '仓库' });
+      plan.push(fromRepo(`BGI_MCP/${sub}/${rel}`, path.join(dir, rel)));
     }
   }
   const packed = new Set(plan.map((p) => p.rel));
@@ -371,16 +387,16 @@ export function pack(opts, log = console.log, testing = {}) {
     const text = fs.readFileSync(cmdSrc, 'latin1');
     need(!/(^|[^\r])\n/.test(text), `${cmd} 的换行不是 CRLF，cmd 的 goto 和标签会出错。` +
       `检查 git 的换行设置（BGI_MCP/${sub}/.gitattributes）后重新检出`);
-    plan.push({ rel: cmd, src: cmdSrc, from: '仓库' });
+    plan.push(fromRepo(cmd, cmdSrc));
   }
   for (const guide of GUIDES) {
     const guideSrc = path.join(repo, 'docs', guide);
-    if (need(fs.existsSync(guideSrc), `仓库里缺使用说明 docs/${guide}`)) plan.push({ rel: guide, src: guideSrc, from: '仓库' });
+    if (need(fs.existsSync(guideSrc), `仓库里缺使用说明 docs/${guide}`)) plan.push(fromRepo(guide, guideSrc));
   }
   // 说明之间互相跳转的相对链接，都要在包里有对应文件
   const packageRels = [...plan.map((p) => p.rel), 'SHA256SUMS.txt'];
   for (const p of plan.filter((q) => GUIDES.includes(q.rel))) {
-    for (const msg of brokenGuideLinks(fs.readFileSync(p.src, 'utf8'), p.rel, packageRels)) problems.push(`${p.rel} ${msg}`);
+    for (const msg of brokenGuideLinks((p.data ?? fs.readFileSync(p.src)).toString('utf8'), p.rel, packageRels)) problems.push(`${p.rel} ${msg}`);
   }
 
   // 包内路径在 Windows 上不分大小写，不能撞名
@@ -398,7 +414,7 @@ export function pack(opts, log = console.log, testing = {}) {
     for (const p of plan) {
       const isExe = ['bettergi.exe', lower(UPDATER)].includes(lower(p.rel));
       const r = p.data
-        ? scanBuffer(p.data, home)
+        ? scanBuffer(p.data, home, p.from === '仓库')
         : scanFile(p.src, p.rel, home, isExe ? versionPats : []);
       p.sha256 = r.sha256;
       p.size = r.size;
@@ -450,8 +466,8 @@ export function pack(opts, log = console.log, testing = {}) {
   return { ok: true, out, zipPath: zip ? zipPath : null, files: plan.length, excluded, skipped, warnings };
 }
 
-function scanBuffer(buf, home) {
-  const problems = [];
+function scanBuffer(buf, home, isText) {
+  const problems = isText ? textProblems(buf) : [];
   if (hasHome(buf, home)) problems.push('含本机用户目录');
   return { sha256: crypto.createHash('sha256').update(buf).digest('hex'), size: buf.length, problems, hits: new Set() };
 }

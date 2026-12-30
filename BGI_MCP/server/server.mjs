@@ -13,6 +13,7 @@ import { clearReplaced } from "./leftovers.mjs";
 import { listResources, manual, readResource, TOPICS, topicsWithout } from "./manuals.mjs";
 import { fixFor } from "./problems.mjs";
 import { compactTools, HIDDEN, miniTools, PROFILES } from "./profile.mjs";
+import { needsLook } from "./script-ending.mjs";
 import { createSessionStats } from "./session-stats.mjs";
 import { createStallWatch } from "./stall.mjs";
 
@@ -32,8 +33,9 @@ const getBgi = () => (bgi ??= createBgi(findRoot(values["bgi-root"]), { lab: val
 /** 只在本机记次数，用户反馈问题时确认过才发出去 */
 const stats = createSessionStats({ root: () => findRoot(values["bgi-root"]), profile: values.profile, imageMode: values["image-mode"], server: VERSION });
 const stall = createStallWatch();
+let endShown = null; // 停下时已经附过画面的那一次运行
 
-const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
+const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v) }] });
 const REGION = {
   type: "array", items: { type: "integer" }, minItems: 4, maxItems: 4,
   description: "只看一块并放大：[左, 上, 右, 下]，边长至少 20",
@@ -159,8 +161,14 @@ const SCRIPT_TOOLS = [
       snap: { type: "integer", minimum: 0, maximum: 99, description: "附上这张截图，编号见 snaps" },
     },
     run: async (bgi, { snap, ...a }, signal) => {
-      const result = text(await bgi.scriptStatus(a, signal));
-      if (snap === undefined) return result;
+      const status = await bgi.scriptStatus(a, signal), result = text(status);
+      if (snap === undefined) {
+        if (!needsLook(status) || status.id === endShown) return result;
+        // 停下后第一件事多半是看画面，一起给，省一趟，同一次运行只附一回。进度更要紧，最多等 5 秒，没截到就只给文字
+        const frame = await bgi.observe({}, AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => null);
+        if (frame) endShown = status.id;
+        return { content: [...result.content, ...(frame ? seen(frame).content : [])] };
+      }
       // 截图取不到不影响进度结果，写明原因。一次只附一张，全附会超出大小
       const { shot, problem } = await bgi.snap(snap);
       return { content: [...result.content, ...(shot ? seen(shot) : text({ snapProblem: problem })).content] };

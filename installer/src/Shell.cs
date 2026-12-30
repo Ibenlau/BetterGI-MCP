@@ -98,22 +98,36 @@ internal static class Shell
             dir = dir.TrimEnd('\\');
         }
 
-        if (!IsOurs(dir) && !HasStage(dir))
+        // 没有这个盘。不在这里拦下，后面会当成没有权限，白弹一次管理员权限框
+        if (!Directory.Exists(Path.GetPathRoot(dir)))
         {
-            if (File.Exists(Path.Combine(dir, Paths.MainExe)))
-            {
-                return (dir, Lang.T("officialDir"), null);
-            }
+            return (dir, Lang.T("badDir"), null);
+        }
 
-            // 选了盘符或放着别的东西的文件夹，就在里面建一个，不和别的文件混在一起
-            if (dir.Length <= 3 || HasFiles(dir))
+        try
+        {
+            if (!IsOurs(dir) && !HasStage(dir))
             {
-                dir = Path.Combine(dir, AppName);
-                if (HasFiles(dir) && !IsOurs(dir) && !HasStage(dir))
+                if (File.Exists(Path.Combine(dir, Paths.MainExe)))
                 {
-                    return (dir, Lang.T("notEmpty", dir), null);
+                    return (dir, Lang.T("officialDir"), null);
+                }
+
+                // 选了盘符或放着别的东西的文件夹，就在里面建一个，不和别的文件混在一起
+                if (dir.Length <= 3 || HasFiles(dir))
+                {
+                    dir = Path.Combine(dir, AppName);
+                    if (HasFiles(dir) && !IsOurs(dir) && !HasStage(dir))
+                    {
+                        return (dir, Lang.T("notEmpty", dir), null);
+                    }
                 }
             }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            // 里面有什么都看不了，比如 C:\Recovery
+            return (dir, Lang.T("badDir"), null);
         }
 
         if (dir.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\", StringComparison.OrdinalIgnoreCase))
@@ -244,13 +258,10 @@ internal static class Shell
         key.SetValue("URLInfoAbout", "https://github.com/Ibenlau/BetterGI-MCP");
         key.SetValue("NoModify", 1);
         key.SetValue("NoRepair", 1);
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        // 放在登记后面：这一步出错，Windows 里照样能卸载
         foreach (var link in Shortcuts(desktopShortcut))
         {
-            var shortcut = shell.CreateShortcut(link);
-            shortcut.TargetPath = Path.Combine(root, Paths.MainExe);
-            shortcut.WorkingDirectory = root;
-            shortcut.Save();
+            Shortcut.Write(link, Path.Combine(root, Paths.MainExe), root);
         }
     }
 

@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { removeTemp } from "./test-temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ps = (args) => execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", ...args], { encoding: "utf8" });
@@ -68,7 +69,7 @@ export function prepareFiles() {
   const cleanUp = async () => {
     ps(["-Command", `Get-Process BetterGI -ErrorAction SilentlyContinue | Where-Object { ${inRoot} } | Stop-Process -Force; exit 0`]);
     await new Promise((r) => setTimeout(r, 500));
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    await removeTemp(tmp);
   };
   return { tmp, root, srv, ps, inRoot, cleanUp, build: () => {
     mkdirSync(join(root, "log"), { recursive: true });

@@ -25,7 +25,7 @@ const dirs = (...d) => ({ dirs: d });
   }
   assert.equal((await checkOneDrive("C:\\Home\\OneDrive\\BetterGI", ctx(), dirs("D:\\tools")))[0].status, BAD, "BetterGI 的文件夹在里面也算");
   assert.equal((await checkOneDrive(undefined, ctx({ OneDrive: "D:\\Sync" }), dirs("D:\\Sync2\\x")))[0].status, OK, "名字只是开头一样的不算");
-  assert.deepEqual(await checkOneDrive(undefined, ctx({}, "linux"), dirs("/home/OneDrive")), [], "只在 Windows 上查");
+  assert.deepEqual(await checkOneDrive(undefined, ctx({}, "linux"), dirs("/home/user/OneDrive")), [], "只在 Windows 上查");
   ok("OneDrive：按环境变量和文件夹名都认得出，不误报");
 }
 {

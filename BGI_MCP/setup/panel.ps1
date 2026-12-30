@@ -37,7 +37,7 @@ $window = [Windows.Markup.XamlReader]::Parse((Read-Xaml (Join-Path $here 'panel.
 Set-WindowLook
 $window.Height = [Math]::Min(760, [Windows.SystemParameters]::WorkArea.Height - 20)
 $ui = @{}
-foreach ($n in 'Main', 'Heading', 'LangBox', 'NavClients', 'NavChecks', 'NavAccess', 'Scroll', 'Page', 'Summary', 'SumIcon', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskTitle', 'AskText', 'AskInput', 'AskButtons') {
+foreach ($n in 'Main', 'Heading', 'LangBox', 'NavClients', 'NavChecks', 'NavAccess', 'Scroll', 'Page', 'Summary', 'SumIcon', 'SumTitle', 'SumText', 'RecheckBtn', 'ClientsHead', 'Clients', 'ChecksHead', 'Checks', 'AccessHead', 'Access', 'Bar', 'Status', 'GuideBtn', 'FeedbackBtn', 'Overlay', 'AskTitle', 'AskText', 'AskButtons') {
     $ui[$n] = $window.FindName($n)
 }
 $script:state = $null      # last "state": clients, guide, root

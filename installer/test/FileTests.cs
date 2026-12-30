@@ -24,6 +24,8 @@ internal static class FileTests
         Stage(Directory.CreateDirectory(Path.Combine(temp, "stage")).FullName, check);
         LongLog(Path.Combine(temp, "log-test"), check);
         NoAccess(Path.Combine(temp, "no-access"), check);
+        BadPlaces(Path.Combine(temp, "no-list"), check);
+        Shortcuts(Path.Combine(temp, "快捷方式 เก"), check);
         OtherDesktop(check);
     }
 
@@ -221,26 +223,66 @@ internal static class FileTests
         var log = Directory.CreateDirectory(Path.Combine(root, "log"));
         File.WriteAllText(Path.Combine(groups.FullName, "小号日常.json"), "{}");
         File.WriteAllText(Path.Combine(log.FullName, "better-genshin-impact20261220.log"), "[12:00:00.000] [INF] [X] 启动配置组 小号日常\n");
-        string Without(DirectoryInfo folder)
-        {
-            var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
-            var security = folder.GetAccessControl();
-            security.AddAccessRule(rule);
-            folder.SetAccessControl(security);
-            try
-            {
-                return new Report(root, "测试").Preview("我的话", "");
-            }
-            finally
-            {
-                security.RemoveAccessRule(rule);
-                folder.SetAccessControl(security);
-            }
-        }
+        string Without(DirectoryInfo folder) => Unlisted(folder, () => new Report(root, "测试").Preview("我的话", ""));
 
         var text = Without(groups);
         check(text.Contains("我的话") && text.Contains("没带日志") && !text.Contains("小号日常"), $"读不到配置组的名字，日志还带着：{text}");
         text = Without(log);
         check(text.Contains("我的话") && text.Contains("日志文件夹读不了"), $"日志文件夹没有权限时不对：{text}");
+    }
+
+    /// <summary>让自己暂时看不了这个文件夹里有什么，做完再改回来</summary>
+    private static T Unlisted<T>(DirectoryInfo folder, Func<T> work)
+    {
+        var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(rule);
+        folder.SetAccessControl(security);
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            security.RemoveAccessRule(rule);
+            folder.SetAccessControl(security);
+        }
+    }
+
+    /// <summary>不存在的盘、没有权限看的文件夹：当场请用户换一个，不弹权限框，窗口也不能出错</summary>
+    private static void BadPlaces(string root, Action<bool, string> check)
+    {
+        var free = "ZYXWVUTSRQPONMLKJIHGFED".First(c => !Directory.Exists(c + @":\"));
+        check(Shell.CheckDir(free + @":\BetterGI-MCP").Error == Lang.T("badDir"), "没有这个盘，也说能装");
+        string? error;
+        try
+        {
+            error = Unlisted(Directory.CreateDirectory(root), () => Shell.CheckDir(root).Error);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = "抛了异常";
+        }
+
+        check(error == Lang.T("badDir"), $"没有权限看的文件夹：{error}");
+    }
+
+    /// <summary>系统代码页认不出的字也要写得进去、读得回来。目标不用真的存在</summary>
+    private static void Shortcuts(string root, Action<bool, string> check)
+    {
+        var link = Path.Combine(Directory.CreateDirectory(root).FullName, "BetterGI-MCP.lnk");
+        foreach (var folder in new[] { @"D:\Games", @"D:\游戏\BetterGI-MCP", @"D:\เกม 게임", @"D:\Jeux été" })
+        {
+            var target = Path.Combine(folder, "BetterGI.exe");
+            try
+            {
+                Shortcut.Write(link, target, folder);
+                check(Shortcut.Read(link) == target, $"快捷方式指向的位置变了：{target} → {Shortcut.Read(link)}");
+            }
+            catch (Exception e)
+            {
+                check(false, $"快捷方式没建成：{target}，{e.GetType().Name}");
+            }
+        }
     }
 }
